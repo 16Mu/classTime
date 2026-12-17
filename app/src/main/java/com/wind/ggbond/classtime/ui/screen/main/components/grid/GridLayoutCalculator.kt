@@ -8,6 +8,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.wind.ggbond.classtime.data.local.entity.ClassTime
 import com.wind.ggbond.classtime.data.local.entity.Course
+import kotlin.math.roundToInt
 
 @Stable
 class GridLayoutCalculator(
@@ -20,19 +21,14 @@ class GridLayoutCalculator(
     val dayRange: IntRange
         get() = if (showWeekend) 1..7 else 1..5
 
-    val maxSection: Int
-        get() {
+    val maxSection: Int = run {
             val maxCourseSection = coursesMap.values.flatten()
                 .maxOfOrNull { it.startSection + it.sectionCount - 1 } ?: 0
-            val configuredSections = classTimes.size.coerceAtLeast(0)
-            return maxOf(configuredSections, maxCourseSection)
+            val configuredSections = classTimes.maxOfOrNull { it.sectionNumber } ?: 0
+            maxOf(configuredSections, maxCourseSection)
         }
 
-    val sectionsWithCourses: Set<Int>
-        get() {
-            if (!compactModeEnabled) {
-                return (1..maxSection).toSet()
-            }
+    val sectionsWithCourses: Set<Int> = run {
             val sections = mutableSetOf<Int>()
             coursesMap.values.flatten()
                 .filter { it.weeks.contains(weekNumber) }
@@ -41,12 +37,11 @@ class GridLayoutCalculator(
                         sections.add(section)
                     }
                 }
-            return sections
+            sections
         }
 
-    val daysWithCourses: Set<Int>
-        get() {
-            return dayRange.filter { dayOfWeek ->
+    val daysWithCourses: Set<Int> = run {
+            dayRange.filter { dayOfWeek ->
                 coursesMap[dayOfWeek]?.any { it.weeks.contains(weekNumber) } ?: false
             }.toSet()
         }
@@ -54,49 +49,37 @@ class GridLayoutCalculator(
     val compactSectionHeight: Dp = 18.dp
     val compactDayWidth: Dp = 18.dp
 
-    fun calculateDayCount(): Int = dayRange.count()
-
-    fun calculateFullWidthPerDay(dayAreaWidth: Dp): Dp {
-        val dayCount = calculateDayCount()
-        return if (dayCount > 0) dayAreaWidth / dayCount else 0.dp
-    }
-
-    fun calculateCompactNonEmptyDayWidth(dayAreaWidth: Dp): Dp {
-        val dayCount = calculateDayCount()
-        val hasAnyCourseInWeek = daysWithCourses.isNotEmpty()
-        val emptyDaysCount = if (hasAnyCourseInWeek) {
-            dayRange.count { it !in daysWithCourses }
-        } else {
-            0
-        }
-        val nonEmptyCount = dayCount - emptyDaysCount
-
-        return if (hasAnyCourseInWeek && nonEmptyCount > 0) {
-            val remainingWidth = (dayAreaWidth - compactDayWidth * emptyDaysCount).coerceAtLeast(0.dp)
-            remainingWidth / nonEmptyCount
-        } else {
-            calculateFullWidthPerDay(dayAreaWidth)
-        }
-    }
-
-    fun calculateColumnWidth(
-        dayAreaWidth: Dp,
-        dayOfWeek: Int,
-        hasClassOnThisDay: Boolean,
+    /** 表头、课程、分隔线和拖动共用像素边界。左侧只扣一次节次栏，取整误差不累积。 */
+    fun dayBoundariesPx(
+        width: Int,
+        sectionWidth: Int,
+        compactWidth: Float,
         compactProgress: Float,
-        staggerIndex: Int
-    ): Dp {
-        val fullWidthPerDay = calculateFullWidthPerDay(dayAreaWidth)
-        val dayDelay = (staggerIndex.coerceAtMost(MAX_DAY_STAGGER_INDEX)) * DAY_STAGGER_DELAY_MS
-        val dayCompactProgress = staggerProgress(compactProgress, dayDelay)
-        val compactWidth = if (hasClassOnThisDay) calculateCompactNonEmptyDayWidth(dayAreaWidth) else compactDayWidth
-        return lerpDp(fullWidthPerDay, compactWidth, dayCompactProgress)
+    ): List<Float> {
+        val left = sectionWidth.coerceAtMost(width)
+        val available = width - left
+        val count = dayRange.count()
+        val full = available.toFloat() / count
+        val occupied = daysWithCourses.size
+        val emptyWidth = if (occupied == 0) full else lerpFloat(full, minOf(full, compactWidth), compactProgress)
+        val courseWidth = if (occupied == 0) full else (available - (count - occupied) * emptyWidth) / occupied
+        var x = left.toFloat()
+        return buildList(count + 1) {
+            add(x)
+            for (day in dayRange) {
+                x += if (day in daysWithCourses) courseWidth else emptyWidth
+                add(if (day == dayRange.last) width.toFloat() else x.roundToInt().toFloat())
+            }
+        }
     }
 
     fun calculateFullHeightPerSection(totalHeight: Dp): Dp {
         val sectionCount = maxSection
-        return if (sectionCount > 0) totalHeight / sectionCount else 0.dp
+        return if (sectionCount > 0) totalHeight.coerceAtLeast(0.dp) / sectionCount else 0.dp
     }
+
+    private fun compactEmptySectionHeight(totalHeight: Dp): Dp =
+        minOf(compactSectionHeight, calculateFullHeightPerSection(totalHeight))
 
     fun calculateCompactNonEmptySectionHeight(totalHeight: Dp): Dp {
         val sectionCount = maxSection
@@ -110,7 +93,7 @@ class GridLayoutCalculator(
         val nonEmptySectionCount = sectionCount - emptySectionCount
 
         return if (hasAnySectionWithCourse && nonEmptySectionCount > 0) {
-            val remainingHeight = (totalHeight - compactSectionHeight * emptySectionCount).coerceAtLeast(0.dp)
+            val remainingHeight = (totalHeight - compactEmptySectionHeight(totalHeight) * emptySectionCount).coerceAtLeast(0.dp)
             remainingHeight / nonEmptySectionCount
         } else {
             calculateFullHeightPerSection(totalHeight)
@@ -124,24 +107,32 @@ class GridLayoutCalculator(
         compactProgress: Float
     ): Dp {
         val fullHeightPerSection = calculateFullHeightPerSection(totalHeight)
-        val sectionDelay = ((section - 1).coerceAtMost(MAX_SECTION_STAGGER_INDEX)) * SECTION_STAGGER_DELAY_MS
-        val sectionCompactProgress = staggerProgress(compactProgress, sectionDelay)
-        val compactHeight = if (hasClassThisSection) calculateCompactNonEmptySectionHeight(totalHeight) else compactSectionHeight
-        return lerpDp(fullHeightPerSection, compactHeight, sectionCompactProgress)
+        val compactHeight = when {
+            sectionsWithCourses.isEmpty() -> fullHeightPerSection
+            hasClassThisSection -> calculateCompactNonEmptySectionHeight(totalHeight)
+            else -> compactEmptySectionHeight(totalHeight)
+        }
+        return lerpDp(fullHeightPerSection, compactHeight, compactProgress)
     }
 
     fun calculateAllRowHeights(
         totalHeight: Dp,
-        compactProgress: Float
+        compactProgress: Float,
+        adaptive: Boolean = true,
+        scrollingSectionHeight: Dp = 80.dp,
     ): List<Dp> {
-        val fullHeightPerSection = calculateFullHeightPerSection(totalHeight)
+        val fullHeightPerSection = if (adaptive) calculateFullHeightPerSection(totalHeight) else scrollingSectionHeight
         val sectionsWithCoursesSet = sectionsWithCourses
+        val compactEmptyHeight = if (adaptive) compactEmptySectionHeight(totalHeight) else compactSectionHeight
+        val compactOccupiedHeight = if (adaptive) calculateCompactNonEmptySectionHeight(totalHeight) else scrollingSectionHeight
+        // 所有行共用聚焦进度，任一动画中间帧的总览总高都保持为可用高度。
         return (1..maxSection).map { section ->
-            val hasClassThisSection = section in sectionsWithCoursesSet
-            val sectionDelay = ((section - 1).coerceAtMost(MAX_SECTION_STAGGER_INDEX)) * SECTION_STAGGER_DELAY_MS
-            val sectionCompactProgress = staggerProgress(compactProgress, sectionDelay)
-            val compactHeight = if (hasClassThisSection) calculateCompactNonEmptySectionHeight(totalHeight) else compactSectionHeight
-            lerpDp(fullHeightPerSection, compactHeight, sectionCompactProgress)
+            val compactHeight = when {
+                sectionsWithCoursesSet.isEmpty() -> fullHeightPerSection
+                section in sectionsWithCoursesSet -> compactOccupiedHeight
+                else -> compactEmptyHeight
+            }
+            lerpDp(fullHeightPerSection, compactHeight, compactProgress)
         }
     }
 

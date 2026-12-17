@@ -4,7 +4,7 @@ import androidx.glance.appwidget.GlanceAppWidget
 
 class CompactListViewWidgetReceiver : BaseWidgetReceiver() {
 
-    override val glanceAppWidget: GlanceAppWidget = CompactListViewWidget()
+    override val glanceAppWidget: GlanceAppWidget = TodayCourseWidget()
 
     override val refreshAction: String = ACTION_REFRESH_WIDGET
 

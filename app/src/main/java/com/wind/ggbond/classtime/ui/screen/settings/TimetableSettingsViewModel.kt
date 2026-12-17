@@ -61,6 +61,14 @@ class TimetableSettingsViewModel @Inject constructor(
                     _showWeekend.value = value
                 }
         }
+        viewModelScope.launch {
+            settingsDataStore.data
+                .map { it[DataStoreManager.SettingsKeys.SHOW_NON_CURRENT_WEEK_COURSES_KEY] ?: true }
+                .distinctUntilChanged()
+                .collect { value ->
+                    _showNonCurrentWeekCourses.value = value
+                }
+        }
     }
     
     private fun loadSettings() {
@@ -74,10 +82,12 @@ class TimetableSettingsViewModel @Inject constructor(
             }
         }
         
-        // 加载周末显示设置
+        // 加载周末与非本周课程显示设置
         viewModelScope.launch {
             val preferences = settingsDataStore.data.first()
             _showWeekend.value = preferences[DataStoreManager.SettingsKeys.SHOW_WEEKEND_KEY] ?: true
+            _showNonCurrentWeekCourses.value =
+                preferences[DataStoreManager.SettingsKeys.SHOW_NON_CURRENT_WEEK_COURSES_KEY] ?: true
         }
     }
     
@@ -96,8 +106,12 @@ class TimetableSettingsViewModel @Inject constructor(
     }
     
     fun updateShowNonCurrentWeekCourses(enabled: Boolean) {
-        _showNonCurrentWeekCourses.value = enabled
-        // TODO: 保存到DataStore
+        viewModelScope.launch {
+            settingsDataStore.edit { preferences ->
+                preferences[DataStoreManager.SettingsKeys.SHOW_NON_CURRENT_WEEK_COURSES_KEY] = enabled
+            }
+            _showNonCurrentWeekCourses.value = enabled
+        }
     }
 }
 

@@ -58,6 +58,8 @@ captures/
 *.keystore
 *.jks
 *.p12
+# 本地 HTTPS 仪器测试使用的合成证书，仅含公开测试密钥。
+!app/src/androidTest/assets/shiguang-test-tls/localhost.p12
 *.pfx
 
 # Android NDK 文件
@@ -100,6 +102,8 @@ desktop.ini
 
 # Room 数据库架构文件
 schemas/
+!app/schemas/
+!app/schemas/**
 
 # 构建缓存
 .buildcache/
@@ -155,7 +159,7 @@ node_modules/
 # 构建输出和临时文件
 build_output.txt
 output/
-data/
+/data/
 reports/
 
 # TortoiseGit 特定文件
@@ -182,6 +186,14 @@ skills/
 *.md
 !README.md
 !CHANGELOG.md
+!docs/wallpaper-theme.md
+!docs/live-course-notifications.md
+!docs/course-card-actions.md
+!docs/course-card-style.md
+!docs/academic-auto-sync.md
+!docs/face-to-face-transfer.md
+!docs/development-integration.md
+!docs/development-history/*.md
 
 # 临时 HTML 文件
 1111.html
@@ -192,12 +204,14 @@ app/release/
 
 # 临时脚本和工具
 *.js
+!app/src/main/assets/shiguang/bridge.js
+!app/src/main/assets/shiguang/login.js
 !gradlew
 !gradlew.bat
 
 # 工具和参考目录
 pua-*/
-tools/
+/tools/
 
 # 公告和贡献指南
 ANNOUNCEMENT.md

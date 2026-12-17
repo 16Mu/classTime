@@ -16,7 +16,6 @@ class ExportDirectoryManager @Inject constructor(
     companion object {
         private const val TAG = "ExportDirectoryManager"
         const val BASE_DIR_NAME = "classTimeOutput"
-        const val CSV_SUBDIR = "csv"
         const val HTML_SUBDIR = "html"
         const val JSON_SUBDIR = "json"
         const val ICS_SUBDIR = "ics"
@@ -28,22 +27,22 @@ class ExportDirectoryManager @Inject constructor(
     }
 
     fun getExportDir(format: IDataExporter.ExportFormat): File {
-        val subDir = when (format) {
-            IDataExporter.ExportFormat.CSV -> CSV_SUBDIR
-            IDataExporter.ExportFormat.HTML -> HTML_SUBDIR
-            IDataExporter.ExportFormat.JSON -> JSON_SUBDIR
-            IDataExporter.ExportFormat.ICS -> ICS_SUBDIR
-            IDataExporter.ExportFormat.TXT -> TXT_SUBDIR
-        }
-        val dir = File(_baseDir, subDir)
+        val dir = File(_baseDir, subDirName(format))
         return ensureDirectory(dir)
+    }
+
+    private fun subDirName(format: IDataExporter.ExportFormat): String = when (format) {
+        IDataExporter.ExportFormat.HTML -> HTML_SUBDIR
+        IDataExporter.ExportFormat.JSON -> JSON_SUBDIR
+        IDataExporter.ExportFormat.ICS -> ICS_SUBDIR
+        IDataExporter.ExportFormat.TXT -> TXT_SUBDIR
     }
 
     fun getBaseDir(): File = ensureDirectory(_baseDir)
 
     fun ensureAllDirectories(): Boolean {
         return try {
-            val dirs = listOf(CSV_SUBDIR, HTML_SUBDIR, JSON_SUBDIR, ICS_SUBDIR, TXT_SUBDIR)
+            val dirs = listOf(HTML_SUBDIR, JSON_SUBDIR, ICS_SUBDIR, TXT_SUBDIR)
             var allSuccess = true
             dirs.forEach { subDir ->
                 val dir = File(_baseDir, subDir)
@@ -80,13 +79,6 @@ class ExportDirectoryManager @Inject constructor(
 
     fun getFallbackDir(format: IDataExporter.ExportFormat): File {
         val exportDir = File(context.getExternalFilesDir(null), "exports")
-        val subDir = when (format) {
-            IDataExporter.ExportFormat.CSV -> CSV_SUBDIR
-            IDataExporter.ExportFormat.HTML -> HTML_SUBDIR
-            IDataExporter.ExportFormat.JSON -> JSON_SUBDIR
-            IDataExporter.ExportFormat.ICS -> ICS_SUBDIR
-            IDataExporter.ExportFormat.TXT -> TXT_SUBDIR
-        }
-        return File(exportDir, subDir).apply { if (!exists()) mkdirs() }
+        return File(exportDir, subDirName(format)).apply { if (!exists()) mkdirs() }
     }
 }

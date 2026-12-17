@@ -4,7 +4,7 @@ import androidx.glance.appwidget.GlanceAppWidget
 
 class TomorrowCourseWidgetReceiver : BaseWidgetReceiver() {
 
-    override val glanceAppWidget: GlanceAppWidget = TomorrowCourseWidget()
+    override val glanceAppWidget: GlanceAppWidget = TodayCourseWidget()
 
     override val refreshAction: String = ACTION_REFRESH_WIDGET
 

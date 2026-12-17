@@ -662,6 +662,26 @@ object Migrations {
         db.execSQL("ALTER TABLE `schools_backup` RENAME TO `schools`")
     }
 
+    val MIGRATION_19_20 = object : Migration(19, 20) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE courses ADD COLUMN courseType TEXT")
+            db.execSQL("ALTER TABLE courses ADD COLUMN customStartTime TEXT")
+            db.execSQL("ALTER TABLE courses ADD COLUMN customEndTime TEXT")
+            db.execSQL("ALTER TABLE courses ADD COLUMN creditProvided INTEGER")
+            db.execSQL("ALTER TABLE courses ADD COLUMN importedColor TEXT")
+            db.execSQL("ALTER TABLE schedules ADD COLUMN datedTimeSlotsJson TEXT")
+        }
+    }
+
+    /** 拾光适配目录已独立管理，移除旧教务缓存及其运行日志。 */
+    val MIGRATION_20_21 = object : Migration(20, 21) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("DROP TABLE IF EXISTS schools")
+            db.execSQL("DROP TABLE IF EXISTS auto_update_logs")
+            db.execSQL("DROP TABLE IF EXISTS auto_login_logs")
+        }
+    }
+
     fun getAllMigrations(): Array<Migration> {
         return arrayOf(
             MIGRATION_1_2,
@@ -681,7 +701,9 @@ object Migrations {
             MIGRATION_15_16,
             MIGRATION_16_17,
             MIGRATION_17_18,
-            MIGRATION_18_19
+            MIGRATION_18_19,
+            MIGRATION_19_20,
+            MIGRATION_20_21
         )
     }
 }

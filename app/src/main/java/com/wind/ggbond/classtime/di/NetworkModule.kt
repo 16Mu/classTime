@@ -16,46 +16,14 @@ import javax.inject.Singleton
  */
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
-annotation class ScheduleClient
-
-@Qualifier
-@Retention(AnnotationRetention.BINARY)
 annotation class ApiClient
 
 /**
  * 网络依赖注入模块
- * 
- * ✅ 优化：区分不同场景的超时配置
- * - ScheduleClient: 用于课表抓取，需要更长的超时时间
- * - ApiClient: 用于普通API请求，使用较短的超时时间
  */
 @Module
 @InstallIn(SingletonComponent::class)
 object NetworkModule {
-    
-    /**
-     * ✅ 课表抓取专用客户端（需要登录、加载、执行JS）
-     */
-    @Provides
-    @Singleton
-    @ScheduleClient
-    fun provideScheduleOkHttpClient(): OkHttpClient {
-        val loggingInterceptor = HttpLoggingInterceptor().apply {
-            level = if (BuildConfig.DEBUG) {
-                HttpLoggingInterceptor.Level.HEADERS
-            } else {
-                HttpLoggingInterceptor.Level.BASIC
-            }
-        }
-        
-        return OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(60, TimeUnit.SECONDS)  // 课表抓取需要更长时间
-            .writeTimeout(15, TimeUnit.SECONDS)
-            .addInterceptor(loggingInterceptor)
-            .retryOnConnectionFailure(true)  // 自动重试连接失败
-            .build()
-    }
     
     /**
      * ✅ 普通API请求客户端（快速响应）
@@ -66,7 +34,7 @@ object NetworkModule {
     fun provideApiOkHttpClient(): OkHttpClient {
         val loggingInterceptor = HttpLoggingInterceptor().apply {
             level = if (BuildConfig.DEBUG) {
-                HttpLoggingInterceptor.Level.BODY
+                HttpLoggingInterceptor.Level.BASIC
             } else {
                 HttpLoggingInterceptor.Level.NONE
             }

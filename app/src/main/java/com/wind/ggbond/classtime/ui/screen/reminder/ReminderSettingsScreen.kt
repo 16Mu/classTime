@@ -25,9 +25,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.wind.ggbond.classtime.ui.navigation.Screen
 
 /**
@@ -45,6 +48,8 @@ fun ReminderSettingsScreen(
     val defaultReminderMinutes by viewModel.defaultReminderMinutes.collectAsState()
     val headsUpNotificationEnabled by viewModel.headsUpNotificationEnabled.collectAsState()
     val permissionStates by viewModel.permissionStates.collectAsState()
+    val liveEnabled by viewModel.liveEnabled.collectAsState()
+    val showLivePermissionDialog by viewModel.showLivePermissionDialog.collectAsState()
     val showMinutesSelector by viewModel.showMinutesSelector.collectAsState()
     val showReminderTestDialog by viewModel.showReminderTestDialog.collectAsState()
     val haptic = LocalHapticFeedback.current
@@ -58,14 +63,16 @@ fun ReminderSettingsScreen(
     }
 
     // 页面每次可见时刷新权限状态
-    LaunchedEffect(Unit) {
-        viewModel.refreshPermissionStates()
+    LifecycleResumeEffect(Unit) {
+        viewModel.onResume()
+        onPauseOrDispose { }
     }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
+                colors = com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors(),
                 // 外层 Scaffold 已处理状态栏 insets，此处置空避免双重添加
                 windowInsets = WindowInsets(0, 0, 0, 0),
                 title = { Text("课程提醒") },
@@ -121,11 +128,21 @@ fun ReminderSettingsScreen(
                             }
                         )
 
+                        if (android.os.Build.VERSION.SDK_INT >= 36) {
+                            ReminderSettingsSwitchItem(
+                                icon = Icons.Default.Timelapse,
+                                title = "实时通知",
+                                subtitle = "课前及上课期间显示倒计时",
+                                checked = liveEnabled,
+                                onCheckedChange = viewModel::updateLiveEnabled
+                            )
+                        }
+
                         // 悬浮通知
                         ReminderSettingsSwitchItem(
                             icon = Icons.Default.NotificationsActive,
-                            title = "悬浮通知",
-                            subtitle = "显示横幅式通知效果",
+                            title = "普通横幅通知",
+                            subtitle = if (liveEnabled) "开启后切换为普通横幅" else "在课前弹出横幅",
                             checked = headsUpNotificationEnabled,
                             onCheckedChange = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -149,13 +166,6 @@ fun ReminderSettingsScreen(
                         // 分类标题
                         SectionTitle("权限状态")
 
-                        // 说明文字
-                        Text(
-                            text = "以下权限可帮助提醒准时送达，建议开启",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                            modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp)
-                        )
                     }
                 }
             }
@@ -217,6 +227,21 @@ fun ReminderSettingsScreen(
     }
 
     // ==================== 对话框 ====================
+
+    if (showLivePermissionDialog) {
+        AlertDialog(
+            onDismissRequest = viewModel::hideLivePermissionDialog,
+            title = { Text("设置实时通知权限") },
+            text = { Text("请在系统通知设置中开启实时通知和横幅通知。OPPO 等系统需要同时开启这两项。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.hideLivePermissionDialog()
+                    navController.navigate(Screen.PermissionTutorial.createRoute(PermissionType.LIVE_NOTIFICATION.name))
+                }) { Text("设置权限") }
+            },
+            dismissButton = { TextButton(onClick = viewModel::hideLivePermissionDialog) { Text("稍后") } }
+        )
+    }
 
     // 提前时间选择器对话框
     if (showMinutesSelector) {
@@ -310,7 +335,8 @@ private fun ReminderMasterSwitch(
             // 开关
             Switch(
                 checked = enabled,
-                onCheckedChange = onCheckedChange
+                onCheckedChange = onCheckedChange,
+                modifier = Modifier.semantics { contentDescription = "课程提醒总开关" }
             )
         }
     }
@@ -424,7 +450,7 @@ private fun ReminderSettingsSwitchItem(
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = icon,
-                        contentDescription = title,
+                        contentDescription = null,
                         modifier = Modifier.size(18.dp),
                         tint = MaterialTheme.colorScheme.primary
                     )
@@ -449,7 +475,8 @@ private fun ReminderSettingsSwitchItem(
 
             Switch(
                 checked = checked,
-                onCheckedChange = onCheckedChange
+                onCheckedChange = onCheckedChange,
+                modifier = Modifier.semantics { contentDescription = title }
             )
         }
     }
@@ -480,10 +507,10 @@ private fun PermissionStatusItem(
             Surface(
                 modifier = Modifier.size(8.dp),
                 shape = RoundedCornerShape(4.dp),
-                color = if (permission.isGranted) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.error
+                color = when (permission.isGranted) {
+                    true -> MaterialTheme.colorScheme.primary
+                    false -> MaterialTheme.colorScheme.error
+                    null -> MaterialTheme.colorScheme.onSurfaceVariant
                 }
             ) {}
 
@@ -505,7 +532,7 @@ private fun PermissionStatusItem(
             }
 
             // 状态标签
-            if (permission.isGranted) {
+            if (permission.isGranted == true) {
                 Text(
                     text = "已开启",
                     style = MaterialTheme.typography.labelSmall,
@@ -514,10 +541,10 @@ private fun PermissionStatusItem(
                 )
             } else {
                 Text(
-                    text = "去开启",
+                    text = if (permission.isGranted == null) "去确认" else "去开启",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.error
+                    color = if (permission.isGranted == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
                 )
             }
 

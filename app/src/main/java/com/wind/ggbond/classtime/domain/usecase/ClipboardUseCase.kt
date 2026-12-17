@@ -2,11 +2,14 @@ package com.wind.ggbond.classtime.domain.usecase
 
 import com.wind.ggbond.classtime.data.local.entity.Course
 import com.wind.ggbond.classtime.data.repository.CourseRepository
+import com.wind.ggbond.classtime.data.repository.CourseAdjustmentRepository
 import com.wind.ggbond.classtime.util.CourseColorPalette
 import com.wind.ggbond.classtime.util.TextCourseParser
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 import com.wind.ggbond.classtime.util.AppLogger
 import javax.inject.Singleton
@@ -14,7 +17,8 @@ import javax.inject.Singleton
 @Singleton
 class ClipboardUseCase @Inject constructor(
     private val courseRepository: CourseRepository,
-    private val textCourseParser: TextCourseParser
+    private val textCourseParser: TextCourseParser,
+    private val adjustmentRepository: CourseAdjustmentRepository
 ) {
     
     companion object {
@@ -38,18 +42,20 @@ class ClipboardUseCase @Inject constructor(
     suspend fun pasteCourse(
         targetWeekNumber: Int,
         dayOfWeek: Int,
-        startSection: Int
+        startSection: Int,
+        targetScheduleId: Long? = null
     ): Boolean {
         val (copiedCourse, _) = _clipboard.value ?: return false
+        val scheduleId = targetScheduleId ?: copiedCourse.scheduleId
         
         try {
-            val conflicts = courseRepository.detectConflictWithWeeks(
-                scheduleId = copiedCourse.scheduleId,
-                dayOfWeek = dayOfWeek,
-                startSection = startSection,
-                sectionCount = copiedCourse.sectionCount,
-                weeks = listOf(targetWeekNumber)
-            )
+            // 与课表显示使用相同的课次规则：已调走的位置可粘贴，调入的课程仍占位。
+            val courses = courseRepository.getAllCoursesBySchedule(scheduleId).first()
+            val adjustments = adjustmentRepository.getAdjustmentsBySchedule(scheduleId).first()
+            val conflicts = CourseOccurrences.inWeek(courses, adjustments, targetWeekNumber).filter {
+                it.course.dayOfWeek == dayOfWeek && it.course.startSection < startSection + copiedCourse.sectionCount &&
+                    startSection < it.course.startSection + it.course.sectionCount
+            }
             
             if (conflicts.isNotEmpty()) {
                 AppLogger.w(TAG, "粘贴失败：目标时间段已有课程")
@@ -58,9 +64,13 @@ class ClipboardUseCase @Inject constructor(
             
             val newCourse = copiedCourse.copy(
                 id = 0,
+                scheduleId = scheduleId,
                 weeks = listOf(targetWeekNumber),
+                weekExpression = "",
                 dayOfWeek = dayOfWeek,
                 startSection = startSection,
+                customStartTime = null,
+                customEndTime = null,
                 createdAt = System.currentTimeMillis(),
                 updatedAt = System.currentTimeMillis()
             )
@@ -69,6 +79,8 @@ class ClipboardUseCase @Inject constructor(
             
             AppLogger.d(TAG, "课程已粘贴到周$targetWeekNumber 星期$dayOfWeek 第$startSection: ${newCourse.courseName}")
             return true
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             AppLogger.e(TAG, "粘贴课程失败", e)
             return false
@@ -100,7 +112,13 @@ class ClipboardUseCase @Inject constructor(
             parsedCourses.forEach { parsed ->
             try {
                 val weeks = if (parsed.weeks.isNotEmpty()) parsed.weeks else listOf(targetWeekNumber)
-                
+                // 解析到的节次是课程自身占用的区间，放置到目标节次后应按区间长度占用
+                val sectionCount = if (parsed.endSection >= parsed.startSection && parsed.startSection > 0) {
+                    parsed.endSection - parsed.startSection + 1
+                } else {
+                    1
+                }
+
                 val newCourse = com.wind.ggbond.classtime.data.local.entity.Course(
                     id = 0,
                     scheduleId = scheduleId,
@@ -109,15 +127,13 @@ class ClipboardUseCase @Inject constructor(
                     classroom = parsed.classroom,
                     dayOfWeek = targetDayOfWeek,
                     startSection = targetStartSection,
-                    sectionCount = if (parsed.endSection > 0) parsed.endSection else 1,
+                    sectionCount = sectionCount,
                     weeks = weeks,
                     color = CourseColorPalette.getColorForCourse(parsed.courseName, emptyList()),
                     credit = parsed.credit,
                     createdAt = System.currentTimeMillis(),
                     updatedAt = System.currentTimeMillis()
                 )
-
-                val sectionCount = if (parsed.endSection > 0) parsed.endSection else 1
 
                 val conflicts = courseRepository.detectConflictWithWeeks(
                     scheduleId = scheduleId,

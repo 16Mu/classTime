@@ -2,98 +2,45 @@
 <resources>
     <string name="app_name">时课</string>
     
-    <!-- 主界面 -->
-    <string name="week_view">周视图</string>
-    <string name="day_view">日视图</string>
-    <string name="import_schedule">导入课表</string>
-    <string name="settings">设置</string>
-    
-    <!-- 课程相关 -->
-    <string name="course_name">课程名称</string>
-    <string name="teacher">教师</string>
-    <string name="classroom">教室</string>
-    <string name="week_range">周次</string>
-    <string name="add_course">添加课程</string>
-    <string name="edit_course">编辑课程</string>
-    <string name="delete_course">删除课程</string>
-    
     <!-- 通知相关 -->
-    <string name="class_reminder">上课提醒</string>
     <string name="reminder_channel_name">课程提醒</string>
     <string name="reminder_channel_description">显示即将开始的课程提醒</string>
-    <string name="schedule_update_channel_name">课表自动更新</string>
-    <string name="schedule_update_channel_description">课表自动更新通知</string>
-    
-    <!-- 通用 -->
-    <string name="save">保存</string>
-    <string name="cancel">取消</string>
-    <string name="confirm">确认</string>
-    <string name="delete">删除</string>
-    <string name="edit">编辑</string>
     
     <!-- 免责声明 -->
     <string name="disclaimer_title">免责声明</string>
     <string name="disclaimer_subtitle">查看应用免责声明</string>
     <string name="disclaimer_acknowledge">我已知晓</string>
-    <string name="disclaimer_agree">我已阅读并同意</string>
-    <string name="disclaimer_disagree">不同意并退出</string>
-    <string name="disclaimer_content">免责声明内容请从assets/disclaimer.txt文件读取</string>
+    <string name="disclaimer_content">免责声明加载失败，请重新打开此页面。</string>
     
     <!-- 桌面小组件 - 今日课程 -->
-    <string name="widget_name">今日课程</string>
+    <string name="widget_name">日课表</string>
     <string name="widget_description">在桌面查看今日课程安排</string>
     <string name="widget_loading">加载中…</string>
-    <string name="widget_preview_date">2月14日 周五</string>
-    <string name="widget_preview_week">第10周</string>
-    <string name="widget_preview_count">3节课</string>
-    <string name="widget_preview_course1">高等数学</string>
-    <string name="widget_preview_room1">教学楼A301</string>
-    <string name="widget_preview_course2">大学英语</string>
-    <string name="widget_preview_room2">教学楼B205</string>
 
     <!-- 桌面小组件 - 下节课倒计时 -->
     <string name="next_class_widget_name">下节课</string>
     <string name="next_class_widget_description">在桌面查看下节课倒计时</string>
-    <string name="next_class_widget_preview_status">即将上课</string>
-    <string name="next_class_widget_preview_week">周五 · 第10周</string>
-    <string name="next_class_widget_preview_countdown">25分钟</string>
-    <string name="next_class_widget_preview_suffix">后上课</string>
 
     <!-- 桌面小组件 - 4x4大尺寸今日课程 -->
-    <string name="large_widget_name">今日课程(大)</string>
+    <string name="large_widget_name">日课表</string>
     <string name="large_widget_description">4x4大尺寸小组件，展示更多今日课程</string>
     
     <!-- 桌面小组件 - 紧凑列表 -->
-    <string name="compact_list_widget_name">紧凑列表</string>
+    <string name="compact_list_widget_name">日课表</string>
     <string name="compact_list_widget_description">紧凑列表样式的小组件，显示今日课程</string>
     
     <!-- 桌面小组件 - 周概览 -->
-    <string name="week_overview_widget_name">周概览</string>
+    <string name="week_overview_widget_name">周课表</string>
     <string name="week_overview_widget_description">周概览样式的小组件，显示本周课程</string>
     
     <!-- 桌面小组件 - 周网格视图 -->
-    <string name="week_grid_view_widget_name">周网格视图</string>
+    <string name="week_grid_view_widget_name">周课表</string>
     <string name="week_grid_view_widget_description">网格样式的小组件，以表格形式展示本周课程</string>
 
-    <!-- 桌面小组件 - 智能课表(今日/明日切换) -->
-    <string name="tomorrow_course_widget_name">智能课表</string>
-    <string name="tomorrow_course_widget_description">3x2智能切换，今日课程结束后自动展示明日课程</string>
+    <!-- 旧自动日期组件名称兼容 -->
+    <string name="tomorrow_course_widget_name">日课表</string>
+    <string name="tomorrow_course_widget_description">今日课程结束后可显示明日课程</string>
     
     <!-- 无障碍描述字符串 -->
     <string name="desc_info">信息</string>
-    <string name="desc_check">勾选</string>
-    <string name="desc_warning">警告</string>
-    <string name="desc_permission_icon">权限图标</string>
-    <string name="desc_photo_library">相册</string>
-    <string name="desc_video_library">视频库</string>
-    <string name="desc_gif">GIF动图</string>
-    <string name="desc_video_file">视频文件</string>
-    <string name="desc_wallpaper">壁纸</string>
-    <string name="desc_blur_on">模糊效果</string>
-    <string name="desc_expand">展开</string>
-    <string name="desc_edit">编辑</string>
-    <string name="desc_delete_outline">删除</string>
-    <string name="MAX_BACKGROUNDS_COUNT">最多支持10套背景方案</string>
-    <string name="desktop_mode_title">桌面模式（Beta）</string>
-    <string name="desktop_mode_subtitle">让壁纸像手机桌面一样清晰可见</string>
 </resources>

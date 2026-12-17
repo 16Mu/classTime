@@ -1,5 +1,7 @@
 package com.wind.ggbond.classtime.ui.screen.scheduleimport
 
+import android.content.Context
+import android.widget.Toast
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wind.ggbond.classtime.data.local.entity.Course
@@ -9,11 +11,13 @@ import com.wind.ggbond.classtime.data.repository.ScheduleRepository
 import com.wind.ggbond.classtime.service.contract.IAlarmScheduler
 import com.wind.ggbond.classtime.ui.components.ScheduleSelectionState
 import com.wind.ggbond.classtime.ui.components.checkScheduleState
-import com.wind.ggbond.classtime.util.CourseColorPalette
-import com.wind.ggbond.classtime.util.CourseColorProvider
+import com.wind.ggbond.classtime.ui.theme.BackgroundThemeManager
+import com.wind.ggbond.classtime.ui.theme.WallpaperCoursePalette
 import com.wind.ggbond.classtime.util.TextCourseParser
 import com.wind.ggbond.classtime.util.WeekParser
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -37,6 +41,13 @@ data class TimeSlot(
 )
 
 /**
+ * 新增时间段插入列表头部，因此头部即最新时间段。
+ * 抽成纯函数供界面与单元测试共用，避免展开逻辑与列表顺序脱节。
+ */
+internal fun latestTimeSlotId(timeSlots: List<TimeSlot>): Long? = timeSlots.firstOrNull()?.id
+
+
+/**
  * 单门课程数据模型
  * 包含基础信息和多个时间段
  */
@@ -45,11 +56,11 @@ data class BatchCourseItem(
     val courseName: String = "",
     val teacher: String = "",
     val defaultClassroom: String = "",
-    val credit: Float = 0f,
+    val credit: Float? = null,
+    val courseType: String? = null,
     val courseCode: String = "",
     val weeks: List<Int> = emptyList(),
     val timeSlots: List<TimeSlot> = listOf(TimeSlot()),
-    val color: String = "",
     val reminderEnabled: Boolean = true,
     val reminderMinutes: Int = 10,
     val note: String = "",
@@ -64,9 +75,9 @@ sealed class BatchSaveState {
     /** 空闲状态 */
     object Idle : BatchSaveState()
     /** 保存中 */
-    object Saving : BatchSaveState()
+    data class Saving(val message: String) : BatchSaveState()
     /** 保存成功 */
-    data class Success(val courseCount: Int, val recordCount: Int) : BatchSaveState()
+    data class Success(val courseCount: Int, val recordCount: Int, val warning: String? = null) : BatchSaveState()
     /** 保存失败 */
     data class Error(val message: String) : BatchSaveState()
 }
@@ -103,11 +114,13 @@ data class ConflictInfo(
  */
 @HiltViewModel
 class BatchCourseCreateViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val courseRepository: CourseRepository,
     private val scheduleRepository: ScheduleRepository,
     private val reminderScheduler: IAlarmScheduler,
     private val textCourseParser: TextCourseParser,
-    private val classTimeRepository: com.wind.ggbond.classtime.data.repository.ClassTimeRepository
+    private val classTimeRepository: com.wind.ggbond.classtime.data.repository.ClassTimeRepository,
+    private val themes: BackgroundThemeManager
 ) : ViewModel() {
 
     companion object {
@@ -135,7 +148,6 @@ class BatchCourseCreateViewModel @Inject constructor(
     val scheduleState: StateFlow<ScheduleSelectionState> = _scheduleState.asStateFlow()
 
     // 当前课表中已有课程的颜色（用于智能分配）
-    private var existingColors: List<String> = emptyList()
     
     // 最大节次数
     private val _maxSectionCount = MutableStateFlow(14) // 默认14节
@@ -171,13 +183,6 @@ class BatchCourseCreateViewModel @Inject constructor(
                 val schedule = scheduleRepository.getCurrentSchedule()
                 // 使用统一的检查方法
                 _scheduleState.value = checkScheduleState(schedule)
-                
-                // 如果有课表，加载已有课程颜色
-                if (schedule != null) {
-                    existingColors = courseRepository.getAllCoursesBySchedule(schedule.id)
-                        .first()
-                        .map { it.color }
-                }
             } catch (e: Exception) {
                 AppLogger.w(TAG, "检查课表状态失败: ${e.message}")
                 _scheduleState.value = ScheduleSelectionState.NeedCreate
@@ -199,12 +204,10 @@ class BatchCourseCreateViewModel @Inject constructor(
                     name = name,
                     startDate = startDate,
                     endDate = endDate,
-                    totalWeeks = totalWeeks,
-                    isCurrent = true
+                    totalWeeks = totalWeeks
                 )
-                val scheduleId = scheduleRepository.insertSchedule(schedule)
-                // 设置为当前课表
-                scheduleRepository.setCurrentSchedule(scheduleId)
+                // 插入与设为当前在同一事务内完成，避免中途失败留下两张 isCurrent=1。
+                val scheduleId = scheduleRepository.insertCurrentSchedule(schedule)
                 AppLogger.d(TAG, "创建课表成功: $name, ID: $scheduleId")
                 // 更新状态为就绪
                 _scheduleState.value = ScheduleSelectionState.Ready
@@ -311,16 +314,6 @@ class BatchCourseCreateViewModel @Inject constructor(
                 it.copy(courseName = name)
             } else it
         }
-        if (name.isNotBlank()) {
-            viewModelScope.launch {
-                val color = CourseColorProvider.getColorForCourse(name, existingColors)
-                _courseItems.value = _courseItems.value.map {
-                    if (it.id == courseId && it.color.isEmpty()) {
-                        it.copy(color = color)
-                    } else it
-                }
-            }
-        }
     }
 
     /**
@@ -338,29 +331,6 @@ class BatchCourseCreateViewModel @Inject constructor(
     fun updateDefaultClassroom(courseId: Long, classroom: String) {
         _courseItems.value = _courseItems.value.map {
             if (it.id == courseId) it.copy(defaultClassroom = classroom) else it
-        }
-    }
-
-    /**
-     * 更新课程颜色
-     */
-    fun updateCourseColor(courseId: Long, color: String) {
-        _courseItems.value = _courseItems.value.map {
-            if (it.id == courseId) it.copy(color = color) else it
-        }
-    }
-
-    fun autoAssignAllColors() {
-        viewModelScope.launch {
-            val usedColors = mutableSetOf<String>()
-            _courseItems.value = _courseItems.value.mapIndexed { index, course ->
-                val assignedColor = CourseColorProvider.getColorForCourse(
-                    course.courseName,
-                    existingColors + usedColors.toList()
-                ).also { usedColors.add(it) }
-                course.copy(color = assignedColor)
-            }
-            AppLogger.d(TAG, "一键分配颜色完成，共 ${_courseItems.value.size} 门课程")
         }
     }
 
@@ -411,16 +381,6 @@ class BatchCourseCreateViewModel @Inject constructor(
                 )
             } else course
         }
-        if (parsed.courseName.isNotBlank()) {
-            viewModelScope.launch {
-                val color = CourseColorProvider.getColorForCourse(parsed.courseName, existingColors)
-                _courseItems.value = _courseItems.value.map {
-                    if (it.id == courseId && it.color.isEmpty()) {
-                        it.copy(color = color)
-                    } else it
-                }
-            }
-        }
 
         // 构建结果描述
         val result = StringBuilder()
@@ -457,28 +417,17 @@ class BatchCourseCreateViewModel @Inject constructor(
             )
         }
         _courseItems.value = newCourses + _courseItems.value
-        viewModelScope.launch {
-            val colorMapping = mutableMapOf<String, String>()
-            for (parsed in parsedCourses) {
-                colorMapping[parsed.courseName] = CourseColorProvider.getColorForCourse(
-                    parsed.courseName,
-                    existingColors + _courseItems.value.map { it.color }
-                )
-            }
-            _courseItems.value = _courseItems.value.map { course ->
-                if (course.color.isEmpty() && colorMapping.containsKey(course.courseName)) {
-                    course.copy(color = colorMapping[course.courseName]!!)
-                } else course
-            }
-        }
-
         return newCourses.size
     }
 
     /**
      * 更新课程学分
      */
-    fun updateCredit(courseId: Long, credit: Float) {
+    fun updateCourseType(courseId: Long, type: String?) {
+        _courseItems.value = _courseItems.value.map { if (it.id == courseId) it.copy(courseType = type) else it }
+    }
+
+    fun updateCredit(courseId: Long, credit: Float?) {
         _courseItems.value = _courseItems.value.map {
             if (it.id == courseId) it.copy(credit = credit) else it
         }
@@ -888,10 +837,11 @@ class BatchCourseCreateViewModel @Inject constructor(
      * 保存所有课程到数据库
      */
     fun saveAll() {
-        _saveState.value = BatchSaveState.Saving
+        if (_saveState.value is BatchSaveState.Saving || _saveState.value is BatchSaveState.Success) return
+        _saveState.value = BatchSaveState.Saving("正在检查课程时间冲突…")
 
         viewModelScope.launch {
-            try {
+            val saved = try {
                 // 使用全面验证（包含冲突检测）
                 val error = validateAllWithConflictCheck()
                 if (error != null) {
@@ -906,21 +856,13 @@ class BatchCourseCreateViewModel @Inject constructor(
                 }
 
                 val scheduleId = currentSchedule.id
+                _saveState.value = BatchSaveState.Saving("正在准备课程记录…")
 
                 val coursesToInsert = mutableListOf<Course>()
                 var courseCount = 0 // 统计课程门数
-                
-                //  修复：用于检测同一批次内的时间段冲突
-                // Key: "dayOfWeek_startSection_endSection_week" -> courseName
-                val batchTimeSlots = mutableMapOf<String, String>()
 
                 for (courseItem in _courseItems.value) {
                     courseCount++
-                    // 确定颜色：用户设置 > 自动分配
-                    val color = courseItem.color.ifEmpty {
-                        CourseColorProvider.getColorForCourse(courseItem.courseName, existingColors)
-                    }
-
                     // 为每个时间段创建一条Course记录
                     for (slot in courseItem.timeSlots) {
                         // 确定该时间段使用的周次（自定义周次优先，否则使用全局周次）
@@ -931,50 +873,6 @@ class BatchCourseCreateViewModel @Inject constructor(
                         }
                         // 确定教室：时间段教室 > 默认教室
                         val classroom = slot.classroom.ifEmpty { courseItem.defaultClassroom }
-                        // 计算结束节次
-                        val endSection = slot.startSection + slot.sectionCount - 1
-                        
-                        //  修复：如果周次为空，跳过冲突检测（因为没有实际的上课时间）
-                        if (weeks.isEmpty()) {
-                            AppLogger.w(TAG, "课程「${courseItem.courseName}」的时间段周次为空，跳过冲突检测")
-                        } else {
-                            //  修复：先检测同一批次内的时间段冲突
-                            for (week in weeks) {
-                                for (section in slot.startSection..endSection) {
-                                    val key = "${slot.dayOfWeek}_${section}_$week"
-                                    val existingCourse = batchTimeSlots[key]
-                                    if (existingCourse != null && existingCourse != courseItem.courseName) {
-                                        // 同一批次内不同课程的时间段冲突
-                                        _saveState.value = BatchSaveState.Error(
-                                            "「${courseItem.courseName}」与「${existingCourse}」在同一时间段冲突（周$week 星期${slot.dayOfWeek} 第${section}节）"
-                                        )
-                                        return@launch
-                                    }
-                                    // 记录当前时间段（同一门课程的不同时间段不算冲突）
-                                    batchTimeSlots[key] = courseItem.courseName
-                                }
-                            }
-
-                            // 检测与数据库中已有课程的冲突
-                            val conflicts = courseRepository.detectConflictWithWeeks(
-                                scheduleId = scheduleId,
-                                dayOfWeek = slot.dayOfWeek,
-                                startSection = slot.startSection,
-                                sectionCount = slot.sectionCount,
-                                weeks = weeks
-                            )
-                            if (conflicts.isNotEmpty()) {
-                                //  修复：过滤掉同名课程（同一门课程的不同时间段不算冲突）
-                                val realConflicts = conflicts.filter { it.courseName != courseItem.courseName }
-                                if (realConflicts.isNotEmpty()) {
-                                    val conflictNames = realConflicts.joinToString(", ") { it.courseName }
-                                    _saveState.value = BatchSaveState.Error(
-                                        "「${courseItem.courseName}」与「${conflictNames}」存在时间冲突"
-                                    )
-                                    return@launch
-                                }
-                            }
-                        }
 
                         coursesToInsert.add(
                             Course(
@@ -987,8 +885,9 @@ class BatchCourseCreateViewModel @Inject constructor(
                                 weeks = weeks,
                                 weekExpression = WeekParser.formatWeekList(weeks),
                                 scheduleId = scheduleId,
-                                credit = courseItem.credit,
-                                color = color,
+                                credit = courseItem.credit ?: 0f,
+                                creditProvided = courseItem.credit?.let { true },
+                                courseType = courseItem.courseType,
                                 note = courseItem.note,
                                 reminderEnabled = courseItem.reminderEnabled,
                                 reminderMinutes = courseItem.reminderMinutes,
@@ -998,30 +897,41 @@ class BatchCourseCreateViewModel @Inject constructor(
                     }
                 }
 
-                // 批量插入
-                val ids = courseRepository.insertCourses(coursesToInsert)
+                _saveState.value = BatchSaveState.Saving("正在保存课程…")
+                // 课表随主题实时派生颜色，仍直接读取数据库颜色的桌面小组件沿用创建时的配色。
+                val existingCourses = courseRepository.getAllCoursesBySchedule(scheduleId).first()
+                val theme = themes.observeCourseTheme(scheduleId).first()
+                val colors = WallpaperCoursePalette.colors(existingCourses + coursesToInsert, theme)
+                val ids = courseRepository.insertCourses(coursesToInsert.map { course ->
+                    course.copy(color = colors.getValue(course.courseName))
+                })
                 AppLogger.d(TAG, "批量插入成功，共 ${ids.size} 条记录")
-
-                // 为每条记录创建提醒
-                for ((index, id) in ids.withIndex()) {
-                    try {
-                        val savedCourse = coursesToInsert[index].copy(id = id)
-                        if (savedCourse.reminderEnabled) {
-                            reminderScheduler.scheduleCourseReminders(savedCourse)
-                        }
-                    } catch (e: Exception) {
-                        AppLogger.w(TAG, "创建提醒失败: ${e.message}")
-                    }
-                }
-
-                _saveState.value = BatchSaveState.Success(
-                    courseCount = courseCount,
-                    recordCount = ids.size
-                )
+                Triple(scheduleId, courseCount, ids.size)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 AppLogger.e(TAG, "批量保存失败", e)
                 _saveState.value = BatchSaveState.Error("保存失败：${e.message ?: "未知错误"}")
+                return@launch
             }
+
+            // 课程已落库。提醒调度失败不能报成保存失败，否则用户重试会重复插入课程。
+            _saveState.value = BatchSaveState.Saving("正在设置课程提醒…")
+            val warning = try {
+                reminderScheduler.scheduleAllCourseReminders(saved.first)
+                null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLogger.e(TAG, "课程已保存，但提醒设置失败", e)
+                "课程已保存，但提醒设置失败：${e.message ?: "请稍后重试"}"
+            }
+            _saveState.value = BatchSaveState.Success(
+                courseCount = saved.second,
+                recordCount = saved.third,
+                warning = warning
+            )
+            warning?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
         }
     }
 

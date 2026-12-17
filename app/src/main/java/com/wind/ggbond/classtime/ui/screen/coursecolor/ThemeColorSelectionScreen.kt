@@ -1,12 +1,5 @@
 package com.wind.ggbond.classtime.ui.screen.coursecolor
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,15 +25,17 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
-import com.wind.ggbond.classtime.ui.navigation.BottomNavItem
 import kotlin.math.roundToInt
 import com.wind.ggbond.classtime.util.AppLogger
 
@@ -52,130 +47,52 @@ fun ThemeColorSelectionScreen(
 ) {
     val selectedThemeColor by viewModel.selectedThemeColor.collectAsState()
     val previewColors by viewModel.previewColors.collectAsState()
+    val previewCourses = previewColors.toList()
     val isApplying by viewModel.isApplying.collectAsState()
     var showCustomPicker by remember { mutableStateOf(false) }
+    val applyResult by viewModel.applyResult.collectAsState()
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(applyResult) {
+        applyResult?.let { snackbar.showSnackbar(it); viewModel.clearApplyResult() }
+    }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
+                colors = com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors(),
                 windowInsets = WindowInsets(0, 0, 0, 0),
-                title = { Text("主题色调选择") },
+                title = { Text("课程主题配色") },
                 navigationIcon = {
                     IconButton(onClick = { navController.navigateUp() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回")
                     }
                 }
             )
-        }
-    ) { paddingValues ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp)
-                    .padding(bottom = 100.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp)
-            ) {
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Text(
-                    text = "个性化你的空间",
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                    lineHeight = 36.sp
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "选择一个符合您学习氛围的色彩系统，让日程安排更显直观。",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    lineHeight = 20.sp
-                )
-
-                PresetThemeSection(
-                    selectedColor = selectedThemeColor,
-                    onSelect = { viewModel.selectThemeColor(it) },
-                    onCustomClick = { showCustomPicker = true }
-                )
-
-                PreviewSection(
-                    previewColors = previewColors,
-                    selectedThemeColor = selectedThemeColor
-                )
+        },
+        bottomBar = {
+            Button(onClick = viewModel::applyThemeColors,
+                enabled = !isApplying && previewCourses.isNotEmpty(),
+                modifier = Modifier.fillMaxWidth().padding(20.dp).heightIn(min = 48.dp)) {
+                if (isApplying) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                else Text("应用课程配色")
             }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.BottomCenter)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                MaterialTheme.colorScheme.background.copy(alpha = 0f),
-                                MaterialTheme.colorScheme.background
-                            )
-                        )
-                    )
-                    .padding(horizontal = 24.dp, vertical = 20.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .clip(RoundedCornerShape(28.dp))
-                        .background(
-                            Brush.horizontalGradient(
-                                colors = listOf(
-                                    Color(0xFF0058BC),
-                                    Color(0xFF3A86FF)
-                                )
-                            )
-                        )
-                        .then(
-                            if (isApplying || previewColors.isEmpty()) Modifier
-                            else Modifier.clickable {
-                                viewModel.applyThemeColors()
-                                navController.popBackStack(BottomNavItem.Profile.route, inclusive = false)
-                            }
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (isApplying) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
-                            color = Color.White,
-                            strokeWidth = 2.dp
-                        )
-                    } else {
-                        Text(
-                            "确认应用",
-                            color = Color.White,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 16.sp
-                        )
-                    }
-                }
-            }
+        },
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp)) {
+            PresetThemeSection(selectedThemeColor, viewModel::selectThemeColor, { showCustomPicker = true })
+            CoursePalettePreview(previewCourses)
         }
     }
-
     if (showCustomPicker) {
         CustomColorPickerDialog(
             selectedColor = selectedThemeColor,
-            previewColors = previewColors,
-            onSelect = { viewModel.selectThemeColor(it) },
+            previewCourses = previewCourses,
+            onSelect = viewModel::selectThemeColor,
             onDismiss = { showCustomPicker = false },
-            onApply = {
-                viewModel.applyThemeColors()
-                showCustomPicker = false
-                navController.popBackStack(BottomNavItem.Profile.route, inclusive = false)
-            },
-            isApplying = isApplying
+            onApply = { viewModel.applyThemeColors(); showCustomPicker = false },
+            isApplying = isApplying,
         )
     }
 }
@@ -187,6 +104,7 @@ private val presetThemes = listOf(
     "琥珀金" to 0xFFF59E0B.toInt()
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PresetThemeSection(
     selectedColor: Int,
@@ -204,13 +122,7 @@ private fun PresetThemeSection(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
             )
-            Text(
-                text = "SELECT ONE",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                letterSpacing = 1.5.sp,
-                fontWeight = FontWeight.Medium
-            )
+
         }
         Spacer(modifier = Modifier.height(12.dp))
         Card(
@@ -220,11 +132,12 @@ private fun PresetThemeSection(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow
             )
         ) {
-            Row(
+            FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .padding(horizontal = 8.dp, vertical = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 presetThemes.forEach { (name, color) ->
                     PresetColorItem(
@@ -236,7 +149,7 @@ private fun PresetThemeSection(
                 }
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.clickable { onCustomClick() }
+                    modifier = Modifier.widthIn(min = 48.dp).clickable { onCustomClick() }
                 ) {
                     Box(
                         modifier = Modifier
@@ -264,7 +177,7 @@ private fun PresetThemeSection(
                     Text(
                         text = "自定义",
                         style = MaterialTheme.typography.labelSmall,
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -283,7 +196,7 @@ private fun PresetColorItem(
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.clickable { onClick() }
+        modifier = Modifier.widthIn(min = 48.dp).clickable { onClick() }
     ) {
         Box(
             modifier = Modifier
@@ -305,7 +218,7 @@ private fun PresetColorItem(
                 Icon(
                     Icons.Default.Check,
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = com.wind.ggbond.classtime.ui.theme.contentColorForBackground(Color(color)),
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -317,107 +230,27 @@ private fun PresetColorItem(
             fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
             color = if (isSelected) MaterialTheme.colorScheme.primary
             else MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 10.sp
+            fontSize = 12.sp
         )
     }
 }
 
 @Composable
-private fun PreviewSection(
-    previewColors: List<String>,
-    selectedThemeColor: Int
-) {
-    Column {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "预览效果",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
-        Spacer(modifier = Modifier.height(12.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            val courseData = listOf(
-                Triple("数字电路", "31503", "杨高") to "3学分",
-                Triple("高等数学", "10204", "王伟") to "5学分",
-                Triple("英语听说", "22018", "Lee") to "2学分",
-                Triple("人工智能", "45091", "张敏") to "4学分"
-            )
-
-            courseData.forEachIndexed { index, (courseInfo, credits) ->
-                val (courseName, courseCode, teacher) = courseInfo
-                val bgColor = try {
-                    val baseColor = if (previewColors.isNotEmpty() && index < previewColors.size) {
-                        Color(android.graphics.Color.parseColor(previewColors[index]))
-                    } else {
-                        Color(selectedThemeColor)
-                    }
-                    baseColor.copy(alpha = 0.2f - index * 0.04f)
-                } catch (_: Exception) {
-                    Color(selectedThemeColor).copy(alpha = 0.15f)
-                }
-
-                Card(
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = bgColor)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(0.55f)
-                            .padding(8.dp),
-                        verticalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column {
-                            Text(
-                                text = courseName,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 9.sp,
-                                maxLines = 1,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Surface(
-                                shape = RoundedCornerShape(4.dp),
-                                color = Color.Black.copy(alpha = 0.05f)
-                            ) {
-                                Text(
-                                    text = courseCode,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 7.sp,
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                                )
-                            }
-                        }
-                        Column {
-                            Text(
-                                text = teacher,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontSize = 8.sp,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
-                                fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                text = credits,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontSize = 8.sp,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+internal fun CoursePalettePreview(courses: List<Pair<String, String>>) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("课程预览", style = MaterialTheme.typography.titleMedium)
+        if (courses.isEmpty()) Text("当前课表没有课程", style = MaterialTheme.typography.bodyMedium)
+        courses.chunked(2).forEach { pair ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                pair.forEach { (name, hex) ->
+                    val color = Color(android.graphics.Color.parseColor(hex))
+                    Surface(color = color,
+                        contentColor = com.wind.ggbond.classtime.ui.theme.contentColorForBackground(color),
+                        shape = RoundedCornerShape(10.dp), modifier = Modifier.weight(1f)) {
+                        Text(name, Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
                     }
                 }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
         }
     }
@@ -426,182 +259,32 @@ private fun PreviewSection(
 @Composable
 private fun CustomColorPickerDialog(
     selectedColor: Int,
-    previewColors: List<String>,
+    previewCourses: List<Pair<String, String>>,
     onSelect: (Int) -> Unit,
     onDismiss: () -> Unit,
     onApply: () -> Unit,
     isApplying: Boolean
 ) {
-    Dialog(
+    AlertDialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.6f))
-                .clickable { onDismiss() },
-            contentAlignment = Alignment.Center
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .clickable(enabled = false) { },
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Card(
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.97f)
-                    ),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "自定义颜色",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = "HSV PICKER",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                                letterSpacing = 1.5.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-
-                        HsvColorPickerContent(
-                            selectedColor = selectedColor,
-                            onSelect = onSelect
-                        )
-                    }
-                }
-
-                Card(
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.97f)
-                    ),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text(
-                            text = "预览效果",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            val courseNames = listOf("数字电路", "高等数学", "英语听说", "人工智能")
-                            val teachers = listOf("杨高", "王伟", "Lee", "张敏")
-                            val credits = listOf("3学分", "5学分", "2学分", "4学分")
-
-                            courseNames.forEachIndexed { index, name ->
-                                val bgColor = try {
-                                    val baseColor = if (previewColors.isNotEmpty() && index < previewColors.size) {
-                                        Color(android.graphics.Color.parseColor(previewColors[index]))
-                                    } else {
-                                        Color(selectedColor)
-                                    }
-                                    baseColor.copy(alpha = 0.2f - index * 0.04f)
-                                } catch (_: Exception) {
-                                    Color(selectedColor).copy(alpha = 0.15f)
-                                }
-
-                                Card(
-                                    shape = RoundedCornerShape(10.dp),
-                                    colors = CardDefaults.cardColors(containerColor = bgColor),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(6.dp),
-                                        verticalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text(
-                                            text = name,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 8.sp,
-                                            maxLines = 1
-                                        )
-                                        Spacer(modifier = Modifier.height(2.dp))
-                                        Text(
-                                            text = teachers.getOrElse(index) { "" },
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontSize = 7.sp,
-                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
-                                        )
-                                        Text(
-                                            text = credits.getOrElse(index) { "" },
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontSize = 7.sp,
-                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .clip(RoundedCornerShape(28.dp))
-                        .background(
-                            Brush.horizontalGradient(
-                                colors = listOf(Color(0xFF0058BC), Color(0xFF3A86FF))
-                            )
-                        )
-                        .then(
-                            if (isApplying) Modifier
-                            else Modifier.clickable { onApply() }
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (isApplying) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            color = Color.White,
-                            strokeWidth = 2.dp
-                        )
-                    } else {
-                        Text(
-                            "确认应用",
-                            color = Color.White,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 15.sp
-                        )
-                    }
-                }
+        title = { Text("自定义颜色") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                HsvColorPickerContent(selectedColor, onSelect)
+                CoursePalettePreview(previewCourses.take(4))
             }
-        }
-    }
+        },
+        confirmButton = { Button(onClick = onApply, enabled = !isApplying && previewCourses.isNotEmpty()) { Text("应用课程配色") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
 }
 
 @Composable
-private fun HsvColorPickerContent(
+internal fun HsvColorPickerContent(
     selectedColor: Int,
-    onSelect: (Int) -> Unit
+    onSelect: (Int) -> Unit,
+    onValidityChange: (Boolean) -> Unit = {},
+    showHexPreview: Boolean = true
 ) {
     var hue by remember { mutableFloatStateOf(0f) }
     var saturation by remember { mutableFloatStateOf(1f) }
@@ -647,6 +330,8 @@ private fun HsvColorPickerContent(
 
     HexInputWithPreview(
         selectedColor = selectedColor,
+        onValidityChange = onValidityChange,
+        showPreview = showHexPreview,
         onColorChange = { color ->
             val hsv = FloatArray(3)
             android.graphics.Color.colorToHSV(color, hsv)
@@ -668,6 +353,7 @@ private fun SaturationValuePanel(
     onInteractionEnd: () -> Unit = {}
 ) {
     val hueColor = Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, 1f, 1f)))
+    val currentOnSVChange by rememberUpdatedState(onSVChange)
 
     BoxWithConstraints(
         modifier = Modifier
@@ -678,12 +364,13 @@ private fun SaturationValuePanel(
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
+                .semantics { contentDescription = "饱和度与明度" }
                 .pointerInput(Unit) {
                     detectTapGestures { offset ->
                         val s = (offset.x / size.width).coerceIn(0f, 1f)
                         val v = (1f - offset.y / size.height).coerceIn(0f, 1f)
                         onInteractionStart()
-                        onSVChange(s, v)
+                        currentOnSVChange(s, v)
                         onInteractionEnd()
                     }
                 }
@@ -696,7 +383,7 @@ private fun SaturationValuePanel(
                         change.consume()
                         val s = (change.position.x / size.width).coerceIn(0f, 1f)
                         val v = (1f - change.position.y / size.height).coerceIn(0f, 1f)
-                        onSVChange(s, v)
+                        currentOnSVChange(s, v)
                     }
                 }
         ) {
@@ -712,10 +399,11 @@ private fun SaturationValuePanel(
                 )
             )
 
-            val indicatorX = saturation * size.width
-            val indicatorY = (1f - value) * size.height
             val indicatorRadius = 10.dp.toPx()
-
+            val inset = indicatorRadius + 2.dp.toPx()
+            val indicatorX = (saturation * size.width).coerceIn(inset, size.width - inset)
+            val indicatorY = ((1f - value) * size.height).coerceIn(inset, size.height - inset)
+            drawCircle(Color.Black.copy(alpha = .65f), indicatorRadius, Offset(indicatorX, indicatorY), style = Stroke(4.dp.toPx()))
             drawCircle(
                 color = Color.White,
                 radius = indicatorRadius,
@@ -733,6 +421,7 @@ private fun HueSlider(
     onInteractionStart: () -> Unit = {},
     onInteractionEnd: () -> Unit = {}
 ) {
+    val currentOnHueChange by rememberUpdatedState(onHueChange)
     Column {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -740,19 +429,19 @@ private fun HueSlider(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "HUE",
+                text = "色相",
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 letterSpacing = 0.5.sp,
-                fontSize = 10.sp
+                fontSize = 12.sp
             )
             Text(
                 text = "${hue.roundToInt()}°",
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 10.sp
+                fontSize = 12.sp
             )
         }
         Spacer(modifier = Modifier.height(4.dp))
@@ -762,13 +451,18 @@ private fun HueSlider(
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(24.dp)
+                    .height(48.dp)
                     .clip(RoundedCornerShape(12.dp))
+                    .semantics {
+                        contentDescription = "选择色相"
+                        progressBarRangeInfo = ProgressBarRangeInfo(hue, 0f..360f)
+                        setProgress { currentOnHueChange(it.coerceIn(0f, 360f)); true }
+                    }
                     .pointerInput(Unit) {
                         detectTapGestures { offset ->
                             val h = (offset.x / size.width * 360f).coerceIn(0f, 360f)
                             onInteractionStart()
-                            onHueChange(h)
+                            currentOnHueChange(h)
                             onInteractionEnd()
                         }
                     }
@@ -780,7 +474,7 @@ private fun HueSlider(
                         ) { change, _ ->
                             change.consume()
                             val h = (change.position.x / size.width * 360f).coerceIn(0f, 360f)
-                            onHueChange(h)
+                            currentOnHueChange(h)
                         }
                     }
             ) {
@@ -790,10 +484,12 @@ private fun HueSlider(
                 )
                 drawRoundRect(
                     brush = Brush.horizontalGradient(colors = hueColors),
+                    topLeft = Offset(0f, 12.dp.toPx()),
+                    size = androidx.compose.ui.geometry.Size(size.width, 24.dp.toPx()),
                     cornerRadius = androidx.compose.ui.geometry.CornerRadius(12.dp.toPx())
                 )
 
-                val thumbX = (hue / 360f) * size.width
+                val thumbX = ((hue / 360f) * size.width).coerceIn(10.dp.toPx(), size.width - 10.dp.toPx())
                 drawCircle(
                     color = Color.White,
                     radius = 10.dp.toPx(),
@@ -812,7 +508,9 @@ private fun HueSlider(
 @Composable
 private fun HexInputWithPreview(
     selectedColor: Int,
-    onColorChange: (Int) -> Unit
+    onColorChange: (Int) -> Unit,
+    onValidityChange: (Boolean) -> Unit = {},
+    showPreview: Boolean = true
 ) {
     var hexText by remember(selectedColor) {
         mutableStateOf(
@@ -820,6 +518,7 @@ private fun HexInputWithPreview(
         )
     }
 
+    LaunchedEffect(hexText) { onValidityChange(hexText.length == 6) }
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -828,7 +527,7 @@ private fun HexInputWithPreview(
         OutlinedTextField(
             value = hexText,
             onValueChange = { input ->
-                val filtered = input.filter { it.isLetterOrDigit() }.take(6)
+                val filtered = input.filter { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }.take(6)
                 hexText = filtered.uppercase()
                 if (filtered.length == 6) {
                     try {
@@ -838,6 +537,8 @@ private fun HexInputWithPreview(
                 }
             },
             modifier = Modifier.weight(1f),
+            label = { Text("颜色代码") },
+            isError = hexText.length != 6,
             prefix = {
                 Text(
                     text = "#",
@@ -850,14 +551,14 @@ private fun HexInputWithPreview(
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Medium
             ),
-            shape = RoundedCornerShape(28.dp),
+            shape = RoundedCornerShape(12.dp),
             singleLine = true,
             colors = OutlinedTextFieldDefaults.colors(
                 unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
                 focusedBorderColor = MaterialTheme.colorScheme.primary
             )
         )
-        Box(
+        if (showPreview) Box(
             modifier = Modifier
                 .size(40.dp)
                 .clip(CircleShape)

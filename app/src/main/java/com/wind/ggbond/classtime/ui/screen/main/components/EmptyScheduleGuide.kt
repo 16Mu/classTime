@@ -77,7 +77,7 @@ fun EmptyScheduleGuide(
             Spacer(modifier = Modifier.height(36.dp))
             
             ImportScheduleCard(
-                onClick = { navController.navigate(Screen.ImportSchedule.route) }
+                onClick = { navController.navigate(Screen.SchoolSelection.route) }
             )
             
             Spacer(modifier = Modifier.height(14.dp))

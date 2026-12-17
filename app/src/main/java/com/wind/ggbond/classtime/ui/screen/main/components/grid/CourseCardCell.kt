@@ -2,15 +2,15 @@ package com.wind.ggbond.classtime.ui.screen.main.components.grid
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,7 +27,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -42,14 +40,14 @@ import androidx.compose.ui.unit.sp
 import com.wind.ggbond.classtime.data.local.entity.ClassTime
 import com.wind.ggbond.classtime.data.local.entity.Course
 import com.wind.ggbond.classtime.data.local.entity.CourseAdjustment
-import com.wind.ggbond.classtime.ui.theme.DesktopTransparencyLevel
-import com.wind.ggbond.classtime.ui.theme.LocalDesktopModeEnabled
-import com.wind.ggbond.classtime.ui.theme.LocalGlassEffectEnabled
-import com.wind.ggbond.classtime.ui.theme.LocalWallpaperEnabled
-import com.wind.ggbond.classtime.ui.theme.WallpaperTransparencyLevel
+import com.wind.ggbond.classtime.data.model.CourseCardMode
+import com.wind.ggbond.classtime.data.model.CourseCardStyle
+import com.wind.ggbond.classtime.data.model.CourseCardStyleDefaults
+import com.wind.ggbond.classtime.data.model.normalized
+import com.wind.ggbond.classtime.ui.screen.main.components.CourseCardFields
+import com.wind.ggbond.classtime.ui.screen.main.components.safeParseColor
 import com.wind.ggbond.classtime.ui.theme.contentColorForBackground
-import com.wind.ggbond.classtime.ui.theme.wallpaperAwareBackground
-import com.wind.ggbond.classtime.util.DateUtils
+import com.wind.ggbond.classtime.ui.theme.LocalWallpaperEnabled
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -66,124 +64,73 @@ fun CourseCardCell(
     compactProgress: Float = 0f,
     semesterStartDate: java.time.LocalDate? = null,
     adjustmentInfo: CourseAdjustment? = null,
-    courseColorMap: Map<String, String> = emptyMap()
+    courseColorMap: Map<String, String> = emptyMap(),
+    cardStyle: CourseCardStyle = CourseCardStyleDefaults.forMode(CourseCardMode.GRID),
 ) {
-    val shouldShowThisWeek = remember(course.id, weekNumber, adjustmentInfo) {
+    val style = remember(cardStyle) { cardStyle.normalized(CourseCardMode.GRID) }
+    val cardShape = remember(style.cornerRadiusDp) { RoundedCornerShape(style.cornerRadiusDp.dp) }
+    val shouldShowThisWeek = remember(course.weeks, weekNumber, adjustmentInfo) {
         adjustmentInfo != null || course.weeks.contains(weekNumber)
     }
 
-    val courseStartSection = course.startSection
-    val courseEndSection = course.startSection + course.sectionCount - 1
-    val courseStartTime = remember(classTimes, courseStartSection) {
-        classTimes.find { it.sectionNumber == courseStartSection }?.startTime
+    val timing = remember(course, weekNumber, semesterStartDate, classTimes) {
+        com.wind.ggbond.classtime.domain.usecase.courseTiming(course, weekNumber, semesterStartDate, classTimes)
     }
-    val courseEndTime = remember(classTimes, courseEndSection) {
-        classTimes.find { it.sectionNumber == courseEndSection }?.endTime
+    val phase = timing.phase(com.wind.ggbond.classtime.ui.screen.main.components.LocalTimetableNow.current)
+    val isPast = phase == com.wind.ggbond.classtime.domain.usecase.CoursePhase.FINISHED
+    val isOngoing = phase == com.wind.ggbond.classtime.domain.usecase.CoursePhase.ONGOING
+
+    val baseColor = remember(course.courseName, course.color, courseColorMap) {
+        safeParseColor(courseColorMap[course.courseName], safeParseColor(course.color))
     }
 
-    val now by remember {
-        derivedStateOf { java.time.LocalDateTime.now() }
+    val wallpaperAlpha = if (LocalWallpaperEnabled.current) 0.88f else 1f
+    val stateAlpha = when {
+        !shouldShowThisWeek -> 0.18f
+        isPast -> 0.42f
+        isOngoing -> 1f
+        else -> 0.95f
     }
-    val today by remember {
-        derivedStateOf { java.time.LocalDate.now() }
+    val displayColor = baseColor.copy(alpha = baseColor.alpha * stateAlpha * wallpaperAlpha * style.opacity)
+    val baseTextColor = style.cardInk?.let { Color(it) }
+        ?: contentColorForBackground(displayColor.compositeOver(MaterialTheme.colorScheme.surface))
+    val textAlpha = when {
+        !shouldShowThisWeek -> 0.42f
+        isPast -> 0.58f
+        else -> 1f
     }
-
-    val currentWeek = remember(semesterStartDate, today) {
-        if (semesterStartDate != null) {
-            DateUtils.calculateWeekNumber(semesterStartDate, today)
-        } else {
-            val currentWeekOfYear = java.time.temporal.WeekFields.ISO.weekOfWeekBasedYear()
-            now.get(currentWeekOfYear)
-        }
-    }
-
-    val isPast = remember(weekNumber, currentWeek) {
-        weekNumber < currentWeek
-    }
-    val isOngoing = remember(weekNumber, currentWeek, course.dayOfWeek, courseStartTime, courseEndTime) {
-        weekNumber == currentWeek &&
-            now.dayOfWeek.value == course.dayOfWeek &&
-            courseStartTime != null && courseEndTime != null &&
-            !now.toLocalTime().isBefore(courseStartTime) &&
-            !now.toLocalTime().isAfter(courseEndTime)
-    }
-
-    val baseColor = remember(course.courseName, courseColorMap) {
-        val dynamicColor = courseColorMap[course.courseName]
-        if (dynamicColor != null) {
-            try { Color(android.graphics.Color.parseColor(dynamicColor)) }
-            catch (e: Exception) { Color(android.graphics.Color.parseColor(course.color)) }
-        } else {
-            Color(android.graphics.Color.parseColor(course.color))
-        }
-    }
-
-    val baseTextColor = remember(baseColor) {
-        contentColorForBackground(baseColor)
-    }
-
-    val textColor by remember {
-        derivedStateOf {
-            when {
-                !shouldShowThisWeek -> baseTextColor.copy(alpha = 0.15f)
-                isPast -> baseTextColor.copy(alpha = 0.5f)
-                else -> baseTextColor
-            }
-        }
-    }
-
-    var showFullInfoDialog by remember { mutableStateOf(false) }
-
+    val textColor = baseTextColor.copy(alpha = baseTextColor.alpha * textAlpha)
     val haptic = LocalHapticFeedback.current
-
     var cellPositionY by remember { mutableStateOf(0f) }
     var cellCenterX by remember { mutableStateOf(0f) }
-
-    val isWallpaperEnabledForCard = LocalWallpaperEnabled.current
-    val glassEffectEnabledForCard = LocalGlassEffectEnabled.current
-    val desktopModeEnabledForCard = LocalDesktopModeEnabled.current
-
-    val wallpaperAlphaMultiplier = if (isWallpaperEnabledForCard) 1f
-    else 1f
-
-    val displayColor by remember {
-        derivedStateOf {
-            when {
-                !shouldShowThisWeek -> baseColor.copy(alpha = 0.08f * wallpaperAlphaMultiplier)
-                isPast -> baseColor.copy(alpha = 0.35f * wallpaperAlphaMultiplier)
-                isOngoing -> baseColor.copy(alpha = wallpaperAlphaMultiplier)
-                else -> baseColor.copy(alpha = 0.95f * wallpaperAlphaMultiplier)
-            }
-        }
-    }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(6.dp))
-            .wallpaperAwareBackground(
-                MaterialTheme.colorScheme.surface,
-                level = WallpaperTransparencyLevel.FULL_TRANSPARENT,
-                desktopLevel = DesktopTransparencyLevel.FULLY_TRANSPARENT
-            )
-            .padding(horizontal = 1.dp, vertical = 1.dp)
-            .clip(RoundedCornerShape(5.dp))
-            .wallpaperAwareBackground(
-                displayColor,
-                desktopLevel = DesktopTransparencyLevel.OPAQUE
-            )
+            .padding(style.marginDp.dp)
+            .clip(cardShape)
+            .background(displayColor)
+            .drawWithContent {
+                drawContent()
+                if (style.outline != 0) {
+                    val dash = if (style.outline == 2) androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 3.dp.toPx())) else null
+                    drawRoundRect(textColor.copy(alpha = .8f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(style.cornerRadiusDp.dp.toPx()),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx(), pathEffect = dash))
+                }
+            }
             .then(
                 if (isOngoing) {
                     Modifier.border(
                         width = 2.dp,
                         color = MaterialTheme.colorScheme.primary,
-                        shape = RoundedCornerShape(6.dp)
+                        shape = cardShape
                     )
                 } else {
                     Modifier
                 }
             )
             .onGloballyPositioned { coordinates ->
+                if (onCourseLongClick == null) return@onGloballyPositioned
                 val bounds = coordinates.boundsInRoot()
                 cellPositionY = bounds.top
                 cellCenterX = bounds.center.x
@@ -225,7 +172,7 @@ fun CourseCardCell(
                     }
                 }
             }
-            .padding(horizontal = 3.dp, vertical = 2.dp),
+            .padding(horizontal = style.horizontalPaddingDp.dp, vertical = style.verticalPaddingDp.dp),
         contentAlignment = Alignment.TopStart
     ) {
         Row(
@@ -251,289 +198,17 @@ fun CourseCardCell(
             }
         }
 
-        val useProportionalLayout = compactModeEnabled && !showWeekend
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(),
-            verticalArrangement = if (useProportionalLayout) Arrangement.Top else Arrangement.spacedBy(2.dp),
-            horizontalAlignment = Alignment.Start
-        ) {
-            val compactFontScale = when {
-                !showWeekend -> 1.2f
-                else -> 1.1f
-            }
-            val fontScale = lerpFloat(1.0f, compactFontScale, compactProgress)
-
-            val (nameFontSize, nameLineHeight) = when {
-                course.sectionCount >= 10 -> (16 * fontScale).sp to (18 * fontScale).sp
-                course.sectionCount >= 8 -> (15 * fontScale).sp to (17 * fontScale).sp
-                course.sectionCount >= 6 -> (14 * fontScale).sp to (16 * fontScale).sp
-                course.sectionCount >= 4 -> (13 * fontScale).sp to (15 * fontScale).sp
-                course.sectionCount >= 3 -> (12 * fontScale).sp to (14 * fontScale).sp
-                course.sectionCount >= 2 -> (11.5 * fontScale).sp to (13.5 * fontScale).sp
-                else -> (11 * fontScale).sp to (13 * fontScale).sp
-            }
-
-            if (useProportionalLayout) {
-                CourseCardProportionalContent(
-                    course = course,
-                    shouldShowThisWeek = shouldShowThisWeek,
-                    isPast = isPast,
-                    textColor = textColor,
-                    fontScale = fontScale,
-                    nameFontSize = nameFontSize,
-                    nameLineHeight = nameLineHeight
-                )
-            } else {
-                CourseCardNormalContent(
-                    course = course,
-                    shouldShowThisWeek = shouldShowThisWeek,
-                    isPast = isPast,
-                    textColor = textColor,
-                    fontScale = fontScale,
-                    nameFontSize = nameFontSize,
-                    nameLineHeight = nameLineHeight
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ColumnScope.CourseCardProportionalContent(
-    course: Course,
-    shouldShowThisWeek: Boolean,
-    isPast: Boolean,
-    textColor: Color,
-    fontScale: Float,
-    nameFontSize: androidx.compose.ui.unit.TextUnit,
-    nameLineHeight: androidx.compose.ui.unit.TextUnit
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .weight(3.5f),
-        contentAlignment = Alignment.TopStart
-    ) {
-        Text(
-            text = course.courseName,
-            fontWeight = FontWeight.Bold,
+        CourseCardFields(
+            course = course,
+            startLabel = timing.start?.toString()?.take(5),
+            style = style.copy(fieldStyles = style.fieldStyles.mapValues { (_, f) -> f.copy(
+                fontSizeSp = f.fontSizeSp * style.textScale,
+                horizontalAlignment = if (style.centerX) com.wind.ggbond.classtime.data.model.CourseCardHorizontalAlignment.CENTER else f.horizontalAlignment) }),
+            mode = CourseCardMode.GRID,
             color = textColor,
-            maxLines = Int.MAX_VALUE,
-            overflow = TextOverflow.Ellipsis,
-            fontSize = nameFontSize,
-            lineHeight = nameLineHeight,
-            letterSpacing = 0.sp
+            background = displayColor,
+            modifier = Modifier.fillMaxWidth().fillMaxHeight(),
+            gridPresentation = true,
         )
-    }
-
-    if (course.classroom.isNotEmpty()) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(5f),
-            contentAlignment = Alignment.CenterStart
-        ) {
-            var displayClassroom by remember(course.classroom) { mutableStateOf(course.classroom) }
-            Text(
-                text = displayClassroom,
-                fontWeight = FontWeight.Medium,
-                color = when {
-                    !shouldShowThisWeek -> textColor.copy(alpha = 0.15f)
-                    isPast -> textColor.copy(alpha = 0.5f)
-                    else -> textColor.copy(alpha = 0.85f)
-                },
-                maxLines = Int.MAX_VALUE,
-                overflow = TextOverflow.Ellipsis,
-                fontSize = (10 * fontScale).sp,
-                lineHeight = (12 * fontScale).sp,
-                onTextLayout = { result ->
-                    if (displayClassroom == course.classroom && result.lineCount > 1) {
-                        val lastLineLen = result.getLineEnd(result.lineCount - 1) - result.getLineStart(result.lineCount - 1)
-                        val firstLineLen = result.getLineEnd(0) - result.getLineStart(0)
-                        if (firstLineLen > 0 && lastLineLen < firstLineLen * 0.4f) {
-                            val mid = (course.classroom.length + 1) / 2
-                            displayClassroom = course.classroom.substring(0, mid) + "\n" + course.classroom.substring(mid)
-                        }
-                    }
-                },
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .wallpaperAwareBackground(
-                        when {
-                            !shouldShowThisWeek -> textColor.copy(alpha = 0.03f)
-                            isPast -> textColor.copy(alpha = 0.08f)
-                            else -> textColor.copy(alpha = 0.12f)
-                        },
-                        desktopLevel = DesktopTransparencyLevel.OPAQUE
-                    )
-                    .padding(horizontal = 4.dp, vertical = 1.dp)
-            )
-        }
-    } else {
-        Spacer(modifier = Modifier.weight(5f))
-    }
-
-    if (course.teacher.isNotEmpty()) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(2f),
-            contentAlignment = Alignment.CenterStart
-        ) {
-            Text(
-                text = course.teacher,
-                fontWeight = FontWeight.Normal,
-                color = when {
-                    !shouldShowThisWeek -> textColor.copy(alpha = 0.15f)
-                    isPast -> textColor.copy(alpha = 0.5f)
-                    else -> textColor.copy(alpha = 0.75f)
-                },
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                fontSize = (10 * fontScale).sp,
-                lineHeight = (12 * fontScale).sp
-            )
-        }
-    } else {
-        Spacer(modifier = Modifier.weight(2f))
-    }
-
-    if (course.credit > 0f) {
-        val creditText = if (course.credit % 1 == 0f) {
-            "${course.credit.toInt()}学分"
-        } else {
-            "${course.credit}学分"
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1.5f),
-            contentAlignment = Alignment.CenterStart
-        ) {
-            Text(
-                text = creditText,
-                fontWeight = FontWeight.Normal,
-                color = textColor.copy(
-                    alpha = if (!shouldShowThisWeek) 0.12f
-                    else if (isPast) 0.4f
-                    else 0.60f
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                fontSize = (9 * fontScale).sp,
-                lineHeight = (11 * fontScale).sp
-            )
-        }
-    } else {
-        Spacer(modifier = Modifier.weight(1.5f))
-    }
-}
-
-@Composable
-private fun CourseCardNormalContent(
-    course: Course,
-    shouldShowThisWeek: Boolean,
-    isPast: Boolean,
-    textColor: Color,
-    fontScale: Float,
-    nameFontSize: androidx.compose.ui.unit.TextUnit,
-    nameLineHeight: androidx.compose.ui.unit.TextUnit
-) {
-    Text(
-        text = course.courseName,
-        fontWeight = FontWeight.Bold,
-        color = textColor,
-        maxLines = Int.MAX_VALUE,
-        overflow = TextOverflow.Ellipsis,
-        fontSize = nameFontSize,
-        lineHeight = nameLineHeight,
-        letterSpacing = (-0.5).sp
-    )
-
-    if (course.classroom.isNotEmpty() || course.teacher.isNotEmpty()) {
-        val detailFontSize = when {
-            course.sectionCount >= 6 -> (10 * fontScale).sp
-            course.sectionCount >= 4 -> (9 * fontScale).sp
-            course.sectionCount >= 2 -> (9 * fontScale).sp
-            else -> (8 * fontScale).sp
-        }
-
-        if (course.classroom.isNotEmpty()) {
-            var displayClassroom by remember(course.classroom) { mutableStateOf(course.classroom) }
-            Text(
-                text = displayClassroom,
-                fontWeight = FontWeight.Medium,
-                color = when {
-                    !shouldShowThisWeek -> textColor.copy(alpha = 0.15f)
-                    isPast -> textColor.copy(alpha = 0.5f)
-                    else -> textColor.copy(alpha = 0.95f)
-                },
-                maxLines = Int.MAX_VALUE,
-                overflow = TextOverflow.Ellipsis,
-                fontSize = detailFontSize,
-                lineHeight = (detailFontSize.value + 2).sp,
-                onTextLayout = { result ->
-                    if (displayClassroom == course.classroom && result.lineCount > 1) {
-                        val lastLineLen = result.getLineEnd(result.lineCount - 1) - result.getLineStart(result.lineCount - 1)
-                        val firstLineLen = result.getLineEnd(0) - result.getLineStart(0)
-                        if (firstLineLen > 0 && lastLineLen < firstLineLen * 0.4f) {
-                            val mid = (course.classroom.length + 1) / 2
-                            displayClassroom = course.classroom.substring(0, mid) + "\n" + course.classroom.substring(mid)
-                        }
-                    }
-                },
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .wallpaperAwareBackground(
-                        when {
-                            !shouldShowThisWeek -> textColor.copy(alpha = 0.03f)
-                            isPast -> textColor.copy(alpha = 0.08f)
-                            else -> textColor.copy(alpha = 0.12f)
-                        },
-                        desktopLevel = DesktopTransparencyLevel.OPAQUE
-                    )
-                    .padding(horizontal = 4.dp, vertical = 1.dp)
-            )
-        }
-
-        if (course.teacher.isNotEmpty() && course.sectionCount >= 2) {
-            Text(
-                text = course.teacher,
-                fontWeight = FontWeight.Light,
-                color = textColor.copy(
-                    alpha = if (!shouldShowThisWeek) 0.12f
-                    else if (isPast) 0.35f
-                    else 0.50f
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                fontSize = detailFontSize,
-                lineHeight = (detailFontSize.value + 2).sp
-            )
-        }
-
-        if (course.credit > 0f && course.sectionCount >= 2) {
-            val creditText = if (course.credit % 1 == 0f) {
-                "${course.credit.toInt()}学分"
-            } else {
-                "${course.credit}学分"
-            }
-            Text(
-                text = creditText,
-                fontWeight = FontWeight.Medium,
-                color = textColor.copy(
-                    alpha = if (!shouldShowThisWeek) 0.12f
-                    else if (isPast) 0.4f
-                    else 0.60f
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                fontSize = detailFontSize,
-                lineHeight = (detailFontSize.value + 2).sp
-            )
-        }
     }
 }

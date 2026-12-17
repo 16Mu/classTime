@@ -14,11 +14,6 @@ class WidgetDataChangeReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == ACTION_COURSE_DATA_CHANGED) {
-            val senderPackage = resultData ?: intent.`package` ?: "unknown"
-            if (senderPackage != context.packageName) {
-                AppLogger.w("WidgetDataChangeReceiver", "忽略来自外部包的广播: $senderPackage")
-                return
-            }
             AppLogger.d("WidgetDataChangeReceiver", "收到课表数据变更广播，刷新小组件")
             WidgetRefreshHelper.refreshAllWidgets(context)
         }

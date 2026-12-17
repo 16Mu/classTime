@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -31,7 +32,6 @@ import androidx.navigation.NavController
 import com.wind.ggbond.classtime.data.local.entity.ClassTime
 import com.wind.ggbond.classtime.ui.components.NumberStepper
 import com.wind.ggbond.classtime.ui.navigation.BottomNavItem
-import com.wind.ggbond.classtime.ui.navigation.Screen
 import com.wind.ggbond.classtime.util.Constants
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -108,6 +108,7 @@ fun ClassTimeConfigScreen(
     Scaffold(
         topBar = {
             TopAppBar(
+                colors = com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors(),
                 // 外层 Scaffold 已处理状态栏 insets，此处置空避免双重添加
                 windowInsets = WindowInsets(0, 0, 0, 0),
                 title = { 
@@ -115,7 +116,7 @@ fun ClassTimeConfigScreen(
                         Text(if (fromImport) "设置上课时间" else "课程时间设置")
                         currentSchedule?.let { schedule ->
                             Text(
-                                text = "${schedule.name} (${currentConfigName})",
+                                text = schedule.name,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -126,11 +127,13 @@ fun ClassTimeConfigScreen(
                     IconButton(onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) 
                         if (fromImport) {
-                            // 从导入进入，跳转到主界面并强制刷新数据（使用底部Tab的课表路由，确保导航栈正确清理）
-                            navController.navigate(Screen.Main.createRoute(refresh = true)) {
+                            // 从导入进入，回到课表 Tab 并清掉中间页面，保留底栏与正确返回栈
+                            navController.navigate(BottomNavItem.Schedule.route) {
                                 popUpTo(BottomNavItem.Schedule.route) {
-                                    inclusive = true
+                                    inclusive = false
                                 }
+                                launchSingleTop = true
+                                restoreState = true
                             }
                         } else {
                             // 正常返回
@@ -145,11 +148,13 @@ fun ClassTimeConfigScreen(
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) 
                         // 保存并返回/跳转
                         if (fromImport) {
-                            // 从导入进入，跳转到主界面并强制刷新数据（使用底部Tab的课表路由，确保导航栈正确清理）
-                            navController.navigate(Screen.Main.createRoute(refresh = true)) {
+                            // 从导入进入，回到课表 Tab 并清掉中间页面，保留底栏与正确返回栈
+                            navController.navigate(BottomNavItem.Schedule.route) {
                                 popUpTo(BottomNavItem.Schedule.route) {
-                                    inclusive = true
+                                    inclusive = false
                                 }
+                                launchSingleTop = true
+                                restoreState = true
                             }
                         } else {
                             // 正常返回
@@ -201,11 +206,7 @@ fun ClassTimeConfigScreen(
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Medium
                                 )
-                                Text(
-                                    text = "设置每节课的时长",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+
                             }
                             
                             Row(
@@ -249,11 +250,7 @@ fun ClassTimeConfigScreen(
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Medium
                                 )
-                                Text(
-                                    text = "设置课间休息时间",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+
                             }
                             
                             Row(
@@ -296,11 +293,7 @@ fun ClassTimeConfigScreen(
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Medium
                                 )
-                                Text(
-                                    text = "设置上午的课程节数",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+
                             }
                             
                             Row(
@@ -343,11 +336,7 @@ fun ClassTimeConfigScreen(
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Medium
                                 )
-                                Text(
-                                    text = "设置下午的课程节数",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+
                             }
                             
                             Row(
@@ -372,45 +361,10 @@ fun ClassTimeConfigScreen(
                 }
             }
             
-            // 上午时间段
-            if (morningSections.isNotEmpty()) {
-                item {
-                    Text(
-                        text = "上午",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 8.dp)
-                    )
-                }
-                
-                items(morningSections) { classTime ->
-                    ClassTimeRowItem(
-                        classTime = classTime,
-                        onClick = { viewModel.showEditDialog(classTime) }
-                    )
-                }
+            item {
+                ClassTimePeriodList(classTimes, onEdit = viewModel::showEditDialog)
             }
-            
-            // 下午时间段
-            if (afternoonSections.isNotEmpty()) {
-                item {
-                    Text(
-                        text = "下午",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 8.dp)
-                    )
-                }
-                
-                items(afternoonSections) { classTime ->
-                    ClassTimeRowItem(
-                        classTime = classTime,
-                        onClick = { viewModel.showEditDialog(classTime) }
-                    )
-                }
-            }
+
         }
     }
     
@@ -537,44 +491,18 @@ fun ClassTimeRowItem(
     val timeFormatter = DateTimeFormatter.ofPattern("HH:mm")
     val timeRange = "${classTime.startTime.format(timeFormatter)}-${classTime.endTime.format(timeFormatter)}"
     
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onClick()
-            }),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        )
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+            .clickable { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onClick() }
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "第${classTime.sectionNumber}节",
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium
-            )
-            
-            Text(
-                text = timeRange,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary
-            )
-            
-            Icon(
-                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(24.dp)
-            )
-        }
+        Text("第${classTime.sectionNumber}节", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Text(timeRange, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+
 }
 
 /**
@@ -1747,6 +1675,36 @@ fun HorizontalNumberPicker(
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ClassTimePeriodList(classTimes: List<ClassTime>, onEdit: (ClassTime) -> Unit) {
+    val groups = remember(classTimes) {
+        classTimes.sortedBy { it.sectionNumber }.groupBy { when {
+            it.startTime.hour < 12 -> "上午"
+            it.startTime.hour < 18 -> "下午"
+            else -> "晚上"
+        } }
+    }
+    var chosen by rememberSaveable { mutableStateOf("上午") }
+    val active = chosen.takeIf { it in groups } ?: groups.keys.firstOrNull()
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (groups.size > 1) SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            groups.keys.forEachIndexed { index, title ->
+                SegmentedButton(active == title, onClick = { chosen = title }, shape = SegmentedButtonDefaults.itemShape(index, groups.size)) {
+                    Text(title)
+                }
+            }
+        }
+        Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            Column {
+                groups[active].orEmpty().forEachIndexed { index, time ->
+                    if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
+                    ClassTimeRowItem(time) { onEdit(time) }
                 }
             }
         }

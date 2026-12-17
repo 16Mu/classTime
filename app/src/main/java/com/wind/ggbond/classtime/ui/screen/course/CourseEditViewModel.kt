@@ -11,6 +11,10 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import com.wind.ggbond.classtime.util.AppLogger
 import javax.inject.Inject
@@ -22,17 +26,18 @@ sealed class SaveState {
     data class Error(val message: String) : SaveState()
 }
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class CourseEditViewModel @Inject constructor(
     private val courseUseCase: CourseUseCase,
+    private val courseRepository: com.wind.ggbond.classtime.data.repository.CourseRepository,
     private val scheduleRepository: ScheduleRepository,
-    private val reminderScheduler: IAlarmScheduler
+    private val reminderScheduler: IAlarmScheduler,
+    private val themes: com.wind.ggbond.classtime.ui.theme.BackgroundThemeManager
 ) : ViewModel() {
     
     private var currentCourseId: Long? = null
-    private var existingCoursesColors: List<String> = emptyList()
     private var hasAppliedDefaults: Boolean = false
-    private var isUserSelectedColor: Boolean = false
     
     private val _courseName = MutableStateFlow("")
     val courseName: StateFlow<String> = _courseName.asStateFlow()
@@ -101,14 +106,20 @@ class CourseEditViewModel @Inject constructor(
         }
         
         viewModelScope.launch {
-            try {
-                val currentSchedule = scheduleRepository.getCurrentSchedule()
-                if (currentSchedule != null) {
-                    existingCoursesColors = courseUseCase.getExistingCoursesColors(currentSchedule.id)
-                }
-            } catch (e: Exception) {
-            }
+            combine(scheduleRepository.getCurrentScheduleFlow(), _courseName) { schedule, name -> schedule to name }
+                .flatMapLatest { (schedule, name) ->
+                    if (schedule == null || name.isBlank()) flowOf(null)
+                    else combine(courseRepository.getAllCoursesBySchedule(schedule.id), themes.observeCourseTheme(schedule.id)) { rows, theme ->
+                        val original = rows.firstOrNull { it.id == currentCourseId }
+                        val draft = original?.copy(courseName = name) ?: Course(courseName = name,
+                            teacher = "", classroom = "", dayOfWeek = 1, startSection = 1, sectionCount = 1,
+                            weeks = emptyList(), scheduleId = schedule.id)
+                        val candidates = rows.filterNot { it.id == currentCourseId } + draft
+                        com.wind.ggbond.classtime.ui.theme.WallpaperCoursePalette.colors(candidates, theme)[name]
+                    }
+                }.collect { color -> if (!changedColor && color != null) _selectedColor.value = color }
         }
+
     }
     
     fun loadCourse(courseId: Long) {
@@ -123,7 +134,6 @@ class CourseEditViewModel @Inject constructor(
                 _startSection.value = course.startSection
                 _sectionCount.value = course.sectionCount
                 _selectedWeeks.value = course.weeks
-                _selectedColor.value = course.color
                 _reminderEnabled.value = course.reminderEnabled
                 _reminderMinutes.value = course.reminderMinutes
                 _note.value = course.note
@@ -147,9 +157,7 @@ class CourseEditViewModel @Inject constructor(
         courseName?.let { name ->
             if (name.isNotBlank()) {
                 _courseName.value = name
-                viewModelScope.launch {
-                    _selectedColor.value = courseUseCase.getColorForCourse(name, existingCoursesColors)
-                }
+
             }
         }
         
@@ -171,11 +179,7 @@ class CourseEditViewModel @Inject constructor(
     
     fun updateCourseName(name: String) {
         _courseName.value = name
-        if (currentCourseId == null && name.isNotBlank() && !isUserSelectedColor) {
-            viewModelScope.launch {
-                _selectedColor.value = courseUseCase.getColorForCourse(name, existingCoursesColors)
-            }
-        }
+
     }
     
     fun updateTeacher(teacher: String) {
@@ -202,9 +206,11 @@ class CourseEditViewModel @Inject constructor(
         _selectedWeeks.value = weeks.sorted()
     }
     
+    private var changedColor = false
+
     fun updateColor(color: String) {
+        changedColor = true
         _selectedColor.value = color
-        isUserSelectedColor = true
     }
     
     fun updateReminderEnabled(enabled: Boolean) {
@@ -246,6 +252,7 @@ class CourseEditViewModel @Inject constructor(
     }
     
     fun saveCourse() {
+        if (_saveState.value is SaveState.Saving || _saveState.value is SaveState.Success) return
         if (_courseName.value.isBlank()) {
             _saveState.value = SaveState.Error("请输入课程名称")
             AppLogger.e("CourseEdit", "保存失败：课程名称为空")
@@ -291,6 +298,7 @@ class CourseEditViewModel @Inject constructor(
                 AppLogger.d("CourseEdit", "使用课表ID: $scheduleId")
                 AppLogger.d("CourseEdit", "✅ 准备保存课程，reminderEnabled = ${_reminderEnabled.value}, reminderMinutes = ${_reminderMinutes.value}")
                 
+                val previous = currentCourseId?.let { courseUseCase.getCourseById(it) }
                 val course = Course(
                     id = currentCourseId ?: 0,
                     courseName = _courseName.value,
@@ -302,12 +310,18 @@ class CourseEditViewModel @Inject constructor(
                     weeks = _selectedWeeks.value,
                     weekExpression = WeekParser.formatWeekList(_selectedWeeks.value),
                     scheduleId = scheduleId,
-                    color = _selectedColor.value,
+                    color = previous?.color ?: com.wind.ggbond.classtime.util.CourseColorPalette.getColorForCourse(_courseName.value,
+                        courseRepository.getAllCoursesBySchedule(scheduleId).first().map { it.color }),
                     reminderEnabled = _reminderEnabled.value,
                     reminderMinutes = _reminderMinutes.value,
                     note = _note.value,
                     credit = _credit.value,
-                    courseCode = _courseCode.value
+                    courseCode = _courseCode.value,
+                    courseType = previous?.courseType,
+                    creditProvided = previous?.creditProvided,
+                    customStartTime = previous?.customStartTime,
+                    customEndTime = previous?.customEndTime,
+                    importedColor = previous?.importedColor
                 )
                 
                 AppLogger.d("CourseEdit", "✅ Course对象已创建，reminderEnabled = ${course.reminderEnabled}")
@@ -318,15 +332,16 @@ class CourseEditViewModel @Inject constructor(
                     AppLogger.d("CourseEdit", "更新课程 ID: $courseId")
                     courseUseCase.updateCourse(course)
                     savedCourse = course.copy(id = courseId)
-                    _saveState.value = SaveState.Success("课程更新成功")
                 } else {
                     AppLogger.d("CourseEdit", "插入新课程")
                     val newId = courseUseCase.insertCourse(course)
                     AppLogger.d("CourseEdit", "课程插入成功，新ID: $newId")
                     savedCourse = course.copy(id = newId)
-                    _saveState.value = SaveState.Success("课程添加成功")
+                    currentCourseId = newId
                 }
                 
+                if (changedColor) themes.setManualCourseColors(scheduleId, mapOf(savedCourse.courseName to _selectedColor.value.takeIf(String::isNotBlank)))
+                var reminderWarning: String? = null
                 try {
                     if (savedCourse.reminderEnabled) {
                         AppLogger.d("CourseEdit", "创建课程提醒：${savedCourse.courseName}")
@@ -337,8 +352,15 @@ class CourseEditViewModel @Inject constructor(
                     }
                 } catch (e: Exception) {
                     AppLogger.e("CourseEdit", "创建提醒失败：${e.message}", e)
+                    reminderWarning = e.message ?: "未知错误"
                 }
-                
+
+                // 课程已保存成功；提醒失败只作为警告返回给界面，避免用户误以为整次保存失败
+                val successMessage = if (courseId == null) "课程添加成功" else "课程更新成功"
+                _saveState.value = SaveState.Success(
+                    if (reminderWarning == null) successMessage
+                    else "$successMessage，但提醒设置失败：$reminderWarning，可稍后在提醒设置中重新开启"
+                )
                 AppLogger.d("CourseEdit", "课程保存成功")
             } catch (e: Exception) {
                 _saveState.value = SaveState.Error("保存失败：${e.message ?: "未知错误"}")

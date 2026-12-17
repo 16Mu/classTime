@@ -1,297 +1,236 @@
 package com.wind.ggbond.classtime.service
 
+import android.app.AlarmManager
+import android.app.PendingIntent
 import android.content.Context
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.PeriodicWorkRequestBuilder
-import androidx.work.WorkManager
-import com.wind.ggbond.classtime.data.local.entity.ClassTime
+import android.content.Intent
+import androidx.room.withTransaction
+import com.wind.ggbond.classtime.data.local.database.CourseDatabase
 import com.wind.ggbond.classtime.data.local.entity.Course
 import com.wind.ggbond.classtime.data.local.entity.CourseAdjustment
 import com.wind.ggbond.classtime.data.local.entity.Reminder
-import com.wind.ggbond.classtime.data.local.entity.Schedule
-import com.wind.ggbond.classtime.domain.usecase.ReminderUseCase
+import com.wind.ggbond.classtime.data.repository.SettingsRepository
+import com.wind.ggbond.classtime.domain.usecase.CourseOccurrences
+import com.wind.ggbond.classtime.domain.usecase.CourseReminderTimeline
+import com.wind.ggbond.classtime.domain.usecase.CourseLiveTimeline
+import com.wind.ggbond.classtime.receiver.CourseReminderReceiver
 import com.wind.ggbond.classtime.service.contract.IAlarmScheduler
 import com.wind.ggbond.classtime.util.AppLogger
-import com.wind.ggbond.classtime.worker.ReminderCheckWorker
 import dagger.hilt.android.qualifiers.ApplicationContext
-import java.time.LocalDateTime
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.time.LocalDate
 import java.time.ZoneId
-import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
 class UnifiedReminderScheduler @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val alarmManager: ReminderAlarmManager,
-    private val queryService: ReminderQueryService,
-    private val reminderUseCase: ReminderUseCase
+    private val db: CourseDatabase,
+    private val settings: SettingsRepository,
+    private val testAlarmManager: ReminderAlarmManager
 ) : IAlarmScheduler {
+    private val alarm = context.getSystemService(AlarmManager::class.java)
+    private val dao = db.reminderDao()
+    private val lock = Mutex()
+    private val runtime = context.getSharedPreferences("reminder_timeline", Context.MODE_PRIVATE)
+
+    override suspend fun rescheduleAllReminders() = lock.withLock {
+        val now = System.currentTimeMillis()
+        val enabled = settings.isReminderEnabled()
+        db.withTransaction {
+            val schedule = db.scheduleDao().getCurrentSchedule()
+            val oldRows = dao.getAllReminders()
+            if (enabled && schedule != null) {
+                val rows = db.courseDao().getAllCoursesBySchedule(schedule.id).first()
+                val changes = db.courseAdjustmentDao().getAdjustmentsByScheduleSync(schedule.id)
+                val times = db.classTimeDao().getClassTimesByConfigSync(schedule.classTimeConfigName)
+                val events = CourseReminderTimeline.create(schedule, rows, changes, times, now, ZoneId.systemDefault(),
+                    includeActiveCourseEvents = CourseReminderNotifications.liveActive(context))
+                // 单次删除的 workRequestId 含开始时间：课程时间变化后不再命中，本次裁剪即自然失效。
+                val generated = events.map(Reminder::workRequestId).toSet()
+                val suppressed = runtime.getStringSet(SUPPRESSED, emptySet()).orEmpty().intersect(generated)
+                runtime.edit().putStringSet(SUPPRESSED, suppressed).apply()
+                val previous = oldRows.associateBy { key(it) }
+                // 只重排当前课表：其它课表遗留的提醒行不会再被调度，却仍会出现在提醒管理页与统计里，
+                // 因此这里整体清空后按当前课表重建，而不是只删当前课表的行。
+                dao.deleteAllReminders()
+                dao.insertReminders(events.filter { it.workRequestId !in suppressed }.distinctBy(::key).map { event ->
+                    val saved = previous[key(event)]
+                    event.copy(isEnabled = saved?.isEnabled ?: true)
+                })
+            } else {
+                // 总开关关闭或没有当前课表时同样清空，避免残留提醒继续统计或被再次调度。
+                dao.deleteAllReminders()
+            }
+        }
+        resetAlarm(now)
+    }
+
+    private fun key(row: Reminder): String = "${row.courseId}:${row.workRequestId.substringBeforeLast(':')}"
+
+    private fun arm(time: Long?) {
+        val intent = Intent(context, CourseReminderReceiver::class.java)
+        intent.action = CourseReminderReceiver.ACTION_DUE
+        if (time == null) {
+            PendingIntent.getBroadcast(context, REQUEST_CODE, intent,
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)?.let { alarm.cancel(it) }
+            runtime.edit().remove("due").commit()
+            return
+        }
+        val pending = PendingIntent.getBroadcast(context, REQUEST_CODE, intent.putExtra("due", time),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        // 同步落盘，进程被杀死后 deliver() 仍能核对本次触发。
+        runtime.edit().putLong("due", time).commit()
+        try {
+            ReminderAlarmSchedulingPolicy.schedule(
+                canScheduleExact = { ReminderAlarmSchedulingPolicy.canScheduleExact(alarm) },
+                exact = { alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, time, pending) },
+                inexactAllowWhileIdle = { alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, time, pending) },
+                inexact = { alarm.set(AlarmManager.RTC_WAKEUP, time, pending) }
+            )
+        } catch (error: Exception) {
+            AppLogger.e(TAG, "安排课程提醒闹钟失败", error)
+        }
+    }
+
+    internal suspend fun deliver(trigger: Long) = lock.withLock {
+        if (trigger <= 0 || trigger != runtime.getLong("due", 0)) return@withLock
+        val now = System.currentTimeMillis()
+        val enabled = settings.isReminderEnabled()
+        val schedule = if (enabled) db.scheduleDao().getCurrentSchedule() else null
+        // 从计划触发点查到现在，闹钟迟到多久都不会漏掉本次应投递的提醒。
+        val due = if (schedule != null) dao.getDueReminders(trigger, now) else emptyList()
+        resetAlarm(now)
+        if (schedule == null || due.isEmpty()) return@withLock
+        val courses = db.courseDao().getAllCoursesBySchedule(schedule.id).first()
+        val changes = db.courseAdjustmentDao().getAdjustmentsByScheduleSync(schedule.id)
+        val headsUp = settings.isHeadsUpNotificationEnabled()
+        due.groupBy(Reminder::weekNumber).forEach { (week, events) ->
+            val occurrences = CourseOccurrences.inWeek(courses, changes, week)
+            events.forEach { row ->
+                val originalWeek = row.workRequestId.split(':').getOrNull(2)?.toIntOrNull()
+                val course = occurrences.firstOrNull {
+                    it.course.id == row.courseId && (it.adjustment?.originalWeekNumber ?: week) == originalWeek
+                }?.course ?: return@forEach
+                val kind = CourseReminderTimeline.kind(row)
+                CourseReminderNotifications.post(context, course, row, kind, headsUp)
+            }
+        }
+    }
+
+    override suspend fun scheduleCourseReminders(course: Course) = rescheduleAllReminders()
+    override suspend fun scheduleAllCourseReminders(scheduleId: Long) = rescheduleAllReminders()
+    override suspend fun rescheduleRemindersForAdjustment(adjustment: CourseAdjustment) = rescheduleAllReminders()
+    override suspend fun updateReminderTime(courseId: Long, newReminderMinutes: Int) = rescheduleAllReminders()
+    override suspend fun toggleCourseReminder(courseId: Long, enabled: Boolean) = rescheduleAllReminders()
+    override suspend fun cancelCourseReminders(courseId: Long) = lock.withLock {
+        dao.deleteRemindersByCourse(courseId)
+        resetAlarm()
+    }
+    override suspend fun cancelAllCourseReminders(scheduleId: Long) = lock.withLock {
+        dao.deleteRemindersBySchedule(scheduleId)
+        resetAlarm()
+    }
+    override suspend fun cancelAllReminders() = lock.withLock {
+        dao.deleteAllReminders()
+        arm(null)
+        CourseReminderNotifications.cancelLive(context)
+    }
+    override suspend fun cleanExpiredReminders() = lock.withLock {
+        val now = System.currentTimeMillis()
+        val schedule = if (settings.isReminderEnabled() && CourseReminderNotifications.liveActive(context)) {
+            db.scheduleDao().getCurrentSchedule()
+        } else null
+        val retainedKeys = schedule?.let {
+            CourseReminderTimeline.create(it, db.courseDao().getAllCoursesBySchedule(it.id).first(),
+                db.courseAdjustmentDao().getAdjustmentsByScheduleSync(it.id),
+                db.classTimeDao().getClassTimesByConfigSync(it.classTimeConfigName), now, ZoneId.systemDefault(),
+                includeActiveCourseEvents = true).map(::key).toSet()
+        }.orEmpty()
+        // 已触发的课前提醒仍控制正在展示的实时通知，课程结束前保留其单次开关。
+        val rows = dao.getAllReminders()
+        val retainedIds = rows.filter { key(it) in retainedKeys }.map(Reminder::id).toSet()
+        // 先在内存中排除保留项，再按 SQLite 绑定参数上限分批删除，避免 retainedIds 过长。
+        rows.filter { it.triggerTime < now && it.id !in retainedIds }.map(Reminder::id)
+            .chunked(DB_BATCH_SIZE).forEach { ids -> dao.deleteRemindersByIds(ids) }
+        resetAlarm(now)
+    }
+    override suspend fun toggleSingleReminder(reminder: Reminder, enabled: Boolean) = lock.withLock {
+        dao.updateReminder(reminder.copy(isEnabled = enabled))
+        resetAlarm()
+    }
+    override suspend fun deleteSingleReminder(reminder: Reminder) = lock.withLock {
+        // 记录被单次删除的请求，避免下一次重排把它重新生成。
+        runtime.edit().putStringSet(SUPPRESSED,
+            runtime.getStringSet(SUPPRESSED, emptySet()).orEmpty() + reminder.workRequestId).apply()
+        dao.deleteReminder(reminder)
+        resetAlarm()
+    }
+
+    private suspend fun resetAlarm(now: Long = System.currentTimeMillis()) {
+        val enabled = settings.isReminderEnabled()
+        val schedule = if (enabled && CourseReminderNotifications.liveActive(context)) db.scheduleDao().getCurrentSchedule() else null
+        val live = schedule?.let {
+            CourseLiveTimeline.create(it, db.courseDao().getAllCoursesBySchedule(it.id).first(),
+                db.courseAdjustmentDao().getAdjustmentsByScheduleSync(it.id),
+                db.classTimeDao().getClassTimesByConfigSync(it.classTimeConfigName), now, ZoneId.systemDefault(), dao.getAllReminders())
+        }
+        CourseReminderNotifications.refreshLive(context, live?.current, now)
+        arm(listOfNotNull(if (enabled) dao.nextActiveReminderTime(now) else null, live?.nextChange).minOrNull())
+    }
+
+    override suspend fun getTodayReminders(): List<Reminder> {
+        val today = LocalDate.now().atStartOfDay(ZoneId.systemDefault())
+        return dao.getRemindersInTimeRange(today.toInstant().toEpochMilli(), today.plusDays(1).toInstant().toEpochMilli() - 1)
+    }
+
+    override suspend fun getUpcomingReminders(): List<Reminder> {
+        val now = System.currentTimeMillis()
+        return dao.getRemindersInTimeRange(now, now + 60 * 60_000L)
+    }
+
+    override suspend fun getReminderStats(): IAlarmScheduler.ReminderStats {
+        val rows = dao.getAllReminders()
+        val now = System.currentTimeMillis()
+        val tomorrow = LocalDate.now().plusDays(1).atStartOfDay(ZoneId.systemDefault())
+        val upcoming = dao.getRemindersInTimeRange(tomorrow.toInstant().toEpochMilli(),
+            tomorrow.plusDays(7).toInstant().toEpochMilli() - 1)
+        return IAlarmScheduler.ReminderStats(rows.size, rows.count { it.triggerTime > now },
+            getTodayReminders().size, upcoming.size)
+    }
+
+    override fun scheduleTestAlarm(courseId: Long, weekNumber: Int, triggerTime: Long, isNextCourse: Boolean,
+        currentCourseName: String, isSameCourseClassroom: Boolean, isClassEnd: Boolean): Boolean {
+        val intent = Intent(context, CourseReminderReceiver::class.java)
+        intent.action = CourseReminderReceiver.ACTION_TEST
+        intent.putExtra("course", courseId).putExtra("week", weekNumber).putExtra("end", isClassEnd).putExtra("next", isNextCourse)
+        val code = ReminderAlarmManager.generateTestRequestCode(courseId, weekNumber, isNextCourse, isClassEnd)
+        return testAlarmManager.setAlarm(code, intent, triggerTime)
+    }
+
+    internal suspend fun test(intent: Intent) {
+        val course = db.courseDao().getCourseById(intent.getLongExtra("course", 0)) ?: return
+        val kind = when {
+            intent.getBooleanExtra("end", false) -> CourseReminderTimeline.Kind.END
+            intent.getBooleanExtra("next", false) -> CourseReminderTimeline.Kind.NEXT
+            else -> CourseReminderTimeline.Kind.START
+        }
+        val now = System.currentTimeMillis()
+        val row = Reminder(courseId = course.id, weekNumber = intent.getIntExtra("week", 1), dayOfWeek = course.dayOfWeek,
+            triggerTime = now, workRequestId = "test")
+        if (CourseReminderNotifications.liveActive(context)) {
+            val start = if (kind == CourseReminderTimeline.Kind.END) now - 60_000 else now + 300_000
+            CourseReminderNotifications.refreshLive(context, CourseLiveTimeline.Entry(course, start, now + 600_000), now)
+        } else CourseReminderNotifications.post(context, course, row, kind, settings.isHeadsUpNotificationEnabled())
+    }
 
     companion object {
         private const val TAG = "UnifiedReminderScheduler"
-        private const val DAILY_SYNC_WORK_NAME = "daily_reminder_sync"
-    }
-
-    suspend override fun scheduleCourseReminders(course: Course) {
-        if (!course.reminderEnabled) return
-
-        val schedule = queryService.getCurrentSchedule() ?: return
-        val classTimes = queryService.getClassTimes()
-        cancelCourseReminders(course.id)
-
-        var scheduledCount = 0
-        var failedCount = 0
-        course.weeks.forEach { week ->
-            if (scheduleWeekReminder(course, schedule, week, classTimes)) scheduledCount++ else failedCount++
-        }
-        AppLogger.d(TAG, "课程 ${course.courseName}: $scheduledCount 个提醒创建成功, $failedCount 失败")
-    }
-
-    suspend override fun scheduleAllCourseReminders(scheduleId: Long) {
-        val courses = queryService.getCoursesBySchedule(scheduleId)
-            .filter { it.reminderEnabled }
-        if (courses.isEmpty()) return
-
-        val schedule = queryService.getCurrentSchedule() ?: return
-        val classTimes = queryService.getClassTimes()
-        cancelAllCourseReminders(scheduleId)
-
-        var totalScheduled = 0
-        var totalFailed = 0
-        courses.forEach { course ->
-            try {
-                course.weeks.forEach { week ->
-                    if (scheduleWeekReminder(course, schedule, week, classTimes)) totalScheduled++
-                    else totalFailed++
-                }
-            } catch (e: Exception) {
-                AppLogger.w(TAG, "课程 ${course.courseName} 调度异常: ${e.message}")
-                totalFailed++
-            }
-        }
-        if (totalScheduled == 0 && courses.isNotEmpty()) {
-            AppLogger.e(TAG, "批量创建全部失败！共 $totalFailed 个")
-        }
-        AppLogger.d(TAG, "批量完成: $totalScheduled 成功, $totalFailed 失败")
-    }
-
-    private suspend fun scheduleWeekReminder(
-        course: Course, schedule: Schedule, weekNumber: Int, classTimes: List<ClassTime>
-    ): Boolean {
-        return try {
-            val reminderTime = reminderUseCase.calculateReminderTime(course, schedule, weekNumber, classTimes)
-                ?: return false
-
-            if (!alarmManager.scheduleAlarm(course.id, weekNumber, reminderTime, isClassEnd = false)) return false
-
-            queryService.insertReminder(Reminder(
-                courseId = course.id, minutesBefore = course.reminderMinutes,
-                isEnabled = true, weekNumber = weekNumber, dayOfWeek = course.dayOfWeek,
-                triggerTime = reminderTime, workRequestId = "alarm_${course.id}_$weekNumber"
-            ))
-
-            scheduleNextCourseReminder(course, schedule, weekNumber, classTimes)
-            scheduleClassEndReminder(course, schedule, weekNumber, classTimes)
-            true
-        } catch (e: Exception) {
-            AppLogger.e(TAG, "创建提醒失败", e)
-            false
-        }
-    }
-
-    override fun scheduleTestAlarm(
-        courseId: Long, weekNumber: Int, triggerTime: Long,
-        isNextCourse: Boolean, currentCourseName: String,
-        isSameCourseClassroom: Boolean, isClassEnd: Boolean
-    ): Boolean = alarmManager.scheduleAlarm(courseId, weekNumber, triggerTime, isNextCourse, currentCourseName, isSameCourseClassroom, isClassEnd)
-
-    suspend override fun cancelCourseReminders(courseId: Long) {
-        try {
-            queryService.getRemindersByCourse(courseId).forEach { rem ->
-                alarmManager.cancelAllTypesForReminder(rem.courseId, rem.weekNumber)
-            }
-            queryService.deleteRemindersByCourse(courseId)
-        } catch (e: Exception) {
-            AppLogger.e(TAG, "取消课程提醒失败", e)
-        }
-    }
-
-    suspend override fun cancelAllReminders() {
-        try {
-            queryService.getAllReminders().forEach { rem ->
-                alarmManager.cancelAllTypesForReminder(rem.courseId, rem.weekNumber)
-            }
-            queryService.deleteAllReminders()
-        } catch (e: Exception) {
-            AppLogger.e(TAG, "取消所有提醒失败", e)
-        }
-    }
-
-    suspend override fun cancelAllCourseReminders(scheduleId: Long) {
-        try {
-            queryService.getCoursesBySchedule(scheduleId).forEach { course ->
-                cancelCourseReminders(course.id)
-            }
-        } catch (e: Exception) {
-            AppLogger.e(TAG, "批量取消失败", e)
-        }
-    }
-
-    private suspend fun cancelReminderForWeek(courseId: Long, weekNumber: Int) {
-        try {
-            val reminders = queryService.getRemindersByCourseAndWeek(courseId, weekNumber)
-            reminders.forEach { alarmManager.cancelAllTypesForReminder(it.courseId, it.weekNumber) }
-            reminders.forEach { queryService.deleteReminder(it) }
-        } catch (e: Exception) {
-            AppLogger.e(TAG, "取消指定周次提醒失败", e)
-        }
-    }
-
-    suspend override fun rescheduleAllReminders() {
-        val schedule = queryService.getCurrentSchedule() ?: return
-        scheduleAllCourseReminders(schedule.id)
-    }
-
-    suspend override fun cleanExpiredReminders() {
-        try {
-            reminderUseCase.cleanExpiredReminders()
-        } catch (e: Exception) {
-            AppLogger.e(TAG, "清理过期提醒失败", e)
-        }
-    }
-
-    suspend override fun getReminderStats(): IAlarmScheduler.ReminderStats {
-        val stats = reminderUseCase.getReminderStats()
-        return IAlarmScheduler.ReminderStats(
-            totalReminders = stats.totalReminders,
-            activeReminders = stats.activeReminders,
-            todayReminders = stats.todayReminders,
-            upcomingReminders = stats.upcomingReminders
-        )
-    }
-
-    suspend override fun updateReminderTime(courseId: Long, newReminderMinutes: Int) {
-        val course = queryService.getCourseById(courseId) ?: return
-        scheduleCourseReminders(course.copy(reminderMinutes = newReminderMinutes))
-    }
-
-    suspend override fun toggleCourseReminder(courseId: Long, enabled: Boolean) {
-        val course = queryService.getCourseById(courseId) ?: return
-        if (enabled) scheduleCourseReminders(course) else cancelCourseReminders(courseId)
-    }
-
-    suspend override fun toggleSingleReminder(reminder: Reminder, enabled: Boolean) {
-        if (enabled) {
-            val intent = alarmManager.createReminderIntent(reminder.courseId, reminder.weekNumber)
-            val requestCode = com.wind.ggbond.classtime.receiver.AlarmReminderReceiver.generateRequestCode(reminder.courseId, reminder.weekNumber, false)
-            alarmManager.setAlarm(requestCode, intent, reminder.triggerTime)
-        } else {
-            val requestCode = com.wind.ggbond.classtime.receiver.AlarmReminderReceiver.generateRequestCode(reminder.courseId, reminder.weekNumber, false)
-            alarmManager.cancelAlarm(requestCode, alarmManager.createReminderIntent())
-        }
-    }
-
-    suspend override fun rescheduleRemindersForAdjustment(adjustment: CourseAdjustment) {
-        try {
-            val course = queryService.getCourseById(adjustment.originalCourseId) ?: return
-            if (!course.reminderEnabled) return
-            val schedule = queryService.getCurrentSchedule() ?: return
-            val classTimes = queryService.getClassTimes()
-
-            cancelReminderForWeek(course.id, adjustment.originalWeekNumber)
-
-            val reminderTimeMillis = reminderUseCase.calculateAdjustedReminderTime(
-                course, schedule, adjustment, classTimes
-            ) ?: return
-
-            if (!alarmManager.scheduleAlarm(course.id, adjustment.newWeekNumber, reminderTimeMillis, isClassEnd = false)) return
-
-            queryService.insertReminder(Reminder(
-                courseId = course.id, minutesBefore = course.reminderMinutes, isEnabled = true,
-                weekNumber = adjustment.newWeekNumber, dayOfWeek = adjustment.newDayOfWeek,
-                triggerTime = reminderTimeMillis, workRequestId = "alarm_${course.id}_${adjustment.newWeekNumber}"
-            ))
-        } catch (e: Exception) {
-            AppLogger.e(TAG, "调课重新调度失败", e)
-        }
-    }
-
-    private suspend fun scheduleNextCourseReminder(
-        currentCourse: Course, schedule: Schedule, weekNumber: Int, classTimes: List<ClassTime>
-    ) {
-        try {
-            val allCourses = queryService.getCoursesBySchedule(currentCourse.scheduleId)
-            val info = reminderUseCase.calculateNextCourseReminderInfo(
-                currentCourse, schedule, weekNumber, classTimes, allCourses
-            ) ?: return
-
-            if (!alarmManager.scheduleAlarm(info.nextCourse.id, weekNumber, info.triggerTime, isNextCourse = true,
-                    currentCourseName = currentCourse.courseName, isSameCourseClassroom = info.isSameCourseAndClassroom, isClassEnd = false)) return
-
-            queryService.insertReminder(Reminder(
-                courseId = info.nextCourse.id, minutesBefore = ReminderUseCase.NEXT_COURSE_REMINDER_MINUTES, isEnabled = true,
-                weekNumber = weekNumber, dayOfWeek = info.nextCourse.dayOfWeek, triggerTime = info.triggerTime,
-                workRequestId = "alarm_next_${currentCourse.id}_${info.nextCourse.id}_$weekNumber"
-            ))
-        } catch (e: Exception) {
-            AppLogger.e(TAG, "下节课提醒失败", e)
-        }
-    }
-
-    private suspend fun scheduleClassEndReminder(
-        course: Course, schedule: Schedule, weekNumber: Int, classTimes: List<ClassTime>
-    ) {
-        try {
-            val millis = reminderUseCase.calculateClassEndReminderTime(
-                course, schedule, weekNumber, classTimes
-            ) ?: return
-
-            if (!alarmManager.scheduleAlarm(course.id, weekNumber, millis, isClassEnd = true)) return
-
-            queryService.insertReminder(Reminder(
-                courseId = course.id, minutesBefore = ReminderUseCase.CLASS_END_REMINDER_MINUTES, isEnabled = true,
-                weekNumber = weekNumber, dayOfWeek = course.dayOfWeek, triggerTime = millis,
-                workRequestId = "alarm_class_end_${course.id}_$weekNumber"
-            ))
-        } catch (e: Exception) {
-            AppLogger.e(TAG, "下课提醒失败", e)
-        }
-    }
-
-    suspend override fun getTodayReminders(): List<Reminder> =
-        queryService.getTodayReminders()
-
-    suspend override fun getUpcomingReminders(): List<Reminder> =
-        queryService.getUpcomingReminders()
-
-    fun setupDailyReminderSync() {
-        val dailyWorkRequest = PeriodicWorkRequestBuilder<ReminderCheckWorker>(
-            15, TimeUnit.MINUTES
-        ).addTag(ReminderCheckWorker.UNIQUE_WORK_NAME).build()
-
-        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-            DAILY_SYNC_WORK_NAME,
-            ExistingPeriodicWorkPolicy.KEEP,
-            dailyWorkRequest
-        )
-        AppLogger.d(TAG, "每日提醒同步任务已注册")
-    }
-
-    fun cancelDailyReminderSync() {
-        WorkManager.getInstance(context).cancelUniqueWork(DAILY_SYNC_WORK_NAME)
-        AppLogger.d(TAG, "每日提醒同步任务已取消")
-    }
-
-    private fun calculateInitialDelayToMidnight(): Long {
-        val now = LocalDateTime.now()
-        val nextSync = if (now.hour >= 2) {
-            now.plusDays(1).withHour(2).withMinute(0).withSecond(0)
-        } else {
-            now.withHour(2).withMinute(0).withSecond(0)
-        }
-        val delay = nextSync.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() -
-                System.currentTimeMillis()
-        return delay.coerceAtLeast(0)
+        private const val REQUEST_CODE = 8416
+        private const val SUPPRESSED = "suppressed"
+        private const val DB_BATCH_SIZE = 900
     }
 }

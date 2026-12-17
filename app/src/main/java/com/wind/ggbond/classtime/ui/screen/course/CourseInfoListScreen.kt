@@ -68,15 +68,8 @@ fun CourseInfoListScreen(
     val listState = rememberLazyListState()
     
     // 动态课程颜色Map（莫奈颜色支持）
-    var courseColorMap by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-    
-    LaunchedEffect(aggregatedCourses) {
-        if (aggregatedCourses.isNotEmpty()) {
-            val courseNames = aggregatedCourses.map { it.courseName }
-            courseColorMap = CourseColorProvider.assignColorsForCourses(courseNames)
-        }
-    }
-    
+    val courseColorMap = com.wind.ggbond.classtime.ui.theme.LocalCourseColors.current
+
     // BottomSheet 课程详情/编辑状态
     var selectedCourseId by remember { mutableStateOf<Long?>(null) }
     
@@ -106,6 +99,7 @@ fun CourseInfoListScreen(
     Scaffold(
         topBar = {
             TopAppBar(
+                colors = com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors(),
                 // 外层 Scaffold 已处理状态栏 insets，此处置空避免双重添加
                 windowInsets = WindowInsets(0, 0, 0, 0),
                 title = { 

@@ -58,8 +58,10 @@ data class Course(
     
     // 时间戳
     val createdAt: Long = System.currentTimeMillis(),
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    val courseType: String? = null,
+    val customStartTime: java.time.LocalTime? = null,
+    val customEndTime: java.time.LocalTime? = null,
+    val creditProvided: Boolean? = null,
+    val importedColor: String? = null
 )
-
-
-

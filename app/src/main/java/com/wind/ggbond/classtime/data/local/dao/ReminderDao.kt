@@ -32,6 +32,12 @@ interface ReminderDao {
     @Query("SELECT * FROM reminders WHERE triggerTime BETWEEN :startTime AND :endTime AND isEnabled = 1 ORDER BY triggerTime")
     suspend fun getRemindersInTimeRange(startTime: Long, endTime: Long): List<Reminder>
     
+    @Query("SELECT MIN(r.triggerTime) FROM reminders r INNER JOIN courses c ON r.courseId = c.id INNER JOIN schedules s ON c.scheduleId = s.id WHERE s.isCurrent = 1 AND r.isEnabled = 1 AND r.triggerTime > :now")
+    suspend fun nextActiveReminderTime(now: Long): Long?
+
+    @Query("SELECT r.* FROM reminders r INNER JOIN courses c ON r.courseId = c.id INNER JOIN schedules s ON c.scheduleId = s.id WHERE s.isCurrent = 1 AND r.isEnabled = 1 AND r.triggerTime BETWEEN :first AND :last ORDER BY r.triggerTime")
+    suspend fun getDueReminders(first: Long, last: Long): List<Reminder>
+
     @Query("SELECT * FROM reminders WHERE dayOfWeek = :dayOfWeek AND isEnabled = 1 ORDER BY triggerTime")
     suspend fun getRemindersByDay(dayOfWeek: Int): List<Reminder>
     
@@ -50,11 +56,17 @@ interface ReminderDao {
     @Query("DELETE FROM reminders WHERE id = :id")
     suspend fun deleteReminderById(id: Long)
 
+    @Query("DELETE FROM reminders WHERE id IN (:ids)")
+    suspend fun deleteRemindersByIds(ids: List<Long>): Int
+
     @Query("DELETE FROM reminders WHERE courseId = :courseId")
     suspend fun deleteRemindersByCourse(courseId: Long)
     
     @Query("DELETE FROM reminders WHERE triggerTime < :timestamp")
     suspend fun deleteExpiredReminders(timestamp: Long): Int
+
+    @Query("DELETE FROM reminders WHERE triggerTime < :timestamp AND id NOT IN (:retainedIds)")
+    suspend fun deleteExpiredRemindersExcept(timestamp: Long, retainedIds: List<Long>): Int
     
     @Query("DELETE FROM reminders")
     suspend fun deleteAllReminders()
@@ -68,5 +80,3 @@ interface ReminderDao {
     @Query("SELECT COUNT(*) FROM reminders WHERE triggerTime BETWEEN :startTime AND :endTime AND isEnabled = 1")
     suspend fun getReminderCountInRange(startTime: Long, endTime: Long): Int
 }
-
-

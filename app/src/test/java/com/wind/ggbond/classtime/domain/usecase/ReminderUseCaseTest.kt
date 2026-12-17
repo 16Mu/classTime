@@ -217,23 +217,37 @@ class ReminderUseCaseTest {
     }
 
     @Test
-    fun `getReminderStats calculates correctly`() = runTest {
+    fun `getReminderStats counts active by future trigger time`() = runTest {
+        // 全部用相对 now 的时间构造，避免测试结果依赖运行时刻。
         val now = System.currentTimeMillis()
-        val todayStart = LocalDate.now().atStartOfDay().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        val todayEnd = todayStart + ReminderUseCase.MS_PER_DAY
-
         val reminders = listOf(
             Reminder(id = 1, courseId = 1, minutesBefore = 10, isEnabled = true, weekNumber = 1, dayOfWeek = 1, triggerTime = now - 100000),
-            Reminder(id = 2, courseId = 2, minutesBefore = 10, isEnabled = true, weekNumber = 1, dayOfWeek = 2, triggerTime = todayStart + 3600000),
-            Reminder(id = 3, courseId = 3, minutesBefore = 10, isEnabled = true, weekNumber = 1, dayOfWeek = 3, triggerTime = todayEnd + 86400000L),
-            Reminder(id = 4, courseId = 4, minutesBefore = 10, isEnabled = false, weekNumber = 1, dayOfWeek = 4, triggerTime = todayStart + 7200000)
+            Reminder(id = 2, courseId = 2, minutesBefore = 10, isEnabled = true, weekNumber = 1, dayOfWeek = 2, triggerTime = now + 3600000),
+            Reminder(id = 3, courseId = 3, minutesBefore = 10, isEnabled = true, weekNumber = 1, dayOfWeek = 3, triggerTime = now + 7200000),
+            Reminder(id = 4, courseId = 4, minutesBefore = 10, isEnabled = false, weekNumber = 1, dayOfWeek = 4, triggerTime = now + 1800000)
         )
 
         coEvery { reminderRepository.getAll() } returns reminders
 
         val stats = reminderUseCase.getReminderStats()
         assertEquals(4, stats.totalReminders)
+        // activeReminders 语义为“触发时间在未来的提醒”，不按 isEnabled 过滤。
         assertEquals(3, stats.activeReminders)
+    }
+
+    @Test
+    fun `getReminderStats counts today reminders inside today range and enabled`() = runTest {
+        val todayStart = LocalDate.now().atStartOfDay().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val reminders = listOf(
+            Reminder(id = 1, courseId = 1, minutesBefore = 10, isEnabled = true, weekNumber = 1, dayOfWeek = 1, triggerTime = todayStart + 3600000),
+            Reminder(id = 2, courseId = 2, minutesBefore = 10, isEnabled = false, weekNumber = 1, dayOfWeek = 2, triggerTime = todayStart + 7200000),
+            Reminder(id = 3, courseId = 3, minutesBefore = 10, isEnabled = true, weekNumber = 1, dayOfWeek = 3, triggerTime = todayStart + ReminderUseCase.MS_PER_DAY + 86400000L)
+        )
+
+        coEvery { reminderRepository.getAll() } returns reminders
+
+        val stats = reminderUseCase.getReminderStats()
+        assertEquals(3, stats.totalReminders)
         assertEquals(1, stats.todayReminders)
     }
 
@@ -246,8 +260,9 @@ class ReminderUseCaseTest {
 
     @Test
     fun `cleanExpiredReminders calls repository`() = runTest {
+        // 仓库方法的 timestamp 默认值在调用与 verify 时各求值一次，不能按具体值匹配。
         reminderUseCase.cleanExpiredReminders()
-        coVerify { reminderRepository.deleteExpiredReminders() }
+        coVerify { reminderRepository.deleteExpiredReminders(any()) }
     }
 
     @Test

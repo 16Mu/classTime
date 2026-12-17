@@ -1,4 +1,4 @@
-﻿package com.wind.ggbond.classtime.bugfix
+package com.wind.ggbond.classtime.bugfix
 
 import com.wind.ggbond.classtime.data.datastore.DataStoreManager
 import org.junit.Test
@@ -162,99 +162,6 @@ class DataStoreManagerPreservationTest {
     }
 
     /**
-     * Property: SettingsKeys object contains expected key definitions
-     * 
-     * Validates that critical SettingsKeys preferences keys exist.
-     */
-    @Test
-    fun `property - SettingsKeys contains expected preference keys`() {
-        // Verify SettingsKeys object is accessible
-        assertNotNull("SettingsKeys should be accessible", DataStoreManager.SettingsKeys)
-        
-        val settingsKeysClass = DataStoreManager.SettingsKeys::class.java
-        
-        // Verify AUTO_UPDATE_ENABLED_KEY exists
-        val autoUpdateEnabledKey = settingsKeysClass.getDeclaredField("AUTO_UPDATE_ENABLED_KEY")
-        assertNotNull("AUTO_UPDATE_ENABLED_KEY should exist", autoUpdateEnabledKey)
-        
-        // Verify INTERVAL_UPDATE_ENABLED_KEY exists
-        val intervalUpdateEnabledKey = settingsKeysClass.getDeclaredField("INTERVAL_UPDATE_ENABLED_KEY")
-        assertNotNull("INTERVAL_UPDATE_ENABLED_KEY should exist", intervalUpdateEnabledKey)
-        
-        // Verify AUTO_UPDATE_INTERVAL_HOURS_KEY exists
-        val autoUpdateIntervalHoursKey = settingsKeysClass.getDeclaredField("AUTO_UPDATE_INTERVAL_HOURS_KEY")
-        assertNotNull("AUTO_UPDATE_INTERVAL_HOURS_KEY should exist", autoUpdateIntervalHoursKey)
-        
-        // Verify SCHEDULED_UPDATE_ENABLED_KEY exists
-        val scheduledUpdateEnabledKey = settingsKeysClass.getDeclaredField("SCHEDULED_UPDATE_ENABLED_KEY")
-        assertNotNull("SCHEDULED_UPDATE_ENABLED_KEY should exist", scheduledUpdateEnabledKey)
-        
-        // Verify SCHEDULED_UPDATE_TIME_KEY exists
-        val scheduledUpdateTimeKey = settingsKeysClass.getDeclaredField("SCHEDULED_UPDATE_TIME_KEY")
-        assertNotNull("SCHEDULED_UPDATE_TIME_KEY should exist", scheduledUpdateTimeKey)
-        
-        // Verify LAST_AUTO_UPDATE_TIME_KEY exists
-        val lastAutoUpdateTimeKey = settingsKeysClass.getDeclaredField("LAST_AUTO_UPDATE_TIME_KEY")
-        assertNotNull("LAST_AUTO_UPDATE_TIME_KEY should exist", lastAutoUpdateTimeKey)
-    }
-
-    /**
-     * Property: SettingsKeys default values remain unchanged
-     * 
-     * Validates that all default constants in SettingsKeys have expected values.
-     */
-    @Test
-    fun `property - SettingsKeys default values are correct`() {
-        assertEquals(
-            "DEFAULT_AUTO_UPDATE_ENABLED should be true",
-            true,
-            DataStoreManager.SettingsKeys.DEFAULT_AUTO_UPDATE_ENABLED
-        )
-        
-        assertEquals(
-            "DEFAULT_INTERVAL_UPDATE_ENABLED should be true",
-            true,
-            DataStoreManager.SettingsKeys.DEFAULT_INTERVAL_UPDATE_ENABLED
-        )
-        
-        assertEquals(
-            "DEFAULT_AUTO_UPDATE_INTERVAL_HOURS should be 6",
-            6,
-            DataStoreManager.SettingsKeys.DEFAULT_AUTO_UPDATE_INTERVAL_HOURS
-        )
-        
-        assertEquals(
-            "DEFAULT_SCHEDULED_UPDATE_ENABLED should be false",
-            false,
-            DataStoreManager.SettingsKeys.DEFAULT_SCHEDULED_UPDATE_ENABLED
-        )
-        
-        assertEquals(
-            "DEFAULT_SCHEDULED_UPDATE_TIME should be 07:00",
-            "07:00",
-            DataStoreManager.SettingsKeys.DEFAULT_SCHEDULED_UPDATE_TIME
-        )
-        
-        assertEquals(
-            "MAX_RECENT_SCHOOLS should be 5",
-            5,
-            DataStoreManager.SettingsKeys.MAX_RECENT_SCHOOLS
-        )
-        
-        assertEquals(
-            "DEFAULT_GLASS_EFFECT_ENABLED should be true",
-            true,
-            DataStoreManager.SettingsKeys.DEFAULT_GLASS_EFFECT_ENABLED
-        )
-        
-        assertEquals(
-            "UPDATE_DEDUP_INTERVAL_MS should be 5 minutes (300000 ms)",
-            5 * 60 * 1000,
-            DataStoreManager.SettingsKeys.UPDATE_DEDUP_INTERVAL_MS
-        )
-    }
-
-    /**
      * Property: SettingsKeys background theme default values are correct
      * 
      * Validates background theme related default constants.
@@ -273,23 +180,8 @@ class DataStoreManagerPreservationTest {
             DataStoreManager.SettingsKeys.MAX_BACKGROUNDS_COUNT
         )
         
-        assertEquals(
-            "DEFAULT_BLUR_RADIUS should be 0",
-            0,
-            DataStoreManager.SettingsKeys.DEFAULT_BLUR_RADIUS
-        )
         
-        assertEquals(
-            "DEFAULT_DIM_AMOUNT should be 40",
-            40,
-            DataStoreManager.SettingsKeys.DEFAULT_DIM_AMOUNT
-        )
         
-        assertEquals(
-            "DEFAULT_BACKGROUND_TYPE should be 'image'",
-            "image",
-            DataStoreManager.SettingsKeys.DEFAULT_BACKGROUND_TYPE
-        )
     }
 
     /**

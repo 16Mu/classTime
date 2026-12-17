@@ -5,6 +5,8 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,7 +34,6 @@ import androidx.navigation.NavController
 import com.wind.ggbond.classtime.data.local.entity.Schedule
 import com.wind.ggbond.classtime.ui.navigation.Screen
 import com.wind.ggbond.classtime.ui.screen.settings.SettingsViewModel
-import com.wind.ggbond.classtime.ui.theme.LocalDesktopModeEnabled
 import com.wind.ggbond.classtime.ui.theme.LocalWallpaperEnabled
 import androidx.compose.ui.draw.blur
 
@@ -40,8 +41,7 @@ import androidx.compose.ui.draw.blur
  * 操作面板组件
  * 
  * 职责：
- * - 顶部应用栏（TopAppBar）：课表名称、周次选择器、视图模式切换、紧凑模式切换
- * - 浮动操作按钮（FAB）：快速添加课程
+ * - 顶部应用栏（TopAppBar）：课表名称、周次选择器、视图模式切换、课程聚焦切换
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -56,111 +56,41 @@ fun ActionPanelProvider(
     onScheduleQuickEditRequest: () -> Unit,
     onWeekPickerRequest: () -> Unit,
     onViewModeToggle: () -> Unit = {},
+    onViewModeSelected: (Int) -> Unit = { onViewModeToggle() },
+    todayWeek: Int = currentWeekNumber,
+    todayDay: Int = java.time.LocalDate.now().dayOfWeek.value,
     modifier: Modifier = Modifier,
     isWallpaperEnabled: Boolean = false,
     content: @Composable (PaddingValues) -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
-    val glassEffectEnabled by settingsViewModel.glassEffectEnabled.collectAsState()
-    val isGlassEffectActive = isWallpaperEnabled && glassEffectEnabled
-    val isDesktopModeEnabled = LocalDesktopModeEnabled.current
-    val wallpaperActive = LocalWallpaperEnabled.current
-
-    val topBarContainerColor = when {
-        isDesktopModeEnabled && wallpaperActive -> MaterialTheme.colorScheme.surface.copy(alpha = 0.35f)
-        isGlassEffectActive -> MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
-        wallpaperActive -> MaterialTheme.colorScheme.surface.copy(alpha = 0.6f)
-        else -> MaterialTheme.colorScheme.surface
-    }
-
     Scaffold(
         modifier = modifier,
-        containerColor = when {
-            isDesktopModeEnabled && wallpaperActive -> Color.Transparent
-            isGlassEffectActive -> Color.Transparent
-            wallpaperActive -> Color.Transparent
-            else -> MaterialTheme.colorScheme.background
-        },
-        floatingActionButton = {
-            val fabInteractionSource = remember { MutableInteractionSource() }
-            val fabPressed by fabInteractionSource.collectIsPressedAsState()
-            val fabScale by animateFloatAsState(
-                targetValue = if (fabPressed) 0.95f else 1f,
-                animationSpec = tween(durationMillis = 100),
-                label = "fabScale"
-            )
-            
-            Surface(
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    navController.navigate(
-                        Screen.CourseEdit.createRoute(
-                            weekNumber = pagerState.currentPage + 1
-                        )
-                    )
-                },
-                interactionSource = fabInteractionSource,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .graphicsLayer {
-                        scaleX = fabScale
-                        scaleY = fabScale
-                    }
-                    .background(
-                        color = when {
-                            isDesktopModeEnabled && isWallpaperEnabled -> MaterialTheme.colorScheme.surface.copy(alpha = 0.5f)
-                            glassEffectEnabled -> MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
-                            else -> MaterialTheme.colorScheme.surface
-                        },
-                        shape = RoundedCornerShape(16.dp)
-                    )
-                    .then(
-                        if (glassEffectEnabled || (isDesktopModeEnabled && isWallpaperEnabled)) {
-                            Modifier.border(
-                                width = 0.8.dp,
-                                color = Color.White.copy(alpha = 0.2f),
-                                shape = RoundedCornerShape(16.dp)
-                            )
-                        } else {
-                            Modifier
-                        }
-                    ),
-                color = Color.Transparent
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = "添加课程", modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("添加课程", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
-                }
-            }
-        },
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             Column(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 TopAppBar(
                     windowInsets = WindowInsets(0, 0, 0, 0),
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = topBarContainerColor
-                    ),
+                    colors = com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors(),
                     title = {
                         Column(
-                            modifier = Modifier
-                                .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onScheduleQuickEditRequest()
-                                }
-                                .padding(vertical = 4.dp),
                             verticalArrangement = Arrangement.Center
                         ) {
                             Row(
+                                modifier = Modifier
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onScheduleQuickEditRequest()
+                                    }
+                                    .padding(vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = currentSchedule?.name ?: "未设置课表",
+                                    text = if (viewMode == 2) "今日课表" else currentSchedule?.name ?: "未设置课表",
+                                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -173,7 +103,7 @@ fun ActionPanelProvider(
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            AssistChip(
+                            if (viewMode != 2) AssistChip(
                                 onClick = onWeekPickerRequest,
                                 label = {
                                     Text(
@@ -189,94 +119,15 @@ fun ActionPanelProvider(
                                         modifier = Modifier.size(14.dp)
                                     )
                                 },
-                                modifier = Modifier.height(28.dp)
+                                colors = AssistChipDefaults.assistChipColors(containerColor = if (LocalWallpaperEnabled.current) Color.Transparent else MaterialTheme.colorScheme.surface),
+                                modifier = Modifier.heightIn(min = 32.dp)
                             )
                         }
                     },
                     actions = {
-                        val scale by animateFloatAsState(
-                            targetValue = 1f,
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioMediumBouncy,
-                                stiffness = Spring.StiffnessMedium
-                            ),
-                            label = "button_scale"
-                        )
-                        
-                        FilledTonalIconButton(
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                settingsViewModel.updateCompactModeEnabled(!compactModeEnabled)
-                            },
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = if (compactModeEnabled) 
-                                    MaterialTheme.colorScheme.primaryContainer 
-                                else 
-                                    MaterialTheme.colorScheme.surfaceVariant
-                            ),
-                            modifier = Modifier.graphicsLayer {
-                                scaleX = scale
-                                scaleY = scale
-                            }
-                        ) {
-                            AnimatedContent(
-                                targetState = compactModeEnabled,
-                                transitionSpec = {
-                                    scaleIn(
-                                        initialScale = 0.6f,
-                                        animationSpec = spring(
-                                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                                            stiffness = Spring.StiffnessHigh
-                                        )
-                                    ) + fadeIn() togetherWith scaleOut(
-                                        targetScale = 0.6f,
-                                        animationSpec = tween(150)
-                                    ) + fadeOut()
-                                },
-                                label = "compact_icon_transition"
-                            ) { isCompact ->
-                                Icon(
-                                    imageVector = if (isCompact) Icons.Default.UnfoldLess else Icons.Default.UnfoldMore,
-                                    contentDescription = if (isCompact) "关闭紧凑模式" else "开启紧凑模式"
-                                )
-                            }
-                        }
-                        
-                        FilledTonalIconButton(
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onViewModeToggle()
-                            },
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant
-                            ),
-                            modifier = Modifier.graphicsLayer {
-                                scaleX = scale
-                                scaleY = scale
-                            }
-                        ) {
-                            AnimatedContent(
-                                targetState = viewMode,
-                                transitionSpec = {
-                                    scaleIn(
-                                        initialScale = 0.6f,
-                                        animationSpec = spring(
-                                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                                            stiffness = Spring.StiffnessHigh
-                                        )
-                                    ) + fadeIn() togetherWith scaleOut(
-                                        targetScale = 0.6f,
-                                        animationSpec = tween(150)
-                                    ) + fadeOut()
-                                },
-                                label = "icon_transition"
-                            ) { mode ->
-                                Icon(
-                                    imageVector = if (mode == 0) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
-                                    contentDescription = if (mode == 0) "列表" else "网格"
-                                )
-                            }
-                        }
+                        TimetableViewMenu(viewMode, compactModeEnabled, onViewModeSelected,
+                            { settingsViewModel.updateCompactModeEnabled(it) })
+
                     }
                 )
                 HorizontalDivider(
@@ -287,5 +138,36 @@ fun ActionPanelProvider(
         }
     ) { paddingValues ->
         content(paddingValues)
+    }
+}
+
+@Composable
+internal fun TimetableViewMenu(mode: Int, focus: Boolean, onMode: (Int) -> Unit, onFocus: (Boolean) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box(Modifier.padding(end = 8.dp)) {
+        FilledTonalIconButton(onClick = { expanded = !expanded }, shape = RoundedCornerShape(14.dp),
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = com.wind.ggbond.classtime.ui.theme.wallpaperActionColor(),
+                contentColor = com.wind.ggbond.classtime.ui.theme.wallpaperActionContentColor()),
+            modifier = Modifier.size(48.dp).semantics { stateDescription = if (expanded) "已展开" else "已收起" }) {
+            Icon(Icons.Default.Tune, "课表视图")
+        }
+        DropdownMenu(expanded, { expanded = false }, shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.width(224.dp), containerColor = com.wind.ggbond.classtime.ui.theme.wallpaperPanelColor(), tonalElevation = 0.dp) {
+            listOf("周课表", "列表", "今日课表").forEachIndexed { index, title ->
+                DropdownMenuItem(text = { Text(title) }, onClick = { onMode(index); expanded = false },
+                    modifier = Modifier.semantics { selected = mode == index },
+                    leadingIcon = { Icon(when (index) { 0 -> Icons.Default.CalendarViewWeek; 1 -> Icons.AutoMirrored.Filled.ViewList; else -> Icons.Default.Today }, null) },
+                    trailingIcon = { if (mode == index) Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary) })
+            }
+            if (mode == 0) {
+                HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+                Row(Modifier.fillMaxWidth().toggleable(focus, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = onFocus)
+                    .padding(horizontal = 16.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("课程聚焦", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                    Switch(focus, onCheckedChange = null)
+                }
+            }
+        }
     }
 }

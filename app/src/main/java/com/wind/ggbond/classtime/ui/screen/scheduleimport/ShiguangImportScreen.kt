@@ -1,0 +1,428 @@
+package com.wind.ggbond.classtime.ui.screen.scheduleimport
+
+import android.webkit.WebChromeClient
+import android.webkit.CookieManager
+import android.webkit.WebView
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.navigation.NavController
+import com.wind.ggbond.classtime.service.shiguang.ShiguangWebSession
+import com.wind.ggbond.classtime.service.shiguang.ShiguangPageNavigator
+import com.wind.ggbond.classtime.service.shiguang.WarehouseSchool
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ShiguangImportScreen(nav: NavController, vm: ShiguangImportViewModel = hiltViewModel()) {
+    val catalog by vm.catalog.collectAsState()
+    val selection by vm.selection.collectAsState()
+    val busy by vm.busy.collectAsState()
+    val status by vm.status.collectAsState()
+    val preview by vm.preview.collectAsState()
+    val saveError by vm.saveError.collectAsState()
+    val target by vm.target.collectAsState()
+    var query by rememberSaveable { mutableStateOf("") }
+    val listState = rememberLazyListState()
+    var selectSchool by remember { mutableStateOf<WarehouseSchool?>(null) }
+    val selected = selection
+    if (selected != null) {
+        SchoolBrowser(selected, vm)
+    } else {
+        SchoolDirectory(
+            schools = catalog?.index?.schools,
+            query = query,
+            onQueryChange = {
+                query = it
+                listState.requestScrollToItem(0)
+            },
+            listState = listState,
+            busy = busy,
+            status = status,
+            onBack = nav::navigateUp,
+            onRefresh = vm::update,
+            onSchoolClick = { school ->
+                val adapter = school.adapters.singleOrNull()
+                if (adapter != null) vm.select(school, adapter) else selectSchool = school
+            }
+        )
+    }
+    selectSchool?.let { school ->
+        AlertDialog(onDismissRequest = { selectSchool = null }, title = { Text(school.name) },
+            text = { Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                school.adapters.forEach { adapter ->
+                    ListItem(headlineContent = { Text(adapter.name) },
+                        supportingContent = { Text(if (adapter.category == 3) "研究生" else "本科／专科") },
+                        modifier = Modifier.clickable { selectSchool = null; vm.select(school, adapter) })
+                }
+            } }, confirmButton = { TextButton(onClick = { selectSchool = null }) { Text("取消") } })
+    }
+    preview?.let { draft ->
+        TransferPreviewDialog(draft, target?.hasCourses == true || target?.schedule == null, busy, vm::dismissPreview,
+            { create -> vm.save(com.wind.ggbond.classtime.domain.transfer.TimetableTransferStore.ImportOptions(create)) }, saveError,
+            target = target, onSaveOptions = vm::save)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SchoolDirectory(
+    schools: List<WarehouseSchool>?,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    listState: LazyListState,
+    busy: Boolean,
+    status: String,
+    onBack: () -> Unit,
+    onRefresh: () -> Unit,
+    onSchoolClick: (WarehouseSchool) -> Unit
+) {
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focus = LocalFocusManager.current
+    var showIndex by rememberSaveable { mutableStateOf(false) }
+    val sortedSchools = remember(schools) {
+        schools.orEmpty().sortedWith(compareBy({ it.initial.ifBlank { "#" } }, { it.name }))
+    }
+    val input = query.trim()
+    val browsing = input.isEmpty()
+    val matches = remember(sortedSchools, input) {
+        if (browsing) sortedSchools else sortedSchools.filter { school ->
+            school.name.contains(input, ignoreCase = true) ||
+                school.id.contains(input, ignoreCase = true) ||
+                school.adapters.any { it.name.contains(input, ignoreCase = true) }
+        }
+    }
+    val sections = remember(matches, browsing) {
+        if (browsing) matches.groupBy { it.initial.ifBlank { "#" } } else mapOf("" to matches)
+    }
+    val index = remember(sections) {
+        buildMap {
+            var offset = 0
+            sections.forEach { (letter, entries) ->
+                put(letter, offset)
+                offset += entries.size
+            }
+        }
+    }
+    val colors = MaterialTheme.colorScheme
+
+    Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            TopAppBar(
+                colors = com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors(),
+                title = { Text("选择学校") },
+                windowInsets = WindowInsets(0, 0, 0, 0),
+                navigationIcon = { TransferBack(onBack) },
+                actions = {
+                    IconButton(onClick = onRefresh, enabled = !busy) {
+                        Icon(Icons.Outlined.Refresh, contentDescription = "更新拾光适配库")
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding).imePadding(), contentAlignment = Alignment.TopCenter) {
+            Column(Modifier.widthIn(max = 560.dp).fillMaxSize().padding(horizontal = 20.dp)) {
+                TextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("搜索学校") },
+                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                    trailingIcon = if (query.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { onQueryChange("") }) {
+                                Icon(Icons.Outlined.Close, contentDescription = "清空搜索")
+                            }
+                        }
+                    } else null,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { focus.clearFocus(); keyboard?.hide() }),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = colors.surfaceContainerHigh,
+                        unfocusedContainerColor = colors.surfaceContainerLow,
+                        focusedIndicatorColor = colors.onSurfaceVariant,
+                        unfocusedIndicatorColor = Color.Transparent
+                    )
+                )
+                Box(Modifier.fillMaxWidth().height(4.dp), contentAlignment = Alignment.BottomCenter) {
+                    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
+                val summary = status.ifBlank {
+                    when {
+                        schools == null && busy -> "正在加载学校"
+                        schools == null -> ""
+                        browsing -> "${matches.size} 所学校"
+                        else -> "${matches.size} 个结果"
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(summary, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
+                    if (browsing && index.size > 1) {
+                        TextButton(
+                            onClick = { focus.clearFocus(); showIndex = true },
+                            modifier = Modifier.semantics { contentDescription = "按首字母跳转" },
+                            colors = ButtonDefaults.textButtonColors(contentColor = colors.onSecondaryContainer)
+                        ) { Text("A–Z") }
+                    }
+                }
+                HorizontalDivider(color = colors.outlineVariant)
+                if (schools != null && matches.isEmpty()) {
+                    Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                        Text("没有匹配的学校", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        state = listState,
+                        contentPadding = PaddingValues(top = 2.dp, bottom = 16.dp)
+                    ) {
+                        sections.forEach { (initial, entries) ->
+                            itemsIndexed(entries, key = { _, school -> "school:${school.id}" }, contentType = { _, _ -> "school" }) { position, school ->
+                                SchoolDirectoryRow(
+                                    name = school.name,
+                                    showIndex = browsing,
+                                    letter = initial.takeIf { browsing && position == 0 },
+                                    endsSection = position == entries.lastIndex
+                                ) {
+                                    focus.clearFocus()
+                                    keyboard?.hide()
+                                    onSchoolClick(school)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (showIndex && browsing && index.size > 1) {
+        SchoolAlphabetIndex(index.keys, onDismiss = { showIndex = false }) { letter ->
+            showIndex = false
+            listState.requestScrollToItem(index.getValue(letter))
+        }
+    }
+}
+
+@Composable
+private fun SchoolDirectoryRow(
+    name: String,
+    showIndex: Boolean,
+    letter: String?,
+    endsSection: Boolean,
+    onClick: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().padding(bottom = if (showIndex && endsSection) 8.dp else 0.dp)) {
+        if (showIndex) {
+            Box(Modifier.width(42.dp).padding(top = 9.dp), contentAlignment = Alignment.TopStart) {
+                if (letter != null) {
+                    Surface(
+                        shape = RoundedCornerShape(9.dp),
+                        color = colors.secondaryContainer,
+                        contentColor = colors.onSecondaryContainer
+                    ) {
+                        Text(
+                            letter,
+                            modifier = Modifier.semantics { heading() }.padding(horizontal = 8.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
+                }
+            }
+        }
+        Column(Modifier.weight(1f).clickable(role = Role.Button, onClick = onClick)) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                Icon(
+                    Icons.Outlined.ChevronRight,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = colors.onSurfaceVariant
+                )
+            }
+            if (!showIndex || !endsSection) HorizontalDivider(color = colors.outlineVariant)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SchoolAlphabetIndex(letters: Set<String>, onDismiss: () -> Unit, onSelect: (String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("按首字母跳转") },
+        text = {
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                letters.forEach { letter ->
+                    TextButton(
+                        onClick = { onSelect(letter) },
+                        modifier = Modifier.width(48.dp).heightIn(min = 48.dp),
+                        colors = ButtonDefaults.textButtonColors(contentColor = colors.onSurface),
+                        contentPadding = PaddingValues(horizontal = 4.dp)
+                    ) { Text(letter, style = MaterialTheme.typography.titleSmall) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+    )
+}
+
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SchoolBrowser(selection: ShiguangImportViewModel.Selection, vm: ShiguangImportViewModel) {
+    val context = LocalContext.current
+    var view by remember(selection) { mutableStateOf<WebView?>(null) }
+    var ask by remember(selection) { mutableStateOf<ShiguangWebSession.Prompt?>(null) }
+    var running by remember(selection) { mutableStateOf(false) }
+    var loading by remember(selection) { mutableStateOf(true) }
+    var readyDocument by remember(selection) { mutableIntStateOf(0) }
+    var readRequest by remember(selection) { mutableIntStateOf(0) }
+    var automaticRead by remember(selection) { mutableStateOf(true) }
+    var ready by remember(selection) { mutableStateOf(false) }
+    var host by remember(selection) { mutableStateOf(selection.adapter.loginUrl.toHttpUrlOrNull()?.host.orEmpty()) }
+    val status by vm.status.collectAsState()
+    val busy by vm.busy.collectAsState()
+    val script by vm.script.collectAsState()
+    val session = remember(selection) {
+        ShiguangWebSession(selection.school.name, { ask = it },
+            { result ->
+                CookieManager.getInstance().flush()
+                if (automaticRead && selection.binding != null) vm.syncBoundSchedule(result, view?.url.orEmpty())
+                else vm.showPreview(result, view?.url.orEmpty())
+            }, vm::message, { running = it },
+            replayAnswers = selection.binding?.promptAnswers.orEmpty(), onAnswers = vm::rememberAnswers)
+    }
+    val navigator = remember(selection, session) {
+        ShiguangPageNavigator(
+            context, selection.binding, selection.adapter.loginUrl,
+            onReady = { ready = true; readyDocument++; vm.message("") },
+            onNeedsUserAction = vm::message,
+            onFailure = { loading = false; vm.message(it.message ?: "教务页面加载失败") },
+            onNavigation = { url ->
+                ready = false
+                session.clear()
+                url?.toHttpUrlOrNull()?.let { host = it.host }
+            },
+            onLoading = { loading = it }
+        )
+    }
+    val goBack: () -> Unit = { if (view?.canGoBack() == true) { view?.goBack() } else vm.back() }
+    BackHandler(onBack = goBack)
+    LaunchedEffect(script, readyDocument, readRequest) {
+        if (automaticRead && !ready) return@LaunchedEffect
+        val source = script ?: return@LaunchedEffect
+        try { view?.let { session.run(it, source) } }
+        catch (e: Exception) { vm.message(e.message ?: "无法启动教务适配") }
+    }
+    DisposableEffect(session, navigator) { onDispose { navigator.close(); session.clear() } }
+    Scaffold(topBar = { TopAppBar(
+                colors = com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors(),title = { Column { Text(selection.school.name, style = MaterialTheme.typography.titleMedium)
+        Text(host, style = MaterialTheme.typography.labelMedium) } }, navigationIcon = { TransferBack(goBack) },
+        actions = { if (running) TextButton(onClick = { session.clear() }) { Text("停止") } }) },
+        bottomBar = {
+            Surface(tonalElevation = 3.dp) {
+                Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall)
+                    Button(onClick = {
+                        vm.message("")
+                        automaticRead = false
+                        if (script == null) vm.prepare() else readRequest++
+                    }, enabled = !running && !busy && !loading && view != null,
+                        modifier = Modifier.fillMaxWidth()) { Text(if (running) "正在读取课表" else "读取课表") }
+                }
+            }
+        }) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            if (busy || loading || running) LinearProgressIndicator(Modifier.fillMaxWidth())
+            AndroidView(modifier = Modifier.fillMaxWidth().weight(1f), factory = {
+                WebView(context).apply {
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    settings.allowFileAccess = false
+                    settings.allowContentAccess = false
+                    webChromeClient = WebChromeClient()
+                    webViewClient = navigator
+                    view = this
+                    loadUrl(navigator.startUrl)
+                }
+            }, onRelease = { web -> navigator.close(); session.clear(); web.stopLoading(); web.destroy(); view = null }, update = {})
+        }
+    }
+    ask?.let { prompt ->
+        key(prompt.id) {
+            var value by remember { mutableStateOf(prompt.value) }
+            var selected by remember { mutableIntStateOf(prompt.selected) }
+            var error by remember { mutableStateOf<String?>(null) }
+            val cancel = { session.answer(if (prompt.kind == ShiguangWebSession.Kind.Alert) false else null) }
+            AlertDialog(onDismissRequest = cancel, title = { Text(prompt.title) },
+                text = { Column(Modifier.heightIn(max = 330.dp).verticalScroll(rememberScrollState())) {
+                    if (prompt.message.isNotBlank()) Text(prompt.message)
+                    when (prompt.kind) {
+                        ShiguangWebSession.Kind.Alert -> Unit
+                        ShiguangWebSession.Kind.Input -> OutlinedTextField(value, { value = it; error = null },
+                            modifier = Modifier.fillMaxWidth(), label = { Text("输入内容") }, isError = error != null,
+                            supportingText = error?.let { message -> { Text(message) } })
+                        ShiguangWebSession.Kind.Select -> prompt.options.forEachIndexed { index, text ->
+                            Row(Modifier.fillMaxWidth().clickable { selected = index }, verticalAlignment = Alignment.CenterVertically) {
+                                RadioButton(index == selected, { selected = index }); Text(text)
+                            }
+                        }
+                    }
+                } },
+                confirmButton = { TextButton(enabled = prompt.kind != ShiguangWebSession.Kind.Select || selected in prompt.options.indices,
+                    onClick = {
+                        session.answer(when (prompt.kind) {
+                            ShiguangWebSession.Kind.Alert -> true
+                            ShiguangWebSession.Kind.Input -> value
+                            ShiguangWebSession.Kind.Select -> selected
+                        }) { error = it }
+                    }) { Text(if (prompt.kind == ShiguangWebSession.Kind.Alert) prompt.value.ifBlank { "确定" } else "确定") } },
+                dismissButton = { TextButton(onClick = cancel) { Text("取消") } })
+        }
+    }
+}

@@ -108,10 +108,7 @@ fun AdjustmentManagementScreen(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface
-                )
+                colors = com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors()
             )
         }
     ) { paddingValues ->

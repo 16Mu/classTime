@@ -140,7 +140,7 @@ class ReminderManagementViewModel @Inject constructor(
 
     fun deleteReminder(reminder: Reminder) {
         viewModelScope.launch {
-            reminderUseCase.deleteReminder(reminder)
+            reminderScheduler.deleteSingleReminder(reminder)
             loadStats()
         }
     }
@@ -148,18 +148,14 @@ class ReminderManagementViewModel @Inject constructor(
     fun toggleReminder(reminder: Reminder) {
         viewModelScope.launch {
             val updatedReminder = reminderUseCase.toggleReminderEnabled(reminder)
-            reminderRepository.update(updatedReminder)
-
             reminderScheduler.toggleSingleReminder(updatedReminder, updatedReminder.isEnabled)
-
-            loadReminders()
             loadStats()
         }
     }
 
     fun cleanExpiredReminders() {
         viewModelScope.launch {
-            reminderUseCase.cleanExpiredReminders()
+            reminderScheduler.cleanExpiredReminders()
             loadStats()
         }
     }

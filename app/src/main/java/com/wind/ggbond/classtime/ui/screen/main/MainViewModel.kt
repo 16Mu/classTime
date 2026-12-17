@@ -9,11 +9,13 @@ import androidx.datastore.preferences.core.edit
 import com.wind.ggbond.classtime.data.datastore.DataStoreManager
 import com.wind.ggbond.classtime.data.local.entity.Course
 import com.wind.ggbond.classtime.data.local.entity.CourseAdjustment
+import com.wind.ggbond.classtime.data.local.entity.Exam
 import com.wind.ggbond.classtime.data.local.entity.Schedule
 import com.wind.ggbond.classtime.data.repository.ClassTimeRepository
+import com.wind.ggbond.classtime.data.repository.CourseCardStyleRepository
+import com.wind.ggbond.classtime.service.contract.IAlarmScheduler
 import com.wind.ggbond.classtime.data.repository.ScheduleRepository
 import com.wind.ggbond.classtime.domain.usecase.AdjustmentUseCase
-import com.wind.ggbond.classtime.domain.usecase.AutoUpdateUseCase
 import com.wind.ggbond.classtime.domain.usecase.ClipboardUseCase
 import com.wind.ggbond.classtime.domain.usecase.CourseUseCase
 import com.wind.ggbond.classtime.domain.usecase.ExamUseCase
@@ -41,9 +43,10 @@ class MainViewModel @Inject constructor(
     private val adjustmentUseCase: AdjustmentUseCase,
     private val examUseCase: ExamUseCase,
     private val clipboardUseCase: ClipboardUseCase,
-    private val autoUpdateUseCase: AutoUpdateUseCase,
     private val scheduleRepository: ScheduleRepository,
-    private val classTimeRepository: ClassTimeRepository
+    private val classTimeRepository: ClassTimeRepository,
+    private val cardStyleRepository: CourseCardStyleRepository,
+    private val alarmScheduler: IAlarmScheduler
 ) : ViewModel() {
     
     companion object {
@@ -67,47 +70,26 @@ class MainViewModel @Inject constructor(
     
     private val _adjustmentMap = MutableStateFlow<Map<String, CourseAdjustment>>(emptyMap())
     
-    val upcomingExams: StateFlow<List<com.wind.ggbond.classtime.data.local.entity.Exam>> = _currentWeekNumber
-        .flatMapLatest { week ->
-            examUseCase.getExamsByWeekRangeFlow(week, week + 1)
-        }
-        .catch { e ->
-            AppLogger.e(TAG, "Error in upcomingExams flow", e)
-            emit(emptyList())
-        }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = emptyList()
-        )
-    
-    val examsForCurrentWeek: StateFlow<List<com.wind.ggbond.classtime.data.local.entity.Exam>> = _currentWeekNumber
-        .flatMapLatest { week ->
-            flow {
-                try {
-                    emit(examUseCase.getExamsWithSectionByWeek(week))
-                } catch (e: Exception) {
-                    AppLogger.e(TAG, "Error loading exams for week $week", e)
-                    emit(emptyList())
-                }
-            }
-        }
-        .catch { e ->
-            AppLogger.e(TAG, "Error in examsForCurrentWeek flow", e)
-            emit(emptyList())
-        }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = emptyList()
-        )
-    
+    val examsByWeek: StateFlow<Map<Int, List<Exam>>> = combine(
+        _courses,
+        examUseCase.getExamsByWeekRangeFlow(1, 30)
+    ) { courses, exams ->
+        val courseIds = courses.mapTo(HashSet(courses.size), Course::id)
+        exams.asSequence()
+            .filter { it.courseId in courseIds && it.dayOfWeek != null && it.startSection != null }
+            .groupBy(Exam::weekNumber)
+    }.catch { error ->
+        AppLogger.e(TAG, "读取课表考试失败", error)
+        emit(emptyMap())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
     fun isAdjustedCourse(courseId: Long, weekNumber: Int, dayOfWeek: Int, startSection: Int): CourseAdjustment? {
         val key = "${courseId}_${weekNumber}_${dayOfWeek}_${startSection}"
         return _adjustmentMap.value[key]
     }
     
-    val classTimes = classTimeRepository.getClassTimesByConfig("default")
+    val classTimes = _currentSchedule.map { it?.classTimeConfigName ?: "default" }.distinctUntilChanged()
+        .flatMapLatest(classTimeRepository::getClassTimesByConfig)
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
@@ -119,6 +101,7 @@ class MainViewModel @Inject constructor(
     private val _displayMode = MutableStateFlow(DataStoreManager.ClassTimeKeys.DEFAULT_DISPLAY_MODE_ADAPTIVE)
     val displayMode: StateFlow<Boolean> = _displayMode.asStateFlow()
     
+    private val viewModeKey = DataStoreManager.ClassTimeKeys.VIEW_MODE_KEY
     private val _viewMode = MutableStateFlow(0)
     val viewMode: StateFlow<Int> = _viewMode.asStateFlow()
     
@@ -126,25 +109,25 @@ class MainViewModel @Inject constructor(
     val selectedDate: StateFlow<LocalDate> = _selectedDate.asStateFlow()
     
     val clipboard: StateFlow<Pair<Course, Int>?> = clipboardUseCase.clipboard
+    internal val courseWidths = cardStyleRepository.widths.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
     val showClipboardImport: StateFlow<Boolean> = clipboardUseCase.showClipboardImport
     val clipboardImportResult: StateFlow<String?> = clipboardUseCase.clipboardImportResult
     
-    val coursesForCurrentWeek: StateFlow<Map<Int, List<Course>>> = combine(
-        _courses,
-        _adjustments,
-        _currentWeekNumber
-    ) { coursesList, adjustmentsList, weekNumber ->
-        if (adjustmentsList.isNotEmpty()) {
-            adjustmentUseCase.mergeCoursesWithAdjustments(coursesList, adjustmentsList, weekNumber)
-        } else {
-            courseUseCase.getCoursesForWeek(coursesList, weekNumber)
+    internal val timetable = combine(_courses, _adjustments, _currentSchedule, classTimes) { courses, changes, schedule, times ->
+        schedule?.let { com.wind.ggbond.classtime.domain.usecase.TimetableResolver(it, courses, changes, times) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val weekCourses = timetable.map { resolver ->
+        (1..(resolver?.schedule?.totalWeeks ?: 0)).associateWith { week ->
+            resolver!!.week(week).map { it.course }.groupBy(Course::dayOfWeek)
         }
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = emptyMap()
-    )
-    
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    val coursesForCurrentWeek: StateFlow<Map<Int, List<Course>>> = combine(weekCourses, _currentWeekNumber) { weeks, week ->
+        weeks[week].orEmpty()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
     private var courseLoadJob: kotlinx.coroutines.Job? = null
     private var adjustmentLoadJob: kotlinx.coroutines.Job? = null
     
@@ -179,7 +162,7 @@ class MainViewModel @Inject constructor(
                     AppLogger.d(TAG, "结束日期: ${it.endDate}")
                     AppLogger.d(TAG, "总周数: ${it.totalWeeks}")
                     
-                    val calculatedWeek = DateUtils.calculateWeekNumber(it.startDate)
+                    val calculatedWeek = com.wind.ggbond.classtime.domain.usecase.timetableWeek(it.startDate, LocalDate.now())
                     AppLogger.d(TAG, "计算的周次: $calculatedWeek")
                     
                     val safeWeekNumber = if (calculatedWeek < 1 || calculatedWeek > 30) {
@@ -202,6 +185,7 @@ class MainViewModel @Inject constructor(
     private fun loadDisplayMode() {
         viewModelScope.launch {
             classTimeDataStore.data.collect { preferences ->
+                _viewMode.value = (preferences[viewModeKey] ?: 0).coerceIn(0, 2)
                 _displayMode.value = preferences[DataStoreManager.ClassTimeKeys.DISPLAY_MODE_KEY]
                     ?: DataStoreManager.ClassTimeKeys.DEFAULT_DISPLAY_MODE_ADAPTIVE
             }
@@ -262,6 +246,7 @@ class MainViewModel @Inject constructor(
     
     fun switchViewMode(mode: Int) {
         _viewMode.value = mode
+        viewModelScope.launch { classTimeDataStore.edit { it[viewModeKey] = mode } }
     }
     
     fun changeWeek(weekNumber: Int) {
@@ -279,23 +264,39 @@ class MainViewModel @Inject constructor(
         changeWeek(_currentWeekNumber.value + 1)
     }
     
-    fun getCoursesForDay(dayOfWeek: Int, weekNumber: Int): List<Course> {
-        return _courses.value.filter {
-            it.dayOfWeek == dayOfWeek && weekNumber in it.weeks
-        }.sortedBy { it.startSection }
+    internal suspend fun moveCourseOccurrence(source: com.wind.ggbond.classtime.ui.screen.main.components.CourseDragSource,
+        target: com.wind.ggbond.classtime.ui.screen.main.components.CourseDragTarget) {
+        val schedule = _currentSchedule.value ?: error("未找到当前课表")
+        require(schedule.id == source.course.scheduleId && target.week in 1..schedule.totalWeeks) { "目标周次已变更" }
+        val previous = isAdjustedCourse(source.course.id, source.week, source.course.dayOfWeek, source.course.startSection)
+        adjustmentUseCase.moveOccurrence(source.course, source.week, previous, target.week, target.day,
+            target.startSection, source.course.sectionCount)
+        com.wind.ggbond.classtime.widget.WidgetRefreshHelper.refreshAllWidgets(context)
     }
-    
-    fun getCoursesForWeek(weekNumber: Int): Map<Int, List<Course>> {
-        val adjustmentsList = _adjustments.value
-        
-        if (adjustmentsList.isNotEmpty()) {
-            AppLogger.d(TAG, "getCoursesForWeek: 检测到${adjustmentsList.size}条调课记录，使用合并逻辑")
-            return adjustmentUseCase.mergeCoursesWithAdjustments(_courses.value, adjustmentsList, weekNumber)
+
+    internal suspend fun resizeCourseOccurrence(source: com.wind.ggbond.classtime.ui.screen.main.components.CourseDragSource,
+        result: com.wind.ggbond.classtime.ui.screen.main.components.CourseResizeResult) {
+        val schedule = _currentSchedule.value ?: error("未找到当前课表")
+        require(source.course.scheduleId == schedule.id && source.week in 1..schedule.totalWeeks) { "课表已变更" }
+        require(courseUseCase.getCourseById(source.course.id) != null) { "课程已删除" }
+        if (result.startSection != source.course.startSection || result.sectionCount != source.course.sectionCount) {
+            val previous = isAdjustedCourse(source.course.id, source.week, source.course.dayOfWeek, source.course.startSection)
+            adjustmentUseCase.moveOccurrence(source.course, source.week, previous, source.week, source.course.dayOfWeek,
+                result.startSection, result.sectionCount)
         }
-        
-        return courseUseCase.getCoursesForWeek(_courses.value, weekNumber)
+        cardStyleRepository.saveWidth(source.course.id, result.width)
+        com.wind.ggbond.classtime.widget.WidgetRefreshHelper.refreshAllWidgets(context)
     }
-    
+
+    internal suspend fun deleteCourseFromTimetable(course: Course) {
+        val canonical = courseUseCase.getCourseById(course.id) ?: error("课程已删除")
+        require(canonical.scheduleId == _currentSchedule.value?.id) { "课表已变更" }
+        courseUseCase.deleteCourse(canonical)
+        alarmScheduler.cancelCourseReminders(canonical.id)
+        cardStyleRepository.saveWidth(canonical.id, com.wind.ggbond.classtime.data.model.CourseCardWidth.Full)
+        com.wind.ggbond.classtime.widget.WidgetRefreshHelper.refreshAllWidgets(context)
+    }
+
     fun clearCache() {
         courseUseCase.clearCache()
     }
@@ -306,35 +307,19 @@ class MainViewModel @Inject constructor(
         loadCourses(scheduleId)
     }
     
-    @Deprecated("自动更新已改为仅通过通知显示结果，不再需要UI状态")
-    fun checkAndPerformAutoUpdate() {
-        viewModelScope.launch {
-            try {
-                val result = autoUpdateUseCase.checkAndPerformAutoUpdate()
-                if (result.first) {
-                    AppLogger.d(TAG, "✅ 更新成功: ${result.second}")
-                } else {
-                    AppLogger.d(TAG, "❌ 更新失败: ${result.second}")
-                }
-            } catch (e: Exception) {
-                AppLogger.e(TAG, "自动更新异常", e)
-            }
-        }
-    }
-    
     fun copyCourseToClipboard(course: Course, sourceWeekNumber: Int) {
         clipboardUseCase.copyCourse(course, sourceWeekNumber)
     }
     
-    fun pasteCourseFromClipboard(targetWeekNumber: Int, dayOfWeek: Int, startSection: Int): Boolean {
-        var result = false
-        viewModelScope.launch {
-            result = clipboardUseCase.pasteCourse(targetWeekNumber, dayOfWeek, startSection)
-            if (result) {
-                clearCache()
-            }
+    suspend fun pasteCourseFromClipboard(targetWeekNumber: Int, dayOfWeek: Int, startSection: Int): Boolean {
+        val schedule = _currentSchedule.value ?: return false
+        if (targetWeekNumber !in 1..schedule.totalWeeks) return false
+        val result = clipboardUseCase.pasteCourse(targetWeekNumber, dayOfWeek, startSection, schedule.id)
+        if (result) {
+            clearCache()
+            com.wind.ggbond.classtime.widget.WidgetRefreshHelper.refreshAllWidgets(context)
         }
-        return true
+        return result
     }
     
     fun deleteCourseForWeek(course: Course, weekNumber: Int) {

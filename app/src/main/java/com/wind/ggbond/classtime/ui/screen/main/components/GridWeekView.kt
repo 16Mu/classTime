@@ -1,14 +1,10 @@
 package com.wind.ggbond.classtime.ui.screen.main.components
 
-import androidx.compose.foundation.border
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,6 +19,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -32,42 +29,40 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.LinearEasing
 import com.wind.ggbond.classtime.data.local.entity.ClassTime
 import com.wind.ggbond.classtime.data.local.entity.Course
+import com.wind.ggbond.classtime.data.model.CourseCardMode
+import com.wind.ggbond.classtime.data.model.CourseCardStyle
+import com.wind.ggbond.classtime.data.model.CourseCardStyleDefaults
+import com.wind.ggbond.classtime.data.model.CourseCardWidth
 import com.wind.ggbond.classtime.data.local.entity.CourseAdjustment
 import com.wind.ggbond.classtime.data.local.entity.Exam
-import com.wind.ggbond.classtime.ui.theme.DesktopTransparencyLevel
 import com.wind.ggbond.classtime.ui.theme.LocalScheduleColors
-import com.wind.ggbond.classtime.ui.theme.WallpaperAwareSurface
 import com.wind.ggbond.classtime.ui.theme.wallpaperAwareBackground
 import com.wind.ggbond.classtime.ui.screen.main.components.grid.CourseCardCell
 import com.wind.ggbond.classtime.ui.screen.main.components.grid.EmptyCell
-import com.wind.ggbond.classtime.ui.screen.main.components.grid.GridLayoutCalculator
 import com.wind.ggbond.classtime.ui.screen.main.components.grid.SectionCellAdaptive
 import com.wind.ggbond.classtime.ui.screen.main.components.grid.WeekDayHeaderAdaptive
 import com.wind.ggbond.classtime.ui.screen.main.components.grid.rememberGridLayoutCalculator
-import com.wind.ggbond.classtime.ui.screen.main.components.grid.COMPACT_ANIM_DURATION_MS
-import com.wind.ggbond.classtime.ui.screen.main.components.grid.TOTAL_COMPACT_ANIM_MS
-import com.wind.ggbond.classtime.ui.screen.main.components.grid.staggerProgress
-import com.wind.ggbond.classtime.ui.screen.main.components.grid.lerpFloat
-import com.wind.ggbond.classtime.ui.screen.main.components.grid.MAX_DAY_STAGGER_INDEX
-import com.wind.ggbond.classtime.ui.screen.main.components.grid.DAY_STAGGER_DELAY_MS
-import com.wind.ggbond.classtime.ui.screen.main.components.grid.MAX_SECTION_STAGGER_INDEX
-import com.wind.ggbond.classtime.ui.screen.main.components.grid.SECTION_STAGGER_DELAY_MS
+import kotlin.math.roundToInt
 
 private data class GridSlot(
     val section: Int,
@@ -79,7 +74,7 @@ private data class GridSlot(
 )
 
 @Composable
-fun GridWeekView(
+internal fun GridWeekView(
     weekNumber: Int,
     coursesMap: Map<Int, List<Course>>,
     classTimes: List<ClassTime>,
@@ -94,7 +89,6 @@ fun GridWeekView(
     onExamClick: (Exam) -> Unit = {},
     onSlotActionAdd: ((dayOfWeek: Int, section: Int, weekNumber: Int) -> Unit)? = null,
     onSlotActionAdjust: ((Course) -> Unit)? = null,
-    onSlotActionDelete: ((Course, Int) -> Unit)? = null,
     onSlotActionCopy: ((Course, Int) -> Unit)? = null,
     onSlotActionPaste: ((Int, Int) -> Unit)? = null,
     hasClipboard: Boolean = false,
@@ -102,14 +96,22 @@ fun GridWeekView(
     getAdjustmentInfo: ((Long, Int, Int, Int) -> CourseAdjustment?)? = null,
     courseColorMap: Map<String, String> = emptyMap(),
     isWallpaperEnabled: Boolean = false,
-    displayMode: Boolean = true
+    displayMode: Boolean = true,
+    courseDrag: CourseDragState? = null,
+    timesByDay: Map<Int, List<ClassTime>> = emptyMap(),
+    cardStyle: CourseCardStyle = CourseCardStyleDefaults.forMode(CourseCardMode.GRID),
+    courseWidths: Map<Long, CourseCardWidth> = emptyMap(),
+    onSlotActionDelete: (Course) -> Unit = {},
+    preview: Boolean = false,
 ) {
+    val sectionColumnWidth = cardStyle.sidebarDp.dp
+    val dragGrid = remember(weekNumber) { CourseDragGrid() }
+    DisposableEffect(courseDrag, weekNumber) {
+        if (courseDrag != null) courseDrag.grids[weekNumber] = dragGrid
+        onDispose { if (courseDrag?.grids?.get(weekNumber) === dragGrid) courseDrag.grids.remove(weekNumber) }
+    }
     var selectedSlotForAction by remember { mutableStateOf<Triple<Int, Int, List<Course>>?>(null) }
-    var courseToDelete by remember { mutableStateOf<Pair<Course, Int>?>(null) }
-    var slotPositionY by remember { mutableStateOf(0f) }
-    var slotPositionX by remember { mutableStateOf(0f) }
-    var panelHeightPx by remember { mutableStateOf(0f) }
-    var panelWidthPx by remember { mutableStateOf(0f) }
+    var rootOrigin by remember { mutableStateOf(Offset.Zero) }
 
     val layoutCalculator = rememberGridLayoutCalculator(
         coursesMap = coursesMap,
@@ -120,29 +122,21 @@ fun GridWeekView(
     )
 
     val maxSection = layoutCalculator.maxSection
-    val sectionsWithCourses by remember(compactModeEnabled, weekNumber, coursesMap) {
-        derivedStateOf { layoutCalculator.sectionsWithCourses }
-    }
-    val sectionsWithCoursesRaw = sectionsWithCourses
+    val sectionsWithCourses = layoutCalculator.sectionsWithCourses
     val dayRange = layoutCalculator.dayRange
-    val daysWithCourses by remember(weekNumber, showWeekend, coursesMap) {
-        derivedStateOf { layoutCalculator.daysWithCourses }
-    }
-
-    val compactSectionHeight = layoutCalculator.compactSectionHeight
-    val compactDayWidth = layoutCalculator.compactDayWidth
-
+    val daysWithCourses = layoutCalculator.daysWithCourses
+    val hasAnyCourseInWeek = daysWithCourses.isNotEmpty()
     val compactAnimatable = remember { Animatable(if (compactModeEnabled) 1f else 0f) }
     LaunchedEffect(compactModeEnabled) {
         val target = if (compactModeEnabled) 1f else 0f
         val distance = kotlin.math.abs(target - compactAnimatable.value)
-        val duration = (TOTAL_COMPACT_ANIM_MS * distance).toInt().coerceAtLeast(50)
+        val duration = if (android.animation.ValueAnimator.areAnimatorsEnabled()) (240 * distance).toInt().coerceAtLeast(50) else 0
         compactAnimatable.animateTo(
             targetValue = target,
-            animationSpec = tween(durationMillis = duration, easing = LinearEasing)
+            animationSpec = tween(durationMillis = duration, easing = androidx.compose.animation.core.FastOutSlowInEasing)
         )
     }
-    val compactLinearProgress by compactAnimatable.asState()
+    val compactProgressState = compactAnimatable.asState()
 
     val sortedCoursesByDay by remember(coursesMap) {
         derivedStateOf {
@@ -162,13 +156,12 @@ fun GridWeekView(
 
     val scheduleColors = LocalScheduleColors.current
     val sectionBackground = scheduleColors.sectionBackground
-    val textPrimary = scheduleColors.textPrimary
-    val textSecondary = scheduleColors.textSecondary
+    val textSecondary = cardStyle.pageInk?.let { androidx.compose.ui.graphics.Color(it) } ?: scheduleColors.textSecondary
     val gridLine = scheduleColors.gridLine
 
     val weekDates = remember(semesterStartDate, weekNumber) {
         if (semesterStartDate != null) {
-            val weekStartDate = semesterStartDate.plusWeeks((weekNumber - 1).toLong())
+            val weekStartDate = com.wind.ggbond.classtime.util.DateUtils.getMondayOfWeek(semesterStartDate, weekNumber)
             (0..6).map { dayOffset ->
                 weekStartDate.plusDays(dayOffset.toLong())
             }
@@ -178,12 +171,14 @@ fun GridWeekView(
     }
 
     val hasNoCourseThisWeek = daysWithCourses.isEmpty() && exams.isEmpty()
-    val columnDividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-    val rowDividerColor = gridLine.copy(alpha = 0.3f)
+    val columnDividerColor = if (isWallpaperEnabled) Color.Transparent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+    val rowDividerColor = if (isWallpaperEnabled) Color.Transparent else gridLine.copy(alpha = 0.3f)
 
     Box(
         modifier = modifier
             .fillMaxSize()
+            .testTag("timetable-week-$weekNumber")
+            .onGloballyPositioned { rootOrigin = it.positionInRoot() }
             .then(
                 if (isWallpaperEnabled) {
                     Modifier
@@ -206,101 +201,27 @@ fun GridWeekView(
             )
         }
 
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp)
-                .wallpaperAwareBackground(
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
-                    desktopLevel = DesktopTransparencyLevel.SEMI_TRANSPARENT
-                )
-                .border(
-                    width = 0.5.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
-                    shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)
-                )
-        ) {
-            val dayCount = dayRange.count()
-            val dayAreaWidth = (maxWidth - 40.dp).coerceAtLeast(0.dp)
-            val fullWidthPerDay = if (dayCount > 0) dayAreaWidth / dayCount else 0.dp
-
-            val hasAnyCourseInWeek = daysWithCourses.isNotEmpty()
-            val emptyDaysCount = if (hasAnyCourseInWeek) {
-                dayRange.count { it !in daysWithCourses }
-            } else {
-                0
+        Layout(modifier = Modifier.fillMaxWidth().height(cardStyle.headerDp.dp), content = {
+            Box(Modifier.fillMaxSize().wallpaperAwareBackground(sectionBackground), contentAlignment = Alignment.Center) {
+                Text("节次", style = MaterialTheme.typography.labelSmall, color = textSecondary, fontSize = 10.sp)
             }
-            val nonEmptyCount = dayCount - emptyDaysCount
-
-            val compactNonEmptyWidth = if (hasAnyCourseInWeek && nonEmptyCount > 0) {
-                val remainingWidth = (dayAreaWidth - compactDayWidth * emptyDaysCount).coerceAtLeast(0.dp)
-                remainingWidth / nonEmptyCount
-            } else {
-                fullWidthPerDay
+            dayRange.forEach { day ->
+                WeekDayHeaderAdaptive(day, weekDates.getOrNull(day - 1), ink = cardStyle.pageInk, hideDates = cardStyle.hideDates,
+                    compactProgress = if (compactModeEnabled && hasAnyCourseInWeek && day !in daysWithCourses) 1f else 0f)
             }
-
-            Row(
-                modifier = Modifier.fillMaxSize()
-            ) {
-                Box(
-                    modifier = Modifier
-                        .width(40.dp)
-                        .height(48.dp)
-                        .wallpaperAwareBackground(
-                            sectionBackground,
-                            desktopLevel = DesktopTransparencyLevel.SEMI_TRANSPARENT
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "节次",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Medium,
-                        color = textSecondary,
-                        fontSize = 10.sp
-                    )
-                }
-
-                dayRange.forEachIndexed { index, dayOfWeek ->
-                    key(dayOfWeek) {
-                    val hasClassOnThisDay = dayOfWeek in daysWithCourses
-                    val dateForDay = if (weekDates.isNotEmpty() && dayOfWeek <= weekDates.size) {
-                        weekDates[dayOfWeek - 1]
-                    } else null
-
-                    val dayDelay = (index.coerceAtMost(MAX_DAY_STAGGER_INDEX)) * DAY_STAGGER_DELAY_MS
-                    val dayCompactProgress = staggerProgress(compactLinearProgress, dayDelay)
-                    val compactWidth = if (hasClassOnThisDay) compactNonEmptyWidth else compactDayWidth
-                    val dayWidth = lerp(fullWidthPerDay, compactWidth, dayCompactProgress)
-
-                    WeekDayHeaderAdaptive(
-                        dayOfWeek = dayOfWeek,
-                        date = dateForDay,
-                        isCompact = !hasClassOnThisDay || compactModeEnabled,
-                        compactProgress = if (!hasClassOnThisDay) dayCompactProgress else 0f,
-                        modifier = Modifier
-                            .width(dayWidth)
-                            .then(
-                                if (index < dayCount - 1) {
-                                    Modifier.drawBehind {
-                                        drawLine(
-                                            brush = SolidColor(columnDividerColor),
-                                            start = Offset(size.width, 0f),
-                                            end = Offset(size.width, size.height),
-                                            strokeWidth = 1.dp.toPx()
-                                        )
-                                    }
-                                } else {
-                                    Modifier
-                                }
-                            )
-                    )
-                    }
-                }
+        }) { children, constraints ->
+            val boundaries = layoutCalculator.dayBoundariesPx(constraints.maxWidth, sectionColumnWidth.roundToPx(),
+                layoutCalculator.compactDayWidth.toPx(), compactProgressState.value).map { it.toInt() }
+            val gutter = boundaries.first()
+            val places = children.mapIndexed { index, child ->
+                val width = if (index == 0) gutter else boundaries[index] - boundaries[index - 1]
+                child.measure(Constraints.fixed(width.coerceAtLeast(0), constraints.maxHeight))
+            }
+            layout(constraints.maxWidth, constraints.maxHeight) {
+                places.forEachIndexed { index, place -> place.place(if (index == 0) 0 else boundaries[index - 1], 0) }
             }
         }
 
-        val fixedHeightPerSection = 80.dp
         val gridScrollState = rememberScrollState()
         val density = LocalDensity.current
 
@@ -309,72 +230,11 @@ fun GridWeekView(
                 .fillMaxWidth()
                 .weight(1f)
         ) {
+            // 总览始终按实际视口分配；历史样式、预览和聚焦均不能启用手动行高。
+            val manualSizing = !displayMode && !compactModeEnabled
+            val fixedCell = manualSizing && cardStyle.cellDp > 0f
+            val timeline = manualSizing && cardStyle.timeline
             val availableHeight = maxHeight
-            val dayCount = dayRange.count()
-            val dayAreaWidth = (maxWidth - 40.dp).coerceAtLeast(0.dp)
-            val fullWidthPerDay = if (dayCount > 0) dayAreaWidth / dayCount else 0.dp
-
-            val hasAnyCourseInWeek = daysWithCourses.isNotEmpty()
-            val emptyDaysCount = if (hasAnyCourseInWeek) {
-                dayRange.count { it !in daysWithCourses }
-            } else {
-                0
-            }
-            val nonEmptyDayCount = dayCount - emptyDaysCount
-
-            val compactNonEmptyWidth = if (hasAnyCourseInWeek && nonEmptyDayCount > 0) {
-                val remainingWidth = (dayAreaWidth - compactDayWidth * emptyDaysCount).coerceAtLeast(0.dp)
-                remainingWidth / nonEmptyDayCount
-            } else {
-                fullWidthPerDay
-            }
-
-            val totalHeight = if (displayMode) availableHeight else fixedHeightPerSection * maxSection
-            val sectionCount = maxSection
-            val fullHeightPerSection = if (displayMode) {
-                if (sectionCount > 0) totalHeight / sectionCount else 0.dp
-            } else {
-                fixedHeightPerSection
-            }
-
-            val hasAnySectionWithCourse = sectionsWithCoursesRaw.isNotEmpty()
-            val emptySectionCount = if (hasAnySectionWithCourse) {
-                (1..maxSection).count { it !in sectionsWithCoursesRaw }
-            } else {
-                0
-            }
-            val nonEmptySectionCount = sectionCount - emptySectionCount
-
-            val compactNonEmptyHeight = if (hasAnySectionWithCourse && nonEmptySectionCount > 0) {
-                val remainingHeight = (totalHeight - compactSectionHeight * emptySectionCount).coerceAtLeast(0.dp)
-                remainingHeight / nonEmptySectionCount
-            } else {
-                fullHeightPerSection
-            }
-
-            val rowHeights = (1..maxSection).map { section ->
-                val hasClassThisSection = section in sectionsWithCoursesRaw
-                val sectionDelay = ((section - 1).coerceAtMost(MAX_SECTION_STAGGER_INDEX)) * SECTION_STAGGER_DELAY_MS
-                val sectionCompactProgress = staggerProgress(compactLinearProgress, sectionDelay)
-                val compactHeight = if (hasClassThisSection) compactNonEmptyHeight else compactSectionHeight
-                lerp(fullHeightPerSection, compactHeight, sectionCompactProgress)
-            }
-
-            val dayWidths = dayRange.mapIndexed { index, dayOfWeek ->
-                val hasClassOnThisDay = dayOfWeek in daysWithCourses
-                val dayDelay = (index.coerceAtMost(MAX_DAY_STAGGER_INDEX)) * DAY_STAGGER_DELAY_MS
-                val dayCompactProgress = staggerProgress(compactLinearProgress, dayDelay)
-                val compactWidth = if (hasClassOnThisDay) compactNonEmptyWidth else compactDayWidth
-                lerp(fullWidthPerDay, compactWidth, dayCompactProgress)
-            }
-
-            val sectionColumnWidth = 40.dp
-            val sectionColumnWidthPx = with(density) { sectionColumnWidth.toPx() }
-            val dayWidthsPx = dayWidths.map { with(density) { it.toPx() } }
-            val rowHeightsPx = rowHeights.map { with(density) { it.toPx() } }
-            val rowYOffsetsPx = rowHeightsPx.runningFold(0f) { acc, h -> acc + h }
-            val isAdaptiveMode = displayMode
-
             val slots = remember(maxSection, dayRange, sortedCoursesByDay, examsByKey) {
                 val result = mutableListOf<GridSlot>()
                 for (section in 1..maxSection) {
@@ -403,40 +263,39 @@ fun GridWeekView(
                 result
             }
 
-            val contentSlots = slots.filter { !it.isCovered && (it.course != null || it.exam != null) }
-            val emptySlots = slots.filter { !it.isCovered && it.course == null && it.exam == null }
+            val (contentSlots, emptySlots) = remember(slots) {
+                slots.filterNot { it.isCovered }.partition { it.course != null || it.exam != null }
+            }
+            val classTimeBySection = remember(classTimes) { classTimes.associateBy { it.sectionNumber } }
+            val dragCards = remember(contentSlots) { contentSlots.mapNotNull { it.course } }
 
             val dividerThicknessPx = with(density) { 0.5.dp.toPx() }
             val rowDivColor = rowDividerColor
             val colDivColor = columnDividerColor
 
             val measuredRowHeights = remember { mutableStateOf<List<Float>>(emptyList()) }
+            val measuredColumns = remember { mutableStateOf<List<Float>>(emptyList()) }
 
-            val scrollModifier = if (!displayMode) Modifier.verticalScroll(gridScrollState) else Modifier
+            val scrollModifier = if (displayMode) Modifier else Modifier.verticalScroll(gridScrollState)
 
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .fillMaxSize()
+                    .testTag("timetable-grid-viewport")
                     .then(scrollModifier)
             ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(if (displayMode) Modifier.height(availableHeight) else Modifier)
+                    .onGloballyPositioned { dragGrid.coordinates = it }
                     .drawBehind {
                         val rowH = measuredRowHeights.value
-                        if (rowH.isEmpty()) return@drawBehind
+                        if (cardStyle.hideLines || rowH.isEmpty()) return@drawBehind
 
-                        val sectionW = sectionColumnWidthPx
-                        val dayXOffsets = mutableListOf<Float>()
-                        var accX = sectionW
-                        for (w in dayWidthsPx) {
-                            dayXOffsets.add(accX)
-                            accX += w
-                        }
-
+                        val sectionW = measuredColumns.value.firstOrNull() ?: return@drawBehind
+                        var y = 0f
                         for (i in 1 until rowH.size) {
-                            val y = (0 until i).fold(0f) { acc, j -> acc + rowH[j] }
+                            y += rowH[i - 1]
                             drawLine(
                                 brush = SolidColor(rowDivColor),
                                 start = Offset(0f, y),
@@ -452,7 +311,9 @@ fun GridWeekView(
                             strokeWidth = dividerThicknessPx
                         )
 
-                        for (xOffset in dayXOffsets.drop(1)) {
+                        val dayBoundaries = measuredColumns.value
+                        for (i in 1 until dayBoundaries.lastIndex) {
+                            val xOffset = dayBoundaries[i]
                             drawLine(
                                 brush = SolidColor(colDivColor),
                                 start = Offset(xOffset, 0f),
@@ -466,12 +327,12 @@ fun GridWeekView(
                 content = {
                     (1..maxSection).forEach { section ->
                         key("section_$section") {
-                            val hasClassThisSection = section in sectionsWithCoursesRaw
-                            val sectionDelay = ((section - 1).coerceAtMost(MAX_SECTION_STAGGER_INDEX)) * SECTION_STAGGER_DELAY_MS
-                            val sectionCompactProgress = staggerProgress(compactLinearProgress, sectionDelay)
+                            val hasClassThisSection = section in sectionsWithCourses
+                            val sectionCompactProgress = if (compactModeEnabled) 1f else 0f
                             SectionCellAdaptive(
                                 section = section,
-                                classTime = classTimes.find { it.sectionNumber == section },
+                                classTime = classTimeBySection[section].takeUnless { cardStyle.hideTimes },
+                                ink = cardStyle.pageInk,
                                 isCompact = compactModeEnabled && !hasClassThisSection,
                                 compactProgress = if (!hasClassThisSection) sectionCompactProgress else 0f,
                                 modifier = Modifier.width(sectionColumnWidth)
@@ -490,10 +351,8 @@ fun GridWeekView(
                                 onEmptyCellClick = { day, sec ->
                                     onEmptyCellClick?.invoke(day, sec)
                                 },
-                                onEmptyCellLongClick = { day, sec, positionY, positionX ->
+                                onEmptyCellLongClick = if (preview) null else { day, sec, _, _ ->
                                     selectedSlotForAction = Triple(day, sec, emptyList())
-                                    slotPositionY = positionY
-                                    slotPositionX = positionX
                                 },
                                 date = if (weekDates.isNotEmpty() && slot.dayIndex < weekDates.size) {
                                     weekDates[slot.dayIndex]
@@ -505,128 +364,154 @@ fun GridWeekView(
                     }
 
                     contentSlots.forEach { slot ->
-                        slot.exam?.let { exam ->
-                            key("exam_${exam.id}_${slot.section}") {
-                                ExamCardCell(
-                                    exam = exam,
-                                    onExamClick = onExamClick
-                                )
-                            }
-                        }
-                        slot.course?.let { course ->
-                            key("course_${course.id}_${slot.section}") {
-                                val adjustmentInfoForCourse = getAdjustmentInfo?.invoke(
-                                    course.id,
-                                    weekNumber,
-                                    slot.dayOfWeek,
-                                    course.startSection
-                                )
-                                CourseCardCell(
-                                    weekNumber = weekNumber,
-                                    course = course,
-                                    classTimes = classTimes,
-                                    compactModeEnabled = compactModeEnabled,
-                                    showWeekend = showWeekend,
-                                    onCourseClick = onCourseClick,
-                                    onCourseLongClick = { c, positionY, positionX ->
-                                        onCourseLongClick?.invoke(c)
-                                        selectedSlotForAction = Triple(slot.dayOfWeek, course.startSection, listOf(c))
-                                        slotPositionY = positionY
-                                        slotPositionX = positionX
-                                    },
-                                    staggerIndex = (course.startSection - 1).coerceAtLeast(0),
-                                    compactProgress = compactLinearProgress,
-                                    semesterStartDate = semesterStartDate,
-                                    adjustmentInfo = adjustmentInfoForCourse,
-                                    courseColorMap = courseColorMap
-                                )
+                        // 每个 slot 只发射一个布局节点：考试与课程在容器内叠放，
+                        // 保证测量、放置与 contentSlots 一一对应。
+                        key("slot_${slot.dayOfWeek}_${slot.section}") {
+                            Box(Modifier.fillMaxSize()) {
+                                slot.exam?.let { exam ->
+                                    key("exam_${exam.id}_${slot.section}") {
+                                        ExamCardCell(
+                                            exam = exam,
+                                            onExamClick = onExamClick
+                                        )
+                                    }
+                                }
+                                slot.course?.let { course ->
+                                    key("course_${course.id}_${slot.section}") {
+                                        val adjustmentInfoForCourse = getAdjustmentInfo?.invoke(
+                                            course.id,
+                                            weekNumber,
+                                            slot.dayOfWeek,
+                                            course.startSection
+                                        )
+                                        CourseCardCell(
+                                            weekNumber = weekNumber,
+                                            course = course,
+                                            classTimes = timesByDay[slot.dayOfWeek] ?: classTimes,
+                                            compactModeEnabled = compactModeEnabled,
+                                            showWeekend = showWeekend,
+                                            onCourseClick = onCourseClick,
+                                            onCourseLongClick = if (preview || courseDrag != null) null else { c, _, _ ->
+                                                onCourseLongClick?.invoke(c)
+                                                selectedSlotForAction = Triple(slot.dayOfWeek, course.startSection, listOf(c))
+                                            },
+                                            compactProgress = if (compactModeEnabled) 1f else 0f,
+                                            semesterStartDate = semesterStartDate,
+                                            adjustmentInfo = adjustmentInfoForCourse,
+                                            courseColorMap = courseColorMap,
+                                            cardStyle = cardStyle,
+                                            modifier = Modifier.semantics {
+                                                if (courseDrag != null) onLongClick("课程操作") {
+                                                    dragGrid.cardRectangle(course)?.let { bounds ->
+                                                        courseDrag.actions = CourseActionTarget(CourseDragSource(weekNumber, course, 0), bounds)
+                                                    }
+                                                    true
+                                                }
+                                            }.graphicsLayer {
+                                                val source = courseDrag?.source
+                                                val resizing = courseDrag?.resize?.source
+                                                alpha = if (courseDrag?.lifted == true &&
+                                                    source?.week == weekNumber && source.course == course ||
+                                                    resizing?.week == weekNumber && resizing.course == course) 0f else 1f
+                                            }
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 },
                 measurePolicy = { measurables, constraints ->
+                    // 动画只触发测量与摆放，课程文字和点击逻辑不再逐帧重组。
+                    val compactLinearProgress = compactProgressState.value
+                    val rowHeightsPx = layoutCalculator.calculateAllRowHeights(
+                        totalHeight = availableHeight,
+                        compactProgress = compactLinearProgress,
+                        adaptive = displayMode,
+                        scrollingSectionHeight = if (fixedCell) cardStyle.cellDp.dp else 80.dp,
+                    ).map { it.toPx() }.toMutableList()
+                    if (timeline) {
+                        val hour = (cardStyle.cellDp.takeIf { it > 0 } ?: 70f).dp.toPx()
+                        val starts = (1..maxSection).map { classTimeBySection[it]?.startTime?.toSecondOfDay() }
+                        rowHeightsPx.indices.forEach { i ->
+                            val from = starts[i]
+                            val to = starts.getOrNull(i + 1) ?: classTimeBySection[i+1]?.endTime?.toSecondOfDay()
+                            if (from != null && to != null && to > from) rowHeightsPx[i] = hour * (to - from) / 3600f
+                        }
+                    }
+                    val dayBoundaries = layoutCalculator.dayBoundariesPx(constraints.maxWidth, sectionColumnWidth.roundToPx(),
+                        layoutCalculator.compactDayWidth.toPx(), compactLinearProgress)
+                    fun columnWidth(index: Int): Int = (dayBoundaries[index + 1] - dayBoundaries[index]).toInt()
                     val sectionCellMeasurables = measurables.take(maxSection)
                     val emptyCellMeasurables = measurables.drop(maxSection).take(emptySlots.size)
                     val contentCellMeasurables = measurables.drop(maxSection + emptySlots.size)
 
-                    val sectionWidthPx = sectionColumnWidthPx.toInt()
-                    val looseConstraints = constraints.copy(minWidth = 0, minHeight = 0)
+                    val sectionWidthPx = dayBoundaries.first().toInt()
+
+                    // 滚动模式按内容扩高；总览的课程文字在系统分配的跨节高度内排版。
+                    if (!displayMode && !fixedCell && !timeline) contentCellMeasurables.forEachIndexed { index, measurable ->
+                        val slot = contentSlots[index]
+                        if (slot.course != null) {
+                            val spanCount = slot.course.sectionCount
+                            if (spanCount <= 0 || slot.section !in 1..maxSection ||
+                                slot.section + spanCount - 1 > maxSection
+                            ) return@forEachIndexed
+
+                            val width = CourseCardWidth.Full
+                            val dayWidth = (columnWidth(slot.dayIndex) * width.fraction).roundToInt()
+                            val currentSpanHeight = (slot.section until slot.section + spanCount)
+                                .sumOf { rowHeightsPx.getOrElse(it - 1) { 0f }.toDouble() }
+                                .toFloat()
+                            val contentHeight = measurable.minIntrinsicHeight(dayWidth)
+                            val remainingHeight = (contentHeight - currentSpanHeight).coerceAtLeast(0f)
+                            if (remainingHeight > 0) {
+                                val rowShare = remainingHeight.toFloat() / spanCount
+                                for (section in slot.section until slot.section + spanCount) {
+                                    rowHeightsPx[section - 1] += rowShare
+                                }
+                            }
+                        }
+                    }
+
+                    // 先确定并统一取整边界，再测量；节次、卡片、网格线和拖动坐标共用这些边界。
+                    val finalRowYOffsetsPx = rowHeightsPx.runningFold(0f, Float::plus)
+                        .map { it.roundToInt().toFloat() }
+                    val finalRowHeightsPx = finalRowYOffsetsPx.zipWithNext { start, end -> end - start }
+                    fun spanHeight(section: Int, count: Int): Int =
+                        (finalRowYOffsetsPx[(section + count - 1).coerceAtMost(maxSection)] -
+                            finalRowYOffsetsPx[section - 1]).toInt()
 
                     val sectionCellPlaceables = sectionCellMeasurables.mapIndexed { index, measurable ->
-                        val rowHeightPx = rowHeightsPx.getOrElse(index) { 0f }.toInt()
-                        measurable.measure(looseConstraints.copy(
-                            maxWidth = sectionWidthPx,
-                            maxHeight = rowHeightPx
-                        ))
+                        measurable.measure(Constraints.fixed(sectionWidthPx, finalRowHeightsPx[index].toInt()))
                     }
 
                     val emptyCellPlaceables = emptyCellMeasurables.mapIndexed { index, measurable ->
                         val slot = emptySlots[index]
-                        val dayWidthPx = dayWidthsPx.getOrElse(slot.dayIndex) { 0f }.toInt()
-                        val rowHeightPx = rowHeightsPx.getOrElse(slot.section - 1) { 0f }.toInt()
-                        measurable.measure(looseConstraints.copy(
-                            maxWidth = dayWidthPx,
-                            maxHeight = rowHeightPx
+                        measurable.measure(Constraints.fixed(
+                            columnWidth(slot.dayIndex),
+                            finalRowHeightsPx[slot.section - 1].toInt(),
                         ))
                     }
 
+                    // 按最终行高测量，确保卡片、拖拽边界与可读内容使用同一套几何数据。
                     val contentCellPlaceables = contentCellMeasurables.mapIndexed { index, measurable ->
                         val slot = contentSlots[index]
                         val spanCount = slot.course?.sectionCount ?: slot.exam?.sectionCount ?: 1
-                        val dayWidthPx = dayWidthsPx.getOrElse(slot.dayIndex) { 0f }.toInt()
-                        val spanHeightPx = (slot.section until slot.section + spanCount).fold(0f) { acc, s ->
-                            acc + rowHeightsPx.getOrElse(s - 1) { 0f }
-                        }.toInt()
-                        measurable.measure(looseConstraints.copy(
-                            maxWidth = dayWidthPx,
-                            maxHeight = spanHeightPx
-                        ))
+                        val width = CourseCardWidth.Full
+                        val dayWidthPx = (columnWidth(slot.dayIndex) * width.fraction).roundToInt()
+                        measurable.measure(Constraints.fixed(dayWidthPx, spanHeight(slot.section, spanCount)))
                     }
-
-                    val measuredContentHeights = contentCellPlaceables.mapIndexed { index, placeable ->
-                        val slot = contentSlots[index]
-                        val spanCount = slot.course?.sectionCount ?: slot.exam?.sectionCount ?: 1
-                        slot.section to (placeable.height.toFloat() / spanCount)
-                    }
-
-                    val requiredHeightPerSection = FloatArray(maxSection) { rowHeightsPx.getOrElse(it) { 0f } }
-
-                    if (!isAdaptiveMode) {
-                        for ((startSection, heightPerSection) in measuredContentHeights) {
-                            val spanCount = contentSlots.find { it.section == startSection }?.course?.sectionCount
-                                ?: contentSlots.find { it.section == startSection }?.exam?.sectionCount ?: 1
-                            for (s in startSection until startSection + spanCount) {
-                                if (s in 1..maxSection) {
-                                    requiredHeightPerSection[s - 1] = maxOf(requiredHeightPerSection[s - 1], heightPerSection)
-                                }
-                            }
-                        }
-
-                        for ((index, placeable) in emptyCellPlaceables.withIndex()) {
-                            val slot = emptySlots[index]
-                            if (slot.section in 1..maxSection) {
-                                requiredHeightPerSection[slot.section - 1] = maxOf(
-                                    requiredHeightPerSection[slot.section - 1],
-                                    placeable.height.toFloat()
-                                )
-                            }
-                        }
-
-                        for ((index, placeable) in sectionCellPlaceables.withIndex()) {
-                            requiredHeightPerSection[index] = maxOf(
-                                requiredHeightPerSection[index],
-                                placeable.height.toFloat()
-                            )
-                        }
-                    }
-
-                    val finalRowHeightsPx = requiredHeightPerSection.toList()
-                    val finalRowYOffsetsPx = finalRowHeightsPx.runningFold(0f) { acc, h -> acc + h }
                     val totalGridHeightPx = finalRowYOffsetsPx.last()
-
-                    val totalGridWidthPx = sectionColumnWidthPx + dayWidthsPx.sum()
+                    val totalGridWidthPx = dayBoundaries.last()
 
                     measuredRowHeights.value = finalRowHeightsPx
+                    measuredColumns.value = dayBoundaries
+                    dragGrid.rows = finalRowYOffsetsPx
+                    dragGrid.columns = dayBoundaries
+                    dragGrid.days = dayRange.toList()
+                    dragGrid.cards = dragCards
+                    dragGrid.widths = emptyMap()
+                    dragGrid.compactProgress = compactLinearProgress
 
                     layout(totalGridWidthPx.toInt(), totalGridHeightPx.toInt()) {
                         sectionCellPlaceables.forEachIndexed { index, placeable ->
@@ -638,7 +523,7 @@ fun GridWeekView(
 
                         emptyCellPlaceables.forEachIndexed { index, placeable ->
                             val slot = emptySlots[index]
-                            val xOffset = sectionColumnWidthPx + dayWidthsPx.take(slot.dayIndex).sum()
+                            val xOffset = dayBoundaries[slot.dayIndex]
                             placeable.place(
                                 x = xOffset.toInt(),
                                 y = finalRowYOffsetsPx.getOrElse(slot.section - 1) { 0f }.toInt()
@@ -647,14 +532,11 @@ fun GridWeekView(
 
                         contentCellPlaceables.forEachIndexed { index, placeable ->
                             val slot = contentSlots[index]
-                            val spanCount = slot.course?.sectionCount ?: slot.exam?.sectionCount ?: 1
-                            val xOffset = sectionColumnWidthPx + dayWidthsPx.take(slot.dayIndex).sum()
+                            val width = CourseCardWidth.Full
+                            val xOffset = dayBoundaries[slot.dayIndex] + columnWidth(slot.dayIndex) * width.start
                             val yOffset = finalRowYOffsetsPx.getOrElse(slot.section - 1) { 0f }
-                            val spanHeight = (slot.section until slot.section + spanCount).fold(0f) { acc, s ->
-                                acc + finalRowHeightsPx.getOrElse(s - 1) { 0f }
-                            }
                             placeable.place(
-                                x = xOffset.toInt(),
+                                x = xOffset.roundToInt(),
                                 y = yOffset.toInt()
                             )
                         }
@@ -673,13 +555,13 @@ fun GridWeekView(
                 .padding(top = 48.dp),
             contentAlignment = Alignment.TopCenter
         ) {
-            WallpaperAwareSurface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                desktopLevel = DesktopTransparencyLevel.SEMI_TRANSPARENT,
+            // 空课表提示只是装饰；Surface 会挡住下面空白格的长按和粘贴。
+            Box(
                 modifier = Modifier
                     .padding(horizontal = 48.dp)
                     .padding(top = 80.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .wallpaperAwareBackground(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -705,90 +587,21 @@ fun GridWeekView(
     val selectedSlot = selectedSlotForAction
     if (selectedSlot != null) {
         val (dayOfWeek, section, courses) = selectedSlot
-        val d = LocalDensity.current
-
-        val gapDp = 8.dp
-        val gapPx = with(d) { gapDp.toPx() }
-        val offsetY = (slotPositionY - gapPx - panelHeightPx).toInt()
-        val offsetX = (slotPositionX - panelWidthPx / 2f).toInt()
-
-        androidx.compose.ui.window.Popup(
-            onDismissRequest = {
-                selectedSlotForAction = null
-            },
-            alignment = Alignment.TopStart,
-            offset = androidx.compose.ui.unit.IntOffset(
-                x = offsetX,
-                y = offsetY
-            )
-        ) {
-            CourseSlotActionPanel(
-                isVisible = true,
-                courses = courses,
-                dayOfWeek = dayOfWeek,
-                section = section,
-                weekNumber = weekNumber,
+        val course = courses.firstOrNull()
+        val bounds = dragGrid.rectangle(dayOfWeek, section, course?.sectionCount ?: 1)
+        if (bounds != null) {
+            CourseSlotActionPopup(
+                anchor = bounds.translate(-rootOrigin),
+                course = course,
                 hasClipboard = hasClipboard,
-                compactModeEnabled = compactModeEnabled,
-                onAddClick = {
-                    onSlotActionAdd?.invoke(dayOfWeek, section, weekNumber)
-                },
-                onAdjustClick = { course ->
-                    onSlotActionAdjust?.invoke(course)
-                },
-                onDeleteClick = { course ->
-                    courseToDelete = Pair(course, weekNumber)
-                    selectedSlotForAction = null
-                },
-                onCopyClick = { course ->
-                    onSlotActionCopy?.invoke(course, weekNumber)
-                },
-                onPasteClick = { day, sec ->
-                    onSlotActionPaste?.invoke(day, sec)
-                },
-                onDismiss = {
-                    selectedSlotForAction = null
-                },
-                modifier = Modifier.onGloballyPositioned { coordinates ->
-                    panelHeightPx = coordinates.size.height.toFloat()
-                    panelWidthPx = coordinates.size.width.toFloat()
-                }
+                onAdd = { onSlotActionAdd?.invoke(dayOfWeek, section, weekNumber) },
+                onAdjust = { onSlotActionAdjust?.invoke(it) },
+                onCopy = { onSlotActionCopy?.invoke(it, weekNumber) },
+                onDelete = onSlotActionDelete,
+                onPaste = { onSlotActionPaste?.invoke(dayOfWeek, section) },
+                onDismiss = { selectedSlotForAction = null }
             )
         }
-    }
-
-    courseToDelete?.let { (course, week) ->
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { courseToDelete = null },
-            icon = {
-                Icon(
-                    imageVector = Icons.Default.Warning,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error
-                )
-            },
-            title = { Text("删除课程") },
-            text = {
-                Text("确定要删除「${course.courseName}」在第${week}周的课程吗？此操作不可撤销。")
-            },
-            confirmButton = {
-                androidx.compose.material3.TextButton(
-                    onClick = {
-                        onSlotActionDelete?.invoke(course, week)
-                        courseToDelete = null
-                    }
-                ) {
-                    Text("删除", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                androidx.compose.material3.TextButton(
-                    onClick = { courseToDelete = null }
-                ) {
-                    Text("取消")
-                }
-            }
-        )
     }
 
     }

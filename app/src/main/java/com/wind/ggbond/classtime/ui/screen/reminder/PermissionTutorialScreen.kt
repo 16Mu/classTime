@@ -20,7 +20,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -28,10 +27,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
-import com.wind.ggbond.classtime.util.BackgroundPermissionHelper
 import com.wind.ggbond.classtime.util.AppLogger
-import kotlinx.coroutines.launch
-import com.wind.ggbond.classtime.util.PermissionGuideManager
+import com.wind.ggbond.classtime.service.CourseReminderNotifications
 
 /**
  * 手机品牌枚举
@@ -66,8 +63,6 @@ fun PermissionTutorialScreen(
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
-    val snackbarHostState = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
 
     // 解析权限类型
     val permissionType = remember {
@@ -101,9 +96,9 @@ fun PermissionTutorialScreen(
     }
 
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
+                colors = com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors(),
                 // 外层 Scaffold 已处理状态栏 insets，此处置空避免双重添加
                 windowInsets = WindowInsets(0, 0, 0, 0),
                 title = { Text(pageTitle) },
@@ -253,77 +248,13 @@ fun PermissionTutorialScreen(
                 }
             }
 
-            // 手动确认按钮（仅对需要手动确认的权限显示）
-            if (isManualConfirmPermission(permissionType)) {
+            if (permissionType == PermissionType.LIVE_NOTIFICATION) {
                 item {
-                    val isConfirmed = remember {
-                        mutableStateOf(
-                            PermissionGuideManager.isManualStepConfirmed(
-                                context,
-                                getManualStepKey(permissionType)
-                            )
-                        )
-                    }
-
-                    if (!isConfirmed.value) {
-                        OutlinedButton(
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                PermissionGuideManager.saveManualStepConfirmation(
-                                    context,
-                                    getManualStepKey(permissionType),
-                                    true
-                                )
-                                isConfirmed.value = true
-                                scope.launch {
-                                    snackbarHostState.showSnackbar("已标记为完成")
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Icon(Icons.Default.CheckCircle, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("我已完成此设置", fontWeight = FontWeight.Bold)
-                        }
-                    } else {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                                Icon(
-                                    Icons.Default.CheckCircle,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "已确认完成",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        }
-                    }
+                    OutlinedButton(
+                        onClick = { openPermissionSettings(context, PermissionType.LIVE_BANNER) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("设置实时通知横幅") }
                 }
-            }
-
-            // 底部温馨提示
-            item {
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "设置完成后返回此页面，权限状态会自动刷新。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                )
             }
         }
     }
@@ -387,11 +318,8 @@ private fun getPermissionTitle(type: PermissionType): String {
     return when (type) {
         PermissionType.NOTIFICATION -> "通知权限设置"
         PermissionType.EXACT_ALARM -> "准时提醒设置"
-        PermissionType.BATTERY_OPTIMIZATION -> "电池优化设置"
-        PermissionType.FULL_SCREEN_INTENT -> "全屏通知设置"
-        PermissionType.AUTO_START -> "自启动设置"
-        PermissionType.BACKGROUND_POPUP -> "后台弹出设置"
-        PermissionType.OVERLAY -> "悬浮窗设置"
+        PermissionType.LIVE_NOTIFICATION -> "实时通知权限设置"
+        PermissionType.LIVE_BANNER -> "实时通知横幅设置"
     }
 }
 
@@ -415,30 +343,24 @@ private fun detectCurrentBrand(): PhoneBrand {
 }
 
 /**
- * 判断该权限是否需要手动确认
- */
-private fun isManualConfirmPermission(type: PermissionType): Boolean {
-    return type == PermissionType.AUTO_START || type == PermissionType.BACKGROUND_POPUP
-}
-
-/**
- * 获取手动确认步骤的 SharedPreferences key
- */
-private fun getManualStepKey(type: PermissionType): String {
-    return when (type) {
-        PermissionType.AUTO_START -> "auto_start"
-        PermissionType.BACKGROUND_POPUP -> "background_popup"
-        else -> ""
-    }
-}
-
-/**
  * 跳转到系统设置页面
  * 根据权限类型跳转到对应的系统设置入口
  */
 private fun openPermissionSettings(context: Context, type: PermissionType) {
     try {
         when (type) {
+            PermissionType.LIVE_NOTIFICATION -> {
+                val intent = CourseReminderNotifications.promotionSettings(context).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                try { context.startActivity(intent) }
+                catch (_: android.content.ActivityNotFoundException) {
+                    context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+            }
+            PermissionType.LIVE_BANNER -> {
+                CourseReminderNotifications.ensureLiveChannel(context)
+                context.startActivity(CourseReminderNotifications.channelSettings(context).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
             PermissionType.NOTIFICATION -> {
                 // 跳转到应用通知设置
                 val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -465,55 +387,6 @@ private fun openPermissionSettings(context: Context, type: PermissionType) {
                 }
             }
 
-            PermissionType.BATTERY_OPTIMIZATION -> {
-                // 跳转到电池优化设置
-                BackgroundPermissionHelper.openBatteryOptimizationSettings(context)
-            }
-
-            PermissionType.FULL_SCREEN_INTENT -> {
-                // 跳转到全屏通知权限设置
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                    val intent = Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply {
-                        data = Uri.parse("package:${context.packageName}")
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    context.startActivity(intent)
-                }
-            }
-
-            PermissionType.AUTO_START -> {
-                // 跳转到自启动管理
-                BackgroundPermissionHelper.openAutoStartSettings(context)
-            }
-
-            PermissionType.BACKGROUND_POPUP -> {
-                // 跳转到后台弹出界面设置
-                val manufacturer = Build.MANUFACTURER.lowercase()
-                if (manufacturer.contains("xiaomi") || manufacturer.contains("redmi")) {
-                    try {
-                        val intent = Intent("miui.intent.action.APP_PERM_EDITOR").apply {
-                            putExtra("extra_pkgname", context.packageName)
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        }
-                        context.startActivity(intent)
-                    } catch (e: Exception) {
-                        openAppDetailsSettings(context)
-                    }
-                } else {
-                    openAppDetailsSettings(context)
-                }
-            }
-
-            PermissionType.OVERLAY -> {
-                // 跳转到悬浮窗权限设置
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION).apply {
-                        data = Uri.parse("package:${context.packageName}")
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    context.startActivity(intent)
-                }
-            }
         }
     } catch (e: Exception) {
         // 降级方案：打开应用详情页
@@ -544,15 +417,24 @@ private fun getTutorialData(type: PermissionType, brand: PhoneBrand): TutorialDa
     return when (type) {
         PermissionType.NOTIFICATION -> getNotificationTutorial(brand)
         PermissionType.EXACT_ALARM -> getExactAlarmTutorial(brand)
-        PermissionType.BATTERY_OPTIMIZATION -> getBatteryOptimizationTutorial(brand)
-        PermissionType.FULL_SCREEN_INTENT -> getFullScreenIntentTutorial(brand)
-        PermissionType.AUTO_START -> getAutoStartTutorial(brand)
-        PermissionType.BACKGROUND_POPUP -> getBackgroundPopupTutorial(brand)
-        PermissionType.OVERLAY -> getOverlayTutorial(brand)
+        PermissionType.LIVE_NOTIFICATION, PermissionType.LIVE_BANNER -> getLiveNotificationTutorial(brand)
     }
 }
 
 // ==================== 各权限的品牌教程数据 ====================
+
+private fun getLiveNotificationTutorial(brand: PhoneBrand): TutorialData {
+    val colorOs = brand in setOf(PhoneBrand.OPPO, PhoneBrand.ONEPLUS, PhoneBrand.REALME)
+    return TutorialData(
+        description = if (colorOs) "需同时开启「横幅通知」和「实时通知」，缺少任意一项都会影响课程实时提醒。" else "实时通知需要系统授权；部分系统还需要单独开启横幅通知。",
+        steps = listOf(
+            "在系统的「时课」通知设置中开启「允许通知」",
+            if (colorOs) "开启「横幅通知」和「实时通知」（部分版本称「流体云」）" else "开启「实时通知」或「允许实时动态」",
+            "在「课程实时通知」通知类别中允许横幅或弹出通知",
+            "返回时课，课前或上课期间将显示课程、地点和剩余时间"
+        )
+    )
+}
 
 /**
  * 通知权限教程
@@ -674,259 +556,6 @@ private fun getExactAlarmTutorial(brand: PhoneBrand): TutorialData {
             "找到「时课」应用",
             "进入「权限」设置",
             "找到「闹钟和提醒」或「精确闹钟」并开启"
-        )
-    }
-    return TutorialData(description, steps)
-}
-
-/**
- * 电池优化白名单教程
- */
-private fun getBatteryOptimizationTutorial(brand: PhoneBrand): TutorialData {
-    val description = "将应用加入电池优化白名单可以防止系统在后台自动关闭应用，" +
-            "确保提醒服务持续运行。如果不加入白名单，系统可能会在省电模式下杀掉后台的提醒进程。"
-    val steps = when (brand) {
-        PhoneBrand.XIAOMI -> listOf(
-            "打开手机「设置」",
-            "进入「电池与性能」",
-            "点击右上角齿轮图标",
-            "找到「应用智能省电」",
-            "找到「时课」，选择「无限制」"
-        )
-        PhoneBrand.HUAWEI -> listOf(
-            "打开手机「设置」",
-            "进入「电池」>「更多电池设置」",
-            "进入「应用启动管理」",
-            "找到「时课」，关闭「自动管理」",
-            "手动开启「允许后台活动」"
-        )
-        PhoneBrand.OPPO -> listOf(
-            "打开手机「设置」",
-            "进入「电池」>「更多电池设置」",
-            "进入「耗电保护」",
-            "找到「时课」，选择「不过度限制」"
-        )
-        PhoneBrand.VIVO -> listOf(
-            "打开手机「设置」",
-            "进入「电池」>「后台耗电管理」",
-            "找到「时课」",
-            "选择「允许后台高耗电」"
-        )
-        PhoneBrand.ONEPLUS -> listOf(
-            "打开手机「设置」",
-            "进入「电池」>「电池优化」",
-            "找到「时课」",
-            "选择「不优化」"
-        )
-        PhoneBrand.REALME -> listOf(
-            "打开手机「设置」",
-            "进入「电池」>「更多电池设置」",
-            "找到「时课」",
-            "选择「不过度限制」"
-        )
-        PhoneBrand.SAMSUNG -> listOf(
-            "打开手机「设置」",
-            "进入「电池和设备维护」>「电池」",
-            "点击「后台使用限制」",
-            "确保「时课」不在「深度休眠应用」列表中",
-            "或将其加入「不受限的应用」列表"
-        )
-        PhoneBrand.MEIZU -> listOf(
-            "打开手机「设置」",
-            "进入「电量管理」",
-            "找到「时课」",
-            "设置为「不限制后台」"
-        )
-        PhoneBrand.BLACKSHARK -> listOf(
-            "打开手机「设置」",
-            "进入「电池与性能」",
-            "找到「时课」",
-            "选择「无限制」省电策略"
-        )
-        else -> listOf(
-            "打开手机「设置」",
-            "进入「电池」或「电源管理」",
-            "找到「电池优化」或「省电设置」",
-            "找到「时课」应用",
-            "选择「不优化」或「不限制」"
-        )
-    }
-    return TutorialData(description, steps)
-}
-
-/**
- * 全屏通知权限教程
- */
-private fun getFullScreenIntentTutorial(brand: PhoneBrand): TutorialData {
-    val description = "全屏通知权限（Android 14+ 新增）允许应用在锁屏或使用其他应用时以全屏形式弹出提醒，" +
-            "类似闹钟效果，确保你不会错过重要课程。"
-    val steps = when (brand) {
-        PhoneBrand.XIAOMI -> listOf(
-            "打开手机「设置」",
-            "进入「应用设置」>「应用管理」",
-            "找到「时课」应用",
-            "点击「权限管理」>「其他权限」",
-            "找到「全屏显示」或「显示在其他应用的上层」并开启"
-        )
-        PhoneBrand.HUAWEI -> listOf(
-            "打开手机「设置」",
-            "进入「应用」>「应用管理」",
-            "找到「时课」应用",
-            "进入「权限」",
-            "找到「全屏通知」并开启"
-        )
-        else -> listOf(
-            "打开手机「设置」",
-            "进入「应用」或「应用管理」",
-            "找到「时课」应用",
-            "进入权限设置",
-            "找到「全屏通知」或「全屏显示」并开启"
-        )
-    }
-    return TutorialData(description, steps)
-}
-
-/**
- * 自启动权限教程
- */
-private fun getAutoStartTutorial(brand: PhoneBrand): TutorialData {
-    val description = "自启动权限允许应用在手机重启后自动启动，确保提醒服务不会中断。" +
-            "如果不开启此权限，每次重启手机后需要手动打开应用才能恢复提醒。"
-    val steps = when (brand) {
-        PhoneBrand.XIAOMI -> listOf(
-            "打开手机「设置」",
-            "进入「应用设置」>「应用管理」",
-            "找到「时课」应用",
-            "开启「自启动」开关",
-            "设置完成后点击下方「我已完成此设置」按钮"
-        )
-        PhoneBrand.HUAWEI -> listOf(
-            "打开手机「设置」",
-            "进入「应用」>「应用启动管理」",
-            "找到「时课」应用",
-            "关闭「自动管理」，改为手动管理",
-            "开启「自动启动」和「后台活动」",
-            "设置完成后点击下方「我已完成此设置」按钮"
-        )
-        PhoneBrand.OPPO -> listOf(
-            "打开手机「设置」",
-            "进入「应用管理」>「自启动管理」",
-            "找到「时课」应用",
-            "开启自启动开关",
-            "设置完成后点击下方「我已完成此设置」按钮"
-        )
-        PhoneBrand.VIVO -> listOf(
-            "打开手机「设置」",
-            "进入「应用与权限」>「权限管理」",
-            "切换到「自启动」标签",
-            "找到「时课」并开启",
-            "设置完成后点击下方「我已完成此设置」按钮"
-        )
-        PhoneBrand.ONEPLUS -> listOf(
-            "打开手机「设置」",
-            "进入「应用管理」>「自启动管理」",
-            "找到「时课」并开启",
-            "设置完成后点击下方「我已完成此设置」按钮"
-        )
-        PhoneBrand.REALME -> listOf(
-            "打开手机「设置」",
-            "进入「应用管理」>「自启动管理」",
-            "找到「时课」应用",
-            "开启自启动开关",
-            "设置完成后点击下方「我已完成此设置」按钮"
-        )
-        PhoneBrand.MEIZU -> listOf(
-            "打开手机「设置」",
-            "进入「应用管理」>「权限管理」",
-            "找到「时课」应用",
-            "开启「自启动」权限",
-            "设置完成后点击下方「我已完成此设置」按钮"
-        )
-        PhoneBrand.BLACKSHARK -> listOf(
-            "打开手机「设置」",
-            "进入「应用设置」>「自启动管理」",
-            "找到「时课」并开启",
-            "设置完成后点击下方「我已完成此设置」按钮"
-        )
-        else -> listOf(
-            "打开手机「设置」",
-            "进入「应用管理」或「权限管理」",
-            "找到「自启动」相关选项",
-            "找到「时课」应用并开启",
-            "设置完成后点击下方「我已完成此设置」按钮"
-        )
-    }
-    return TutorialData(description, steps)
-}
-
-/**
- * 后台弹出界面教程
- */
-private fun getBackgroundPopupTutorial(brand: PhoneBrand): TutorialData {
-    val description = "后台弹出界面权限允许应用在你使用其他应用时弹出提醒窗口。" +
-            "如果不开启此权限，提醒可能只静默显示在通知栏中，容易被忽略。"
-    val steps = when (brand) {
-        PhoneBrand.XIAOMI -> listOf(
-            "打开手机「设置」",
-            "进入「应用设置」>「应用管理」",
-            "找到「时课」应用",
-            "点击「权限管理」>「其他权限」",
-            "找到「后台弹出界面」并选择「允许」",
-            "设置完成后点击下方「我已完成此设置」按钮"
-        )
-        PhoneBrand.OPPO -> listOf(
-            "打开手机「设置」",
-            "进入「应用管理」>「应用列表」",
-            "找到「时课」应用",
-            "点击「应用权限」",
-            "找到「后台弹出」并允许",
-            "设置完成后点击下方「我已完成此设置」按钮"
-        )
-        else -> listOf(
-            "打开手机「设置」",
-            "进入「应用管理」或「权限管理」",
-            "找到「时课」应用",
-            "找到「后台弹出界面」或类似选项并开启",
-            "设置完成后点击下方「我已完成此设置」按钮"
-        )
-    }
-    return TutorialData(description, steps)
-}
-
-/**
- * 悬浮窗权限教程
- */
-private fun getOverlayTutorial(brand: PhoneBrand): TutorialData {
-    val description = "悬浮窗权限允许应用在其他应用上方显示内容，" +
-            "部分手机需要此权限才能正常弹出提醒通知。"
-    val steps = when (brand) {
-        PhoneBrand.XIAOMI -> listOf(
-            "打开手机「设置」",
-            "进入「应用设置」>「应用管理」",
-            "找到「时课」应用",
-            "点击「权限管理」>「其他权限」",
-            "找到「显示悬浮窗」并开启"
-        )
-        PhoneBrand.OPPO -> listOf(
-            "打开手机「设置」",
-            "进入「应用管理」>「应用列表」",
-            "找到「时课」应用",
-            "点击「应用权限」",
-            "找到「悬浮窗」并允许"
-        )
-        PhoneBrand.VIVO -> listOf(
-            "打开手机「设置」",
-            "进入「应用与权限」>「权限管理」",
-            "切换到「权限」标签",
-            "找到「悬浮窗」",
-            "找到「时课」并开启"
-        )
-        else -> listOf(
-            "打开手机「设置」",
-            "进入「应用」或「应用管理」",
-            "找到「时课」应用",
-            "找到「悬浮窗」或「显示在其他应用上层」",
-            "开启此权限"
         )
     }
     return TutorialData(description, steps)

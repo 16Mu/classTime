@@ -19,18 +19,20 @@ import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.datastore.preferences.core.edit
 import com.wind.ggbond.classtime.R
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.wind.ggbond.classtime.data.datastore.DataStoreManager
+import com.wind.ggbond.classtime.data.repository.ClassTimeRepository
 import com.wind.ggbond.classtime.data.repository.CourseRepository
 import com.wind.ggbond.classtime.data.repository.ScheduleRepository
 import com.wind.ggbond.classtime.data.repository.SettingsRepository
 import com.wind.ggbond.classtime.service.contract.IDataExporter
 import com.wind.ggbond.classtime.service.contract.IAlarmScheduler
-import com.wind.ggbond.classtime.service.ImportService
-import com.wind.ggbond.classtime.service.KeepAliveService
 import com.wind.ggbond.classtime.util.BackgroundPermissionHelper
 import com.wind.ggbond.classtime.util.ReminderDiagnostic
+import com.wind.ggbond.classtime.widget.WidgetRefreshHelper
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,22 +49,21 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import com.wind.ggbond.classtime.util.MonetColorPalette
-import com.wind.ggbond.classtime.util.CourseColorPalette
 import com.wind.ggbond.classtime.util.AppLogger
-import com.wind.ggbond.classtime.ui.theme.BackgroundThemeManager
 import javax.inject.Inject
 
 @HiltViewModel
-class SettingsViewModel @Inject constructor(
+class SettingsViewModel @Inject internal constructor(
     @ApplicationContext private val context: Context,
     private val courseRepository: CourseRepository,
     private val scheduleRepository: ScheduleRepository,
     private val settingsRepository: SettingsRepository,
+    private val classTimeRepository: ClassTimeRepository,
     private val exportService: IDataExporter,
-    private val importService: ImportService,
     private val reminderScheduler: IAlarmScheduler,
-    private val backgroundThemeManager: BackgroundThemeManager
+    private val shiguangSessions: com.wind.ggbond.classtime.service.shiguang.ShiguangSessionStore,
+    private val shiguangScheduler: com.wind.ggbond.classtime.service.shiguang.ShiguangAutoSyncScheduler,
+    private val shiguangPreferences: com.wind.ggbond.classtime.service.shiguang.ShiguangAutoSyncPreferences
 ) : ViewModel() {
 
     private val _messageEvent = MutableSharedFlow<String>()
@@ -92,49 +93,23 @@ class SettingsViewModel @Inject constructor(
     val reminderEnabled = settingFlow(false); val defaultReminderMinutes = settingFlow(10)
     val showClearDataDialog = settingFlow(false); val compactModeEnabled = settingFlow(false)
     val headsUpNotificationEnabled = settingFlow(true); val showWeekendEnabled = settingFlow(true)
-    val glassEffectEnabled = settingFlow(true); val monetEnabled = settingFlow(false)
-    val desktopModeEnabled = settingFlow(false)
-    val courseColorSaturation = settingFlow(1)
     val backgroundStatus = settingFlow(BackgroundPermissionHelper.checkBackgroundStatus(context))
-    val keepAliveEnabled = settingFlow(KeepAliveService.isRunning(context))
     val disclaimerAccepted = settingFlow<Boolean?>(null); val onboardingCompleted = settingFlow<Boolean?>(null)
-    val showExportDialog = settingFlow(false); val exportResult = settingFlow<IDataExporter.ExportResult?>(null)
-    val showNotificationPermissionDialog = settingFlow(false); val showImportDialog = settingFlow(false)
-    val showDisclaimerDialog = settingFlow(false); val showPermissionGuideDialog = settingFlow(false)
+    val exportResult = settingFlow<IDataExporter.ExportResult?>(null)
+    val showNotificationPermissionDialog = settingFlow(false)
+    val showDisclaimerDialog = settingFlow(false)
     val showReminderTestDialog = settingFlow(false)
-
-    fun observeCourseColors(saturationLevel: MonetColorPalette.SaturationLevel, isDarkMode: Boolean = false) =
-        backgroundThemeManager.observeCourseColors(saturationLevel, isDarkMode)
-
-    val monetCourseColorsEnabled: StateFlow<Boolean> = settingsRepository.observeMonetCourseColorsEnabled()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
-
-    val isWallpaperSet: StateFlow<Boolean> = backgroundThemeManager.getActiveBackgroundScheme()
-        .map { it != null }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
-
-    val monetColorPreview: StateFlow<List<String>> = combine(monetCourseColorsEnabled, courseColorSaturation,
-        backgroundThemeManager.observeCourseColors(courseColorSaturation.value.toSaturationLevel()))
-    { enabled, saturation, _ ->
-        if (enabled) MonetColorPalette.generatePalette(backgroundThemeManager.getCurrentSeedColor(), saturation.toSaturationLevel(), false)
-        else CourseColorPalette.getAllColors()
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), CourseColorPalette.getAllColors())
 
     init {
         loadSettings()
         observeSetting(settingsRepository::observeCompactModeEnabled, compactModeEnabled)
         observeSetting(settingsRepository::observeShowWeekendEnabled, showWeekendEnabled)
-        observeSetting(settingsRepository::observeMonetCourseColorsEnabled, monetEnabled)
-        observeSetting(settingsRepository::observeCourseColorSaturation, courseColorSaturation)
-        observeSetting(settingsRepository::observeGlassEffectEnabled, glassEffectEnabled)
-        observeSetting(settingsRepository::observeDesktopModeEnabled, desktopModeEnabled)
     }
 
     private fun <T> observeSetting(observer: () -> kotlinx.coroutines.flow.Flow<T>, flow: MutableStateFlow<T>) {
         viewModelScope.launch { observer().distinctUntilChanged().collect { flow.value = it } }
     }
 
-    private fun Int.toSaturationLevel() = when (this) { 0 -> MonetColorPalette.SaturationLevel.SOFT; 2 -> MonetColorPalette.SaturationLevel.VIBRANT; else -> MonetColorPalette.SaturationLevel.STANDARD }
 
     private fun loadSettings() {
         viewModelScope.launch {
@@ -147,10 +122,6 @@ class SettingsViewModel @Inject constructor(
             disclaimerAccepted.value = settingsRepository.isDisclaimerAccepted()
             onboardingCompleted.value = settingsRepository.isOnboardingCompleted()
             showWeekendEnabled.value = settingsRepository.isShowWeekendEnabled()
-            glassEffectEnabled.value = settingsRepository.isGlassEffectEnabled()
-            desktopModeEnabled.value = settingsRepository.isDesktopModeEnabled()
-            monetEnabled.value = settingsRepository.isMonetCourseColorsEnabled()
-            courseColorSaturation.value = settingsRepository.getCourseColorSaturation()
         }
     }
 
@@ -162,9 +133,6 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun hideNotificationPermissionDialog() { showNotificationPermissionDialog.value = false }
-    fun hidePermissionGuideDialog() { showPermissionGuideDialog.value = false }
-    fun onPermissionGuideCompleted() { showPermissionGuideDialog.value = false; viewModelScope.launch { applyReminderEnabledChange(true) } }
-
     private suspend fun applyReminderEnabledChange(enabled: Boolean) {
         settingsRepository.setReminderEnabled(enabled); reminderEnabled.value = enabled
         val schedule = scheduleRepository.getCurrentSchedule() ?: return
@@ -192,104 +160,79 @@ class SettingsViewModel @Inject constructor(
 
     suspend fun isHeadsUpNotificationEnabled(): Boolean = settingsRepository.isHeadsUpNotificationEnabled()
 
-    fun showExportDialog() { showExportDialog.value = true }
-    fun hideExportDialog() { showExportDialog.value = false }
-
     fun exportSchedule(format: IDataExporter.ExportFormat) {
         viewModelScope.launch {
-            scheduleRepository.getCurrentSchedule()?.let {
-                val result = exportService.export(it.id, format); exportResult.value = result
-                toast(if (result.success) "导出成功！文件已保存" else "导出失败: ${result.errorMessage}")
-            }
+            val schedule = scheduleRepository.getCurrentSchedule() ?: return@launch toast("未找到当前课表")
+            exportResult.value = exportService.export(schedule.id, format)
         }
     }
 
     fun shareExportedFile(format: IDataExporter.ExportFormat) {
         viewModelScope.launch {
-            scheduleRepository.getCurrentSchedule()?.let {
-                val result = exportService.export(it.id, format)
-                if (result.success && result.filePath != null) exportService.shareFile(result.filePath, getMimeType(format))
-            }
+            val schedule = scheduleRepository.getCurrentSchedule() ?: return@launch toast("未找到当前课表")
+            val result = exportService.export(schedule.id, format, toDownloads = false)
+            val uri = result.fileUri
+            if (uri != null) exportService.shareFile(uri) else toast(result.errorMessage ?: "无法分享当前课表")
         }
     }
 
-    fun showImportDialog() { showImportDialog.value = true }
-    fun hideImportDialog() { showImportDialog.value = false }
     fun clearExportResult() { exportResult.value = null }
-    fun shareFile(filePath: String) { exportService.shareFile(filePath) }
+    fun shareFile(uri: android.net.Uri) { exportService.shareFile(uri) }
 
-    fun importSchedule(uri: Uri) {
-        viewModelScope.launch {
-            try {
-                val schedule = scheduleRepository.getCurrentSchedule()
-                if (schedule == null) { toast("导入失败：未找到当前课表，请先创建课表"); return@launch }
-
-                val fileName = getFileName(uri)
-                val extension = fileName?.substringAfterLast('.', "")?.lowercase() ?: ""
-
-                // TODO: [临时禁用Excel/CSV导入功能 - 后续需要恢复]
-                // 原逻辑: if (extension in listOf("xlsx", "xls")) { importExcelSchedule(uri, schedule.id) } else { ... }
-                // 现在统一使用importService.importFromUri处理，不再单独处理Excel文件
-                if (extension in listOf("xlsx", "xls", "csv")) {
-                    toast("暂不支持Excel/CSV格式导入，请使用JSON或ICS格式")
-                    return@launch
-                }
-                
-                val result = importService.importFromUri(uri, schedule.id)
-                toast(if (result.success) "导入成功！共导入 ${result.importedCount} 门课程" else "导入失败: ${result.errorMessage}")
-            } catch (e: Exception) { toast("导入失败: ${e.message}") }
-        }
-    }
-
-    // TODO: [临时禁用Excel导入功能 - 后续需要恢复]
-    // 以下方法暂时不使用，保留代码以便后续恢复
-    /*
-    private fun importExcelSchedule(uri: Uri, scheduleId: Long) {
-        viewModelScope.launch {
-            try {
-                val result = importService.importExcelFromUri(uri, scheduleId)
-                toast(if (result.success) "导入成功！共导入 ${result.importedCount} 门课程" else "导入失败: ${result.errorMessage}")
-            } catch (e: Exception) {
-                toast("Excel导入失败: ${e.message}")
-            }
-        }
-    }
-    */
-
-    private fun getFileName(uri: Uri): String? {
-        var fileName: String? = null
-        try {
-            context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val nameIndex = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
-                    if (nameIndex >= 0) {
-                        fileName = cursor.getString(nameIndex)
-                    }
-                }
-            }
-        } catch (e: Exception) { AppLogger.e("Safety", "操作异常", e) }
-        return fileName ?: uri.lastPathSegment
-    }
-
-    private fun getMimeType(format: IDataExporter.ExportFormat): String = when (format) {
-        IDataExporter.ExportFormat.JSON -> "application/json"; IDataExporter.ExportFormat.ICS -> "text/calendar"
-        IDataExporter.ExportFormat.CSV -> "text/csv"; IDataExporter.ExportFormat.TXT -> "text/plain"
-        IDataExporter.ExportFormat.HTML -> "text/html"
-    }
 
     fun showClearDataDialog() { showClearDataDialog.value = true }
     fun hideClearDataDialog() { showClearDataDialog.value = false }
 
     fun clearAllData() {
-        viewModelScope.launch { scheduleRepository.getCurrentSchedule()?.let { courseRepository.deleteAllCoursesBySchedule(it.id) } }
+        viewModelScope.launch {
+            try {
+                // 先撤销提醒，再清空数据，避免清空过程中仍有闹钟触发
+                reminderScheduler.cancelAllReminders()
+                // 删除全部课表；课程、调课记录、考试、提醒由外键级联删除
+                scheduleRepository.deleteAllSchedules()
+                // class_times 没有外键，不会随课表删除；各课表的 timetable-<id> 配置也会残留，
+                // 导致下次启动因 default 已存在而不再生成默认作息，用户看到的仍是旧作息。
+                classTimeRepository.deleteAllConfigs()
+                // 拾光绑定（含加密保存的教务账号）与自动同步任务不属于课表数据，需要单独清除。
+                runCatching { shiguangSessions.clear() }
+                    .onFailure { AppLogger.w(TAG, "清除拾光会话失败：${it.message}") }
+                runCatching { shiguangScheduler.cancelAll() }
+                    .onFailure { AppLogger.w(TAG, "取消自动同步任务失败：${it.message}") }
+                runCatching { shiguangPreferences.setEnabled(false) }
+                    .onFailure { AppLogger.w(TAG, "关闭自动同步失败：${it.message}") }
+                // 重置应用设置（DataStore 中同时保存提醒、显示、主题与引导状态）
+                DataStoreManager.getSettingsDataStore(context).edit { it.clear() }
+                DataStoreManager.getClassTimeDataStore(context).edit { it.clear() }
+                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().clear().apply()
+                context.getSharedPreferences("shiguang_auto_sync", Context.MODE_PRIVATE).edit().clear().apply()
+                context.getSharedPreferences("widget_clock", Context.MODE_PRIVATE).edit().clear().apply()
+                runCatching { com.wind.ggbond.classtime.widget.preferences.WidgetPreferencesManager.clear(context) }
+                    .onFailure { AppLogger.w(TAG, "清除小组件偏好失败：${it.message}") }
+                // WebView 登录态保存在系统 Cookie 库中，不清除会让用户以为已退出而实际仍登录。
+                runCatching { android.webkit.CookieManager.getInstance().removeAllCookies(null) }
+                    .onFailure { AppLogger.w(TAG, "清除 WebView Cookie 失败：${it.message}") }
+
+                reminderEnabled.value = false
+                defaultReminderMinutes.value = 10
+                compactModeEnabled.value = false
+                showWeekendEnabled.value = true
+                headsUpNotificationEnabled.value = true
+                disclaimerAccepted.value = false
+                onboardingCompleted.value = false
+
+                WidgetRefreshHelper.refreshAllWidgets(context)
+                toast("所有课程、学期和设置已清除")
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLogger.e(TAG, "清除所有数据失败", e)
+                toast("清除失败：${e.message ?: "未知错误"}")
+            }
+        }
     }
 
     fun updateCompactModeEnabled(enabled: Boolean) { settingUpdate(compactModeEnabled, enabled) { settingsRepository.setCompactModeEnabled(it) } }
     fun updateShowWeekendEnabled(enabled: Boolean) { settingUpdate(showWeekendEnabled, enabled) { settingsRepository.setShowWeekendEnabled(it) } }
-    fun updateGlassEffectEnabled(enabled: Boolean) { settingUpdate(glassEffectEnabled, enabled) { settingsRepository.setGlassEffectEnabled(it) } }
-    fun updateMonetEnabled(enabled: Boolean) { settingUpdate(monetEnabled, enabled) { settingsRepository.setMonetCourseColorsEnabled(it) } }
-    fun updateDesktopModeEnabled(enabled: Boolean) { settingUpdate(desktopModeEnabled, enabled) { settingsRepository.setDesktopModeEnabled(it) } }
-    fun updateCourseColorSaturation(saturation: Int) { settingUpdate(courseColorSaturation, saturation.coerceIn(0, 2)) { settingsRepository.setCourseColorSaturation(it) } }
 
     private fun hasNotificationPermission(): Boolean = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         ActivityCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
@@ -345,17 +288,6 @@ class SettingsViewModel @Inject constructor(
     }
     fun openBatteryOptimizationSettings() { BackgroundPermissionHelper.openBatteryOptimizationSettings(context) }
 
-    fun startKeepAliveService() {
-        try { KeepAliveService.start(context); keepAliveEnabled.value = true; toast("保活服务已启动") }
-        catch (e: Exception) { toast("启动保活服务失败：${e.message}") }
-    }
-
-    fun stopKeepAliveService() {
-        try { KeepAliveService.stop(context); keepAliveEnabled.value = false; toast("保活服务已停止") }
-        catch (e: Exception) { toast("停止保活服务失败：${e.message}") }
-    }
-
-    fun refreshKeepAliveStatus() { keepAliveEnabled.value = KeepAliveService.isRunning(context) }
 
     fun openNotificationSettings() {
         try {
@@ -504,8 +436,6 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun setMonetCourseColorsEnabled(enabled: Boolean) { viewModelScope.launch { settingsRepository.setMonetCourseColorsEnabled(enabled) } }
-    fun setCourseColorSaturation(saturation: Int) { viewModelScope.launch { settingsRepository.setCourseColorSaturation(saturation.coerceIn(0, 2)) } }
 
     private fun toast(msg: String) { viewModelScope.launch { _messageEvent.emit(msg) } }
 }

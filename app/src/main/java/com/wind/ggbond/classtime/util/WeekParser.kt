@@ -41,16 +41,20 @@ object WeekParser {
                 .trim()
             
             // 检查是否有单双周标记
-            val isOddWeek = withoutSection.contains("(单)") || withoutSection.contains("（单）") || 
-                           withoutSection.matches(Regex(".*[0-9]+单.*"))
-            val isEvenWeek = withoutSection.contains("(双)") || withoutSection.contains("（双）") || 
-                            withoutSection.matches(Regex(".*[0-9]+双.*"))
-            
+            // 先归一化完整写法，确保 formatWeeksForDisplay 生成的 "1-15(单周)" 等结果可以回读
+            val normalized = withoutSection
+                .replace("单周", "单")
+                .replace("双周", "双")
+            val isOddWeek = normalized.contains("(单)") || normalized.contains("（单）") ||
+                           normalized.matches(Regex(".*[0-9]+单.*"))
+            val isEvenWeek = normalized.contains("(双)") || normalized.contains("（双）") ||
+                            normalized.matches(Regex(".*[0-9]+双.*"))
+
             // Debug日志
             AppLogger.d(TAG, "  段落: $segment -> 去节次后: $withoutSection")
-            
+
             // 第三步：提取数字部分（去除所有非数字非连字符的字符）
-            val numberPart = withoutSection
+            val numberPart = normalized
                 .replace(Regex("[^0-9-]"), " ")  // 将非数字非连字符替换为空格
                 .trim()
                 .split(Regex("\\s+"))  // 按空格分割，获取所有数字段
@@ -62,8 +66,8 @@ object WeekParser {
             
             // 第四步：解析数字段
             if (numberPart.contains("-")) {
-                // 范围表达式 例如 "1-3" 或 "7-15"
-                val parts = numberPart.split("-")
+                // 范围表达式 例如 "1-3" 或 "7-15"；容忍误粘贴的前导 "-"（如 "-1-3"）。
+                val parts = numberPart.split("-").filter { it.isNotBlank() }
                 if (parts.size == 2) {
                     try {
                         val start = parts[0].trim().toInt()
@@ -103,50 +107,37 @@ object WeekParser {
     fun formatWeekList(weeks: List<Int>): String {
         if (weeks.isEmpty()) return ""
         
-        val sortedWeeks = weeks.sorted()
+        val sortedWeeks = weeks.distinct().sorted()
         
-        // 检查是否为连续的单周或双周
-        val isOddWeek = sortedWeeks.all { it % 2 == 1 } && sortedWeeks.size > 1
-        val isEvenWeek = sortedWeeks.all { it % 2 == 0 } && sortedWeeks.size > 1
-        
-        // 查找连续区间
-        val ranges = mutableListOf<Pair<Int, Int>>()
-        var start = sortedWeeks[0]
-        var end = sortedWeeks[0]
-        
-        for (i in 1 until sortedWeeks.size) {
-            val step = if (isOddWeek || isEvenWeek) 2 else 1
-            if (sortedWeeks[i] == end + step) {
-                end = sortedWeeks[i]
-            } else {
-                ranges.add(start to end)
-                start = sortedWeeks[i]
-                end = sortedWeeks[i]
+        val parity = when {
+            sortedWeeks.size == 1 -> null
+            sortedWeeks.all { it % 2 == 1 } -> "单周"
+            sortedWeeks.all { it % 2 == 0 } -> "双周"
+            else -> null
+        }
+        val step = if (parity == null) 1 else 2
+        val parts = mutableListOf<String>()
+        var start = sortedWeeks.first()
+        for ((index, end) in sortedWeeks.withIndex()) {
+            val last = index == sortedWeeks.lastIndex
+            if (!last && sortedWeeks[index + 1] == end + step) continue
+
+            // 逗号分段独立解析，每个隔周范围都要标明奇偶。末段沿用原有后缀。
+            val range = if (start == end) "$start" else "$start-$end"
+            val suffix = when {
+                last -> parity ?: "周"
+                start != end -> parity.orEmpty()
+                else -> ""
             }
+            parts.add(range + suffix)
+            if (!last) start = sortedWeeks[index + 1]
         }
-        ranges.add(start to end)
-        
-        // 格式化输出
-        val parts = ranges.map { (s, e) ->
-            if (s == e) {
-                "$s"
-            } else {
-                "$s-$e"
-            }
-        }
-        
-        val suffix = when {
-            isOddWeek -> "单周"
-            isEvenWeek -> "双周"
-            else -> "周"
-        }
-        
-        return parts.joinToString(",") + suffix
+        return parts.joinToString(",")
     }
 
     fun formatWeeksForDisplay(weeks: List<Int>): String {
         if (weeks.isEmpty()) return ""
-        val sorted = weeks.sorted()
+        val sorted = weeks.distinct().sorted()
         if (sorted.size == 1) return "${sorted[0]}"
 
         val segments = mutableListOf<String>()

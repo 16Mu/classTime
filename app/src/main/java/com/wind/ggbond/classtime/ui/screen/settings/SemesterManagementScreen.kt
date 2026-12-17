@@ -1,5 +1,7 @@
 package com.wind.ggbond.classtime.ui.screen.settings
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -11,6 +13,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -55,6 +59,7 @@ fun SemesterManagementScreen(
     Scaffold(
         topBar = {
             TopAppBar(
+                colors = com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors(),
                 // 外层 Scaffold 已处理状态栏 insets，此处置空避免双重添加
                 windowInsets = WindowInsets(0, 0, 0, 0),
                 title = { Text(if (fromImport) "设置课表信息" else "课表管理") },
@@ -62,29 +67,25 @@ fun SemesterManagementScreen(
                     IconButton(onClick = { navController.navigateUp() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回")
                     }
-                }
+                },
+                actions = { TextButton(onClick = { viewModel.showAddDialog() }) { Text("新建") } }
             )
-        },
-        floatingActionButton = {
-            FloatingActionButton(onClick = { viewModel.showAddDialog() }) {
-                Icon(Icons.Default.Add, "添加课表")
-            }
         }
     ) { paddingValues ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            contentPadding = PaddingValues(vertical = 8.dp)
         ) {
-            items(schedules) { schedule ->
+            items(schedules, key = { it.id }) { schedule ->
                 ScheduleCard(
                     schedule = schedule,
                     onEdit = { viewModel.showEditDialog(schedule) },
                     onDelete = { viewModel.showDeleteDialog(schedule) },
                     onSetCurrent = { viewModel.setCurrentSchedule(schedule) }
                 )
+                HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
             }
             
             if (schedules.isEmpty()) {
@@ -96,7 +97,7 @@ fun SemesterManagementScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "暂无课表，点击右下角添加",
+                            text = "暂无课表",
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -168,7 +169,7 @@ fun SemesterManagementScreen(
         AlertDialog(
             onDismissRequest = { viewModel.hideDeleteDialog() },
             title = { Text("删除课表") },
-            text = { Text("确定要删除「${deletingSchedule?.name}」吗？") },
+            text = { Text("删除「${deletingSchedule?.name}」及其中全部课程、调课和提醒？此操作无法撤销。") },
             confirmButton = {
                 TextButton(onClick = {
                     deletingSchedule?.let { viewModel.deleteSchedule(it) }
@@ -195,91 +196,22 @@ fun ScheduleCard(
     onDelete: () -> Unit,
     onSetCurrent: () -> Unit
 ) {
-    val dateFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
-    
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = if (schedule.isCurrent) {
-                MaterialTheme.colorScheme.primaryContainer
-            } else {
-                MaterialTheme.colorScheme.surface
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
+        verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        RadioButton(selected = schedule.isCurrent, onClick = onSetCurrent,
+            modifier = Modifier.semantics { contentDescription = if (schedule.isCurrent) "当前课表" else "使用${schedule.name}" })
+        Column(Modifier.weight(1f).padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(schedule.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Text("${schedule.startDate.format(DateTimeFormatter.ofPattern("yyyy.MM.dd"))} — ${schedule.endDate.format(DateTimeFormatter.ofPattern("yyyy.MM.dd"))}",
+                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("${schedule.totalWeeks} 周", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                if (schedule.isCurrent) Text("当前课表", style = MaterialTheme.typography.labelSmall, color = colors.primary)
             }
-        )
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = schedule.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        if (schedule.isCurrent) {
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Surface(
-                                color = MaterialTheme.colorScheme.primary,
-                                shape = MaterialTheme.shapes.small
-                            ) {
-                                Text(
-                                    text = "当前",
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onPrimary
-                                )
-                            }
-                        }
-                    }
-                    
-                    Spacer(modifier = Modifier.height(8.dp))
-                    
-                    Text(
-                        text = "开始: ${schedule.startDate.format(dateFormatter)}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = "结束: ${schedule.endDate.format(dateFormatter)}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = "总周数: ${schedule.totalWeeks}周",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                
-                Column(
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    IconButton(onClick = onEdit) {
-                        Icon(Icons.Default.Edit, "编辑", tint = MaterialTheme.colorScheme.primary)
-                    }
-                    IconButton(onClick = onDelete) {
-                        Icon(Icons.Default.Delete, "删除", tint = MaterialTheme.colorScheme.error)
-                    }
-                }
-            }
-            
-            if (!schedule.isCurrent) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Button(
-                    onClick = onSetCurrent,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("设为当前课表")
-                }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = onEdit, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("编辑") }
+                TextButton(onClick = onDelete, contentPadding = PaddingValues(horizontal = 8.dp), colors = ButtonDefaults.textButtonColors(contentColor = colors.error)) { Text("删除") }
             }
         }
     }
@@ -386,6 +318,7 @@ fun ScheduleDialog(
         title = { Text(title) },
         text = {
             Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // 学期名称 - 提供快速选择

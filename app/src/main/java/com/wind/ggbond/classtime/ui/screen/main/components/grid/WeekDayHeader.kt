@@ -17,7 +17,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.wind.ggbond.classtime.ui.theme.DesktopTransparencyLevel
 import com.wind.ggbond.classtime.ui.theme.LocalScheduleColors
 import com.wind.ggbond.classtime.ui.theme.wallpaperAwareBackground
 import com.wind.ggbond.classtime.util.DateUtils
@@ -29,13 +28,15 @@ fun WeekDayHeaderAdaptive(
     date: LocalDate? = null,
     isCompact: Boolean = false,
     compactProgress: Float = 0f,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    ink: Int? = null,
+    hideDates: Boolean = false,
 ) {
     val isToday = date != null && date == LocalDate.now()
 
     val scheduleColors = LocalScheduleColors.current
     val sectionBackground = scheduleColors.sectionBackground
-    val textPrimary = scheduleColors.textPrimary
+    val textPrimary = ink?.let { androidx.compose.ui.graphics.Color(it) } ?: scheduleColors.textPrimary
     val todayHighlight = scheduleColors.todayHighlight
 
     val fullHeaderAlpha = 1f - compactProgress
@@ -48,7 +49,6 @@ fun WeekDayHeaderAdaptive(
             .wallpaperAwareBackground(
                 if (isToday) todayHighlight.copy(alpha = 0.5f)
                 else sectionBackground,
-                desktopLevel = DesktopTransparencyLevel.SEMI_TRANSPARENT
             ),
         contentAlignment = Alignment.Center
     ) {
@@ -67,7 +67,7 @@ fun WeekDayHeaderAdaptive(
                 textAlign = TextAlign.Center
             )
 
-            if (date != null) {
+            if (date != null && !hideDates) {
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = "${date.monthValue}/${date.dayOfMonth.toString().padStart(2, '0')}",

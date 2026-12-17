@@ -27,7 +27,7 @@ fun UpdateDialog(
     onDismiss: () -> Unit,
     onDownload: (String) -> Unit,
     downloadState: UpdateViewModel.DownloadState = UpdateViewModel.DownloadState.Idle,
-    onDownloadApk: (String) -> Unit = {},
+    onDownloadApk: (String) -> Unit = onDownload,
     onInstall: (File) -> Unit = {},
     onResetDownload: () -> Unit = {}
 ) {

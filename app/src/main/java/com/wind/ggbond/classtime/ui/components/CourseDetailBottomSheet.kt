@@ -35,11 +35,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.wind.ggbond.classtime.data.local.entity.Course
 import com.wind.ggbond.classtime.ui.screen.course.CourseDetailViewModel
+import com.wind.ggbond.classtime.ui.screen.course.CourseDetailWriteDialogs
+import com.wind.ggbond.classtime.ui.screen.course.DetailAction
+import com.wind.ggbond.classtime.ui.screen.course.DetailWriteStatus
 import com.wind.ggbond.classtime.ui.theme.CourseColors
 import com.wind.ggbond.classtime.ui.theme.contentColorForBackground
 import com.wind.ggbond.classtime.ui.theme.topGradientOverlayAlpha
 import com.wind.ggbond.classtime.ui.theme.wallpaperAwareBackground
-import com.wind.ggbond.classtime.ui.theme.DesktopTransparencyLevel
 import com.wind.ggbond.classtime.util.DateUtils
 import com.wind.ggbond.classtime.util.WeekParser
 import kotlinx.coroutines.launch
@@ -80,14 +82,15 @@ fun CourseDetailBottomSheet(
     
     val course by viewModel.course.collectAsState()
     val exams by viewModel.exams.collectAsState()
-    val showDeleteDialog by viewModel.showDeleteDialog.collectAsState()
     val showAdjustmentDialog by viewModel.showAdjustmentDialog.collectAsState()
-    val showAddExamDialog by viewModel.showAddExamDialog.collectAsState()
     val currentSchedule by viewModel.currentSchedule.collectAsState()
     val currentWeekNumber by viewModel.currentWeekNumber.collectAsState()
+    val writeState by viewModel.writeState.collectAsState()
+    val courseWrite = writeState?.takeIf { it.courseId == courseId && it.action == DetailAction.UpdateCourse }
+    val savingCourse = courseWrite?.status == DetailWriteStatus.Saving
     
     // 编辑模式状态 - 根据startInEditMode参数决定初始状态
-    var isEditMode by remember { mutableStateOf(startInEditMode) }
+    var isEditMode by remember(courseId) { mutableStateOf(startInEditMode || courseWrite != null) }
     var validationError by remember { mutableStateOf<String?>(null) }
     
     // 编辑状态的临时数据 - 基本信息
@@ -111,25 +114,25 @@ fun CourseDetailBottomSheet(
     var editedReminderEnabled by remember { mutableStateOf(true) }
     var editedReminderMinutes by remember { mutableStateOf(10) }
     
-    var hasLoadedEditData by remember { mutableStateOf(false) }
+    var hasLoadedEditData by remember(courseId) { mutableStateOf(false) }
 
-    LaunchedEffect(isEditMode) {
-        if (isEditMode && !hasLoadedEditData) {
-            course?.let { c ->
-                editedCourseName = c.courseName
-                editedTeacher = c.teacher
-                editedClassroom = c.classroom
-                editedCourseCode = c.courseCode
-                editedDayOfWeek = c.dayOfWeek
-                editedStartSection = c.startSection
-                editedSectionCount = c.sectionCount
-                editedWeeks = c.weeks
-                editedColor = c.color
-                editedCredit = c.credit
-                editedNote = c.note
-                editedReminderEnabled = c.reminderEnabled
-                editedReminderMinutes = c.reminderMinutes
-            }
+    // course 加载完成后再填充编辑数据；courseId 变化时重置已加载标记，避免带入上一门课程
+    LaunchedEffect(isEditMode, course) {
+        if (isEditMode && !hasLoadedEditData && course?.id == courseId) {
+            val c = courseWrite?.courseDraft ?: course ?: return@LaunchedEffect
+            editedCourseName = c.courseName
+            editedTeacher = c.teacher
+            editedClassroom = c.classroom
+            editedCourseCode = c.courseCode
+            editedDayOfWeek = c.dayOfWeek
+            editedStartSection = c.startSection
+            editedSectionCount = c.sectionCount
+            editedWeeks = c.weeks
+            editedColor = c.color
+            editedCredit = c.credit
+            editedNote = c.note
+            editedReminderEnabled = c.reminderEnabled
+            editedReminderMinutes = c.reminderMinutes
             hasLoadedEditData = true
         }
         if (!isEditMode) {
@@ -138,14 +141,15 @@ fun CourseDetailBottomSheet(
     }
     
     val sheetState = rememberModalBottomSheetState(
-        skipPartiallyExpanded = false  // 允许部分展开状态，默认显示一半高度
+        skipPartiallyExpanded = false,  // 允许部分展开状态，默认显示一半高度
+        confirmValueChange = { it != SheetValue.Hidden || !savingCourse }
     )
     
     // 滚动状态 - 每次打开都重置到顶部
     val scrollState = rememberScrollState()
     
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!savingCourse) onDismiss() },
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -166,7 +170,15 @@ fun CourseDetailBottomSheet(
             }
         }
     ) {
-        course?.let { c ->
+        BoxWithConstraints {
+            val c = course ?: return@BoxWithConstraints
+            val sheetInsets = BottomSheetDefaults.windowInsets.asPaddingValues()
+            val sheetExtraHeight = Spacing.md + Spacing.xs + Spacing.sm +
+                sheetInsets.calculateTopPadding() + sheetInsets.calculateBottomPadding()
+            // 内容约束已扣除把手和系统边距，先还原完整窗口再计算整体 80% 上限。
+            // 限制内容高度，让 Material 3 继续使用完整窗口计算拖动锚点。
+            val maxContentHeight = (maxHeight + sheetExtraHeight) * 0.8f - sheetExtraHeight
+
             // 重置滚动位置到顶部
             LaunchedEffect(courseId) {
                 scrollState.scrollTo(0)
@@ -175,12 +187,14 @@ fun CourseDetailBottomSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(max = maxContentHeight)
                     .wrapContentHeight() // 高度自适应内容，不强制填满
             ) {
                 // 顶部课程卡片 - 固定在顶部，不滚动
                 CourseHeaderCard(
                     course = c,
                     isEditMode = isEditMode,
+                    isSaving = savingCourse,
                     dynamicColor = dynamicColor,
                     coroutineScope = coroutineScope,
                     onEdit = {
@@ -215,7 +229,7 @@ fun CourseDetailBottomSheet(
                         }
                         
                         // 2. 全字段保存
-                        val success = viewModel.updateCourse(
+                        viewModel.updateCourse(
                             courseName = editedCourseName,
                             teacher = editedTeacher,
                             classroom = editedClassroom,
@@ -230,24 +244,20 @@ fun CourseDetailBottomSheet(
                             reminderEnabled = editedReminderEnabled,
                             reminderMinutes = editedReminderMinutes
                         )
-                        
-                        if (success) {
-                            coroutineScope.launch {
-                                snackbarHostState.showSnackbar("保存成功")
-                            }
-                            isEditMode = false
-                            onDismiss()
-                        } else {
-                            coroutineScope.launch {
-                                snackbarHostState.showSnackbar("保存失败，请检查输入")
-                            }
-                        }
                     },
                     onCancel = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        viewModel.cancelCourseUpdate()
                         isEditMode = false
                     }
                 )
+                if (courseWrite?.status == DetailWriteStatus.Failed) {
+                    Text(
+                        text = "保存失败，请重试",
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(horizontal = Spacing.xl, vertical = Spacing.sm)
+                    )
+                }
                 
                 Spacer(modifier = Modifier.height(Spacing.lg))
 
@@ -431,15 +441,18 @@ fun CourseDetailBottomSheet(
                     // 考试信息（如果有，仅查看模式显示）
                     if (!isEditMode && exams.isNotEmpty()) {
                         ExamSection(
-                            exams = exams, 
-                            onDeleteExam = { examId ->
-                                viewModel.deleteExam(examId)
-                            },
-                            onDismiss = onDismiss
+                            exams = exams,
+                            onDeleteExam = viewModel::showDeleteExamDialog
                         )
                     }
                 }
             }
+
+            // Sheet 内部的 Snackbar 宿主，保证校验/保存/调课/考试提示可见
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
         } ?: run {
             // 加载中
             Box(
@@ -451,29 +464,6 @@ fun CourseDetailBottomSheet(
                 CircularProgressIndicator()
             }
         }
-    }
-    
-    // 删除确认对话框
-    if (showDeleteDialog) {
-        AlertDialog(
-            onDismissRequest = { viewModel.hideDeleteDialog() },
-            title = { Text("删除课程") },
-            text = { Text("确定要删除这门课程吗？此操作无法撤销。") },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.deleteCourse()
-                    onDelete(courseId)
-                    onDismiss()  // ✅ 修复：删除课程后自动关闭底部卡片
-                }) {
-                    Text("删除", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { viewModel.hideDeleteDialog() }) {
-                    Text("取消")
-                }
-            }
-        )
     }
     
     // 临时调课对话框
@@ -526,20 +516,20 @@ fun CourseDetailBottomSheet(
         )
     }
     
-    // 添加考试对话框
-    if (showAddExamDialog && course != null && currentSchedule != null) {
-        com.wind.ggbond.classtime.ui.screen.course.components.AddExamDialog(
-            course = course!!,
-            currentWeek = currentWeekNumber,
-            totalWeeks = currentSchedule!!.totalWeeks,
-            onDismiss = { viewModel.hideAddExamDialog() },
-            onConfirm = { exam ->
-                viewModel.saveExam(exam)
-                coroutineScope.launch { snackbarHostState.showSnackbar("考试已添加") }
-                viewModel.hideAddExamDialog()
-            }
-        )
-    }
+    CourseDetailWriteDialogs(
+        courseId = courseId,
+        viewModel = viewModel,
+        snackbarHostState = snackbarHostState,
+        onCourseDeleted = {
+            onDelete(courseId)
+            onDismiss()
+        },
+        onExamDeleted = onDismiss,
+        onCourseUpdated = {
+            isEditMode = false
+            onDismiss()
+        }
+    )
 }
 
 /**
@@ -550,6 +540,7 @@ fun CourseDetailBottomSheet(
 private fun CourseHeaderCard(
     course: Course,
     isEditMode: Boolean,
+    isSaving: Boolean,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onSave: () -> Unit,
@@ -558,7 +549,7 @@ private fun CourseHeaderCard(
     coroutineScope: CoroutineScope = rememberCoroutineScope()
 ) {
     // 优先使用动态颜色，否则回退到课程原始颜色
-    val displayColor = dynamicColor ?: course.color
+    val displayColor = com.wind.ggbond.classtime.ui.theme.LocalCourseColors.current[course.courseName] ?: dynamicColor ?: course.color
     
     Box(
         modifier = Modifier
@@ -566,9 +557,8 @@ private fun CourseHeaderCard(
             .padding(horizontal = 24.dp)
             .height(140.dp)
             .clip(MaterialTheme.shapes.large)
-            .wallpaperAwareBackground(
+            .background(
                 parseDisplayColor(displayColor),
-                desktopLevel = DesktopTransparencyLevel.OPAQUE
             )
     ) {
         val bg = parseDisplayColor(displayColor)
@@ -600,6 +590,7 @@ private fun CourseHeaderCard(
                     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                         FilledIconButton(
                             onClick = onCancel,
+                            enabled = !isSaving,
                             modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).size(40.dp),
                             colors = IconButtonDefaults.filledIconButtonColors(
                                 containerColor = contentColor.copy(alpha = 0.2f),
@@ -614,17 +605,26 @@ private fun CourseHeaderCard(
                         }
                         FilledIconButton(
                             onClick = onSave,
+                            enabled = !isSaving,
                             modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).size(40.dp),
                             colors = IconButtonDefaults.filledIconButtonColors(
                                 containerColor = contentColor.copy(alpha = 0.3f),
                                 contentColor = contentColor
                             )
                         ) {
-                            Icon(
-                                Icons.Default.Check,
-                                contentDescription = "保存",
-                                modifier = Modifier.size(20.dp)
-                            )
+                            if (isSaving) {
+                                CircularProgressIndicator(
+                                    color = contentColor,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(20.dp).semantics { contentDescription = "保存中" }
+                                )
+                            } else {
+                                Icon(
+                                    Icons.Default.Check,
+                                    contentDescription = "保存",
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
                     }
                 } else {
@@ -1272,8 +1272,7 @@ private fun QuickActionsCard(
 @Composable
 private fun ExamSection(
     exams: List<com.wind.ggbond.classtime.data.local.entity.Exam>,
-    onDeleteExam: (Long) -> Unit,
-    onDismiss: () -> Unit = {}  // ✅ 添加 onDismiss 参数
+    onDeleteExam: (Long) -> Unit
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -1297,7 +1296,7 @@ private fun ExamSection(
         }
         
         exams.forEach { exam ->
-            ExamInfoCard(exam = exam, onDelete = { onDeleteExam(exam.id) }, onDismiss = onDismiss)
+            ExamInfoCard(exam = exam, onDelete = { onDeleteExam(exam.id) })
         }
     }
 }
@@ -1308,11 +1307,8 @@ private fun ExamSection(
 @Composable
 private fun ExamInfoCard(
     exam: com.wind.ggbond.classtime.data.local.entity.Exam,
-    onDelete: () -> Unit,
-    onDismiss: () -> Unit = {}  // ✅ 添加 onDismiss 参数
+    onDelete: () -> Unit
 ) {
-    var showDeleteDialog by remember { mutableStateOf(false) }
-    
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -1350,7 +1346,7 @@ private fun ExamInfoCard(
                 }
             }
             
-            IconButton(onClick = { showDeleteDialog = true }) {
+            IconButton(onClick = onDelete) {
                 Icon(
                     Icons.Default.Delete,
                     contentDescription = "删除",
@@ -1358,28 +1354,6 @@ private fun ExamInfoCard(
                 )
             }
         }
-    }
-    
-    if (showDeleteDialog) {
-        AlertDialog(
-            onDismissRequest = { showDeleteDialog = false },
-            title = { Text("删除考试") },
-            text = { Text("确定要删除这场考试吗？") },
-            confirmButton = {
-                TextButton(onClick = {
-                    onDelete()
-                    showDeleteDialog = false
-                    onDismiss()  // ✅ 修复：删除考试后自动关闭底部卡片
-                }) {
-                    Text("删除", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) {
-                    Text("取消")
-                }
-            }
-        )
     }
 }
 

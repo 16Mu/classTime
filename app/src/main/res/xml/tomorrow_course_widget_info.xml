@@ -9,8 +9,11 @@
     android:maxResizeWidth="300dp"
     android:maxResizeHeight="400dp"
     android:updatePeriodMillis="1800000"
-    android:previewLayout="@layout/tomorrow_course_widget_preview"
+    android:previewImage="@drawable/day_widget_preview_image"
+    android:previewLayout="@layout/widget_preview"
     android:initialLayout="@layout/widget_loading"
     android:resizeMode="horizontal|vertical"
+    android:configure="com.wind.ggbond.classtime.widget.DayWidgetSettingsActivity"
+    android:widgetFeatures="hide_from_picker|reconfigurable|configuration_optional"
     android:widgetCategory="home_screen"
     android:description="@string/tomorrow_course_widget_description" />

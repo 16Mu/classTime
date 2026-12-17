@@ -48,8 +48,6 @@ class ClassTimeConfigViewModel @Inject constructor(
         private const val DEFAULT_AFTERNOON_SECTIONS = DataStoreManager.ClassTimeKeys.DEFAULT_AFTERNOON_SECTIONS
         private const val DEFAULT_DISPLAY_MODE_ADAPTIVE = DataStoreManager.ClassTimeKeys.DEFAULT_DISPLAY_MODE_ADAPTIVE
 
-        const val DISPLAY_MODE_ADAPTIVE = true
-        const val DISPLAY_MODE_FIXED_SCROLL = false
     }
     
     private val classTimeDataStore = DataStoreManager.getClassTimeDataStore(context)
@@ -153,8 +151,9 @@ class ClassTimeConfigViewModel @Inject constructor(
     
     private fun loadDisplayMode() {
         viewModelScope.launch {
-            val preferences = classTimeDataStore.data.first()
-            _displayMode.value = preferences[DISPLAY_MODE_KEY] ?: DEFAULT_DISPLAY_MODE_ADAPTIVE
+            classTimeDataStore.data.collect { preferences ->
+                _displayMode.value = preferences[DISPLAY_MODE_KEY] ?: DEFAULT_DISPLAY_MODE_ADAPTIVE
+            }
         }
     }
     
@@ -198,18 +197,9 @@ class ClassTimeConfigViewModel @Inject constructor(
         }
     }
     
-    fun autoSelectDisplayMode() {
-        val totalSections = _morningSections.value + _afternoonSections.value
-        val recommended = if (totalSections <= 12) DISPLAY_MODE_ADAPTIVE else DISPLAY_MODE_FIXED_SCROLL
-        if (_displayMode.value != recommended) {
-            updateDisplayMode(recommended)
-        }
-    }
-    
     private fun loadClassTimes() {
         viewModelScope.launch {
-            val configName = _currentConfigName.value
-            classTimeRepository.getClassTimesByConfig(configName).collect { times ->
+            _currentConfigName.flatMapLatest(classTimeRepository::getClassTimesByConfig).collect { times ->
                 _classTimes.value = times.sortedBy { it.sectionNumber }
             }
         }
@@ -222,7 +212,6 @@ class ClassTimeConfigViewModel @Inject constructor(
         val currentSchedule = _currentSchedule.value ?: return
         classTimeRepository.setClassTimeConfigForSchedule(currentSchedule.id, configName)
         _currentConfigName.value = configName
-        loadClassTimes()
     }
     
     /**
@@ -255,11 +244,8 @@ class ClassTimeConfigViewModel @Inject constructor(
             ClassTime(sectionNumber = 12, startTime = LocalTime.of(19, 50), endTime = LocalTime.of(20, 30), configName = configName)
         )
         
-        // 删除已存在的配置（如果有）
-        classTimeRepository.deleteAllByConfig(configName)
-        
-        // 插入新的默认配置
-        classTimeRepository.insertAll(defaultTimes)
+        // 原子替换：删除与插入同事务，避免插入失败留下空作息
+        classTimeRepository.replaceConfig(configName, defaultTimes)
         
         // 更新节次数设置
         _morningSections.value = 6  // 上午6节
@@ -360,7 +346,6 @@ class ClassTimeConfigViewModel @Inject constructor(
             _morningSections.value = sections
             _sectionWarning.value = null
             regenerateClassTimes()
-            autoSelectDisplayMode()
         }
     }
     
@@ -377,7 +362,6 @@ class ClassTimeConfigViewModel @Inject constructor(
             _afternoonSections.value = sections
             _sectionWarning.value = null
             regenerateClassTimes()
-            autoSelectDisplayMode()
         }
     }
     
@@ -468,10 +452,8 @@ class ClassTimeConfigViewModel @Inject constructor(
         }
         
         try {
-            classTimeRepository.deleteAllByConfig(configName)
-            if (newTimes.isNotEmpty()) {
-                classTimeRepository.insertAll(newTimes)
-            }
+            // 删除与插入在同一事务内，插入失败时旧作息仍保留。
+            classTimeRepository.replaceConfig(configName, newTimes)
         } catch (e: Exception) {
             AppLogger.e("ClassTimeConfig", "重新生成课程时间失败", e)
         }
@@ -577,9 +559,7 @@ class ClassTimeConfigViewModel @Inject constructor(
      */
     fun resetToDefault() {
         viewModelScope.launch {
-            // 删除所有现有时间配置
-            classTimeRepository.deleteAllByConfig("default")
-            
+
             // 添加默认时间表（参考图片：上午4节，下午5节，晚上1节）
             val defaultTimes = listOf(
                 // 上午
@@ -596,7 +576,8 @@ class ClassTimeConfigViewModel @Inject constructor(
                 // 晚上
                 ClassTime(sectionNumber = 10, startTime = LocalTime.of(19, 0), endTime = LocalTime.of(19, 40))
             )
-            classTimeRepository.insertAll(defaultTimes)
+            // 原子替换默认作息，避免删除成功而插入失败留下空配置
+            classTimeRepository.replaceConfig("default", defaultTimes)
         }
     }
 }

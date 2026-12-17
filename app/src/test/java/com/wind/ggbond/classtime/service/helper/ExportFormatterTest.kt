@@ -79,22 +79,6 @@ class ExportFormatterTest {
     }
 
     @Test
-    fun `buildCsvContent - should generate CSV with BOM and headers`() {
-        val csvContent = formatter.buildCsvContent(mockCourses, mockSchedule, mockClassTimes)
-        assertTrue(csvContent.startsWith("\uFEFF"))
-        assertTrue(csvContent.contains("序号"))
-        assertTrue(csvContent.contains("高等数学"))
-    }
-
-    @Test
-    fun `buildCsvContent - should include version metadata`() {
-        val csvContent = formatter.buildCsvContent(mockCourses, mockSchedule, mockClassTimes)
-        assertTrue(csvContent.contains("应用版本"))
-        assertTrue(csvContent.contains("导出格式版本"))
-        assertTrue(csvContent.contains("导出时间"))
-    }
-
-    @Test
     fun `buildHtmlContent - should include version metadata in meta tags`() {
         val htmlContent = formatter.buildHtmlContent(mockCourses, mockSchedule, mockClassTimes)
         assertTrue(htmlContent.contains("name='generator'"))
@@ -114,5 +98,71 @@ class ExportFormatterTest {
         val textContent = formatter.buildTextContent(mockCourses, mockSchedule, mockClassTimes)
         assertTrue(textContent.contains("应用版本"))
         assertTrue(textContent.contains("格式版本"))
+    }
+
+    @Test
+    fun `buildIcsReport - 使用自定义时间导出而不是跳过课程`() {
+        val course = mockCourses.first().copy(
+            customStartTime = LocalTime.of(18, 0), customEndTime = LocalTime.of(19, 30)
+        )
+        val report = formatter.buildIcsReport(listOf(course), mockSchedule, mockClassTimes)
+        assertTrue(report.skippedCourses.isEmpty())
+        assertTrue(report.content.contains("DTSTART:"))
+        // 18:00 北京时间 => 10:00Z
+        assertTrue(report.content.contains("DTSTART:20240902T100000Z"))
+        assertTrue(report.content.contains("DTEND:20240902T113000Z"))
+    }
+
+    @Test
+    fun `buildIcsReport - 缺少作息的课程被记录而不是静默丢弃`() {
+        val orphan = mockCourses.first().copy(startSection = 9, sectionCount = 1)
+        val report = formatter.buildIcsReport(listOf(orphan), mockSchedule, mockClassTimes)
+        assertEquals(listOf(orphan.courseName), report.skippedCourses)
+        assertFalse(report.content.contains("BEGIN:VEVENT"))
+    }
+
+    @Test
+    fun `buildIcsReport - 分日期作息覆盖基础作息`() {
+        val schedule = mockSchedule.copy(datedTimeSlotsJson = """
+            [{"startDate":"2024-09-02","endDate":"2024-09-08","timeSlots":[{"number":1,"startTime":"10:00","endTime":"10:45"},{"number":2,"startTime":"10:55","endTime":"11:40"}]}]
+        """.trimIndent())
+        val report = formatter.buildIcsReport(mockCourses.take(1), schedule, mockClassTimes)
+        assertTrue(report.skippedCourses.isEmpty())
+        assertTrue(report.content.contains("DTSTART:20240902T020000Z"))
+    }
+
+    @Test
+    fun `escapeIcs - 转义逗号分号反斜杠与换行`() {
+        assertEquals("a\\,b\\;c\\\\d\\ne", formatter.escapeIcs("a,b;c\\d\ne"))
+    }
+
+    @Test
+    fun `foldIcsLine - 超长行按 75 字节折行且不切断多字节字符`() {
+        val line = "DESCRIPTION:" + "课程表".repeat(60)
+        val folded = formatter.foldIcsLine(line)
+        // 折行使用 LF，整份文档在 buildIcsReport 末尾统一转换为 CRLF。
+        val physical = folded.split("\n")
+        assertTrue(physical.first().toByteArray(Charsets.UTF_8).size <= 75)
+        physical.drop(1).forEach {
+            assertTrue(it.startsWith(" "))
+            assertTrue(it.toByteArray(Charsets.UTF_8).size <= 75)
+        }
+        assertEquals(line, physical.first() + physical.drop(1).joinToString("") { it.removePrefix(" ") })
+    }
+
+    @Test
+    fun `htmlEncode - 转义标签与引号`() {
+        assertEquals("&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;&amp;&#39;",
+            formatter.htmlEncode("<script>alert(\"x\")</script>&'"))
+    }
+
+    @Test
+    fun `buildHtmlContent - 课程名中的标签被转义`() {
+        val evil = mockCourses.first().copy(courseName = "<script>alert(1)</script>", teacher = "a<b", classroom = "c&d")
+        val html = formatter.buildHtmlContent(listOf(evil), mockSchedule, mockClassTimes)
+        assertFalse(html.contains("<script>alert(1)</script>"))
+        assertTrue(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"))
+        assertTrue(html.contains("a&lt;b"))
+        assertTrue(html.contains("c&amp;d"))
     }
 }

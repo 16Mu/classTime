@@ -124,7 +124,7 @@ class AnnouncementChecker @Inject constructor(
 
     fun getCurrentVersion(context: Context): String {
         return try {
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: com.wind.ggbond.classtime.BuildConfig.VERSION_NAME
         } catch (e: Exception) {
             "1.0.0"
         }

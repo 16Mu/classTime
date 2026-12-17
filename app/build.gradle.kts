@@ -1,4 +1,11 @@
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.Properties
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.TaskAction
 
 plugins {
     id("com.android.application")
@@ -6,6 +13,20 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.dagger.hilt.android")
     id("com.google.devtools.ksp")
+}
+
+abstract class RecordBuildTime : DefaultTask() {
+    @get:OutputDirectory abstract val directory: DirectoryProperty
+
+    @TaskAction fun writeBuildTime() {
+        val buildTime = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.ROOT)
+            .withZone(ZoneId.of("Asia/Shanghai"))
+            .format(Instant.now())
+        directory.file("build-time.txt").get().asFile.apply {
+            parentFile.mkdirs()
+            writeText(buildTime)
+        }
+    }
 }
 
 val keystorePropertiesFile = rootProject.file("key.properties")
@@ -20,7 +41,7 @@ if (keystorePropertiesFile.exists() && keystorePropertiesFile.isFile && keystore
 
 android {
     namespace = "com.wind.ggbond.classtime"
-    compileSdk = 34
+    compileSdk = 36
 
     signingConfigs {
         create("release") {
@@ -35,8 +56,8 @@ android {
         applicationId = "com.wind.ggbond.classtime"
         minSdk = 26
         targetSdk = 34
-        versionCode = 39
-        versionName = "v1.2.3-[GGBond]-[Wind]-[Release]"
+        versionCode = 20261213
+        versionName = "0.1.0.261213"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -82,6 +103,7 @@ android {
     ksp {
         arg("room.schemaLocation", "$projectDir/schemas")
     }
+    sourceSets.getByName("androidTest").assets.srcDir("$projectDir/schemas")
     buildFeatures {
         compose = true
         buildConfig = true  // 启用BuildConfig生成
@@ -99,28 +121,27 @@ android {
     }
 }
 
-// 优化：配置Compose编译器选项以提升性能
-composeCompiler {
-    // 注意：enableStrongSkippingMode 已弃用，新版本默认启用
-    // 如需自定义功能标志，可使用 featureFlags 选项
-    
-    // 生成Compose编译器报告（可选，用于调试性能）
-    // reportsDestination = layout.buildDirectory.dir("compose_compiler")
-    // metricsDestination = layout.buildDirectory.dir("compose_compiler")
+androidComponents.onVariants { variant ->
+    val name = variant.name.replaceFirstChar { it.uppercaseChar() }
+    val record = tasks.register<RecordBuildTime>("record${name}BuildTime") {
+        directory.set(layout.buildDirectory.dir("generated/build-time/${variant.name}"))
+        outputs.upToDateWhen { false }
+        mustRunAfter(tasks.matching {
+            it.name in setOf("process${name}Resources", "dexBuilder${name}", "merge${name}ProjectDex", "minify${name}WithR8")
+        })
+    }
+    variant.sources.assets?.addGeneratedSourceDirectory(record, RecordBuildTime::directory)
 }
 
 dependencies {
     // Android Core
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
-    implementation("androidx.lifecycle:lifecycle-process:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.activity:activity-compose:1.9.3")
     
     // SplashScreen API
     implementation("androidx.core:core-splashscreen:1.0.1")
-    
-    // Security - Encrypted SharedPreferences
-    implementation("androidx.security:security-crypto:1.1.0-alpha06")
     
     // Compose - 更新到支持 SharedTransitionLayout 的版本
     implementation(platform("androidx.compose:compose-bom:2024.10.01"))
@@ -152,24 +173,18 @@ dependencies {
     implementation("androidx.hilt:hilt-work:1.2.0")
     ksp("androidx.hilt:hilt-compiler:1.2.0")
     
-    // OkHttp & Retrofit
+    // OkHttp
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
-    implementation("com.squareup.retrofit2:retrofit:2.9.0")
-    implementation("com.squareup.retrofit2:converter-gson:2.9.0")
 
-    // JExcelAPI (xls parsing - lightweight, ~180KB, no dependencies)
-    implementation("net.sourceforge.jexcelapi:jxl:2.6.12")
-
-    // Jsoup (HTML parsing)
-    implementation("org.jsoup:jsoup:1.17.1")
-    
     // Gson
     implementation("com.google.code.gson:gson:2.10.1")
+    implementation("com.google.protobuf:protobuf-javalite:3.25.5")
+    implementation("com.google.zxing:core:3.5.3")
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     
     // Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.7.3")
     
     // DataStore
     implementation("androidx.datastore:datastore-preferences:1.1.1")
@@ -181,14 +196,9 @@ dependencies {
     // WebView
     implementation("androidx.webkit:webkit:1.9.0")
     
-    // Coil3 (Image Loading with GIF support)
-    implementation("io.coil-kt.coil3:coil:3.0.4")
+    // 静态图片加载
     implementation("io.coil-kt.coil3:coil-compose:3.0.4")
-    implementation("io.coil-kt.coil3:coil-gif:3.0.4")
     
-    // Media3 (ExoPlayer for Video playback)
-    implementation("androidx.media3:media3-exoplayer:1.4.1")
-    implementation("androidx.media3:media3-ui:1.4.1")
     
     // Palette (Color extraction from images)
     implementation("androidx.palette:palette-ktx:1.0.0")
@@ -200,15 +210,12 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("io.mockk:mockk:1.13.8")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.1")
-    testImplementation("app.cash.turbine:turbine:1.0.0")
-    testImplementation("io.kotest:kotest-runner-junit5:5.9.1")
-    testImplementation("io.kotest:kotest-property:5.9.1")
-    testImplementation("org.apache.poi:poi:5.2.5")
-    testImplementation("org.apache.poi:poi-ooxml:5.2.5")
-    androidTestImplementation("androidx.test.ext:junit:1.1.5")
-    androidTestImplementation("androidx.test.espresso:espresso-core:3.5.1")
-    androidTestImplementation(platform("androidx.compose:compose-bom:2023.10.01"))
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    androidTestImplementation("androidx.room:room-testing:$roomVersion")
+    androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
+    androidTestImplementation(platform("androidx.compose:compose-bom:2024.10.01"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    androidTestImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

@@ -22,17 +22,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.withResumed
 import androidx.navigation.NavController
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.widget.Toast
+import com.wind.ggbond.classtime.ui.screen.course.components.AddExamDialog
 import com.wind.ggbond.classtime.ui.navigation.Screen
 import kotlinx.coroutines.launch
 import com.wind.ggbond.classtime.util.DateUtils
@@ -53,32 +54,20 @@ fun CourseDetailScreen(
     courseId: Long,
     viewModel: CourseDetailViewModel = hiltViewModel()
 ) {
-    LaunchedEffect(courseId) {
+    LaunchedEffect(courseId, viewModel) {
         viewModel.loadCourse(courseId)
     }
     
     val course by viewModel.course.collectAsState()
-    val showDeleteDialog by viewModel.showDeleteDialog.collectAsState()
     val showAdjustmentDialog by viewModel.showAdjustmentDialog.collectAsState()
-    val showAddExamDialog by viewModel.showAddExamDialog.collectAsState()
     val currentSchedule by viewModel.currentSchedule.collectAsState()
     val currentWeekNumber by viewModel.currentWeekNumber.collectAsState()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     
-    var dynamicCourseColor by remember { mutableStateOf<String?>(null) }
-    
-    LaunchedEffect(course) {
-        course?.let { c ->
-            if (c.color.isEmpty()) {
-                dynamicCourseColor = CourseColorProvider.getColorForCourse(c.courseName)
-            } else {
-                dynamicCourseColor = c.color
-            }
-        }
-    }
-    
+    val dynamicCourseColor = com.wind.ggbond.classtime.ui.theme.LocalCourseColors.current[course?.courseName]
+
     // 临时调课 ViewModel
     val adjustmentViewModel: CourseAdjustmentViewModel = hiltViewModel()
     val adjustmentSaveState by adjustmentViewModel.saveState.collectAsState()
@@ -87,6 +76,7 @@ fun CourseDetailScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
+                colors = com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors(),
                 // 外层 Scaffold 已处理状态栏 insets，此处置空避免双重添加
                 windowInsets = WindowInsets(0, 0, 0, 0),
                 title = { Text("课程详情") },
@@ -183,7 +173,7 @@ fun CourseDetailScreen(
                     }) {
                         Icon(Icons.Default.Edit, "编辑")
                     }
-                    IconButton(onClick = { viewModel.showDeleteDialog() }) {
+                    IconButton(onClick = viewModel::showDeleteDialog, enabled = course?.id == courseId) {
                         Icon(Icons.Default.Delete, "删除")
                     }
                 }
@@ -204,7 +194,7 @@ fun CourseDetailScreen(
                         .fillMaxWidth()
                         .height(160.dp)
                         .clip(RoundedCornerShape(16.dp))
-                        .wallpaperAwareBackground(
+                        .background(
                             try {
                                 val colorStr = dynamicCourseColor ?: c.color
                                 Color(android.graphics.Color.parseColor(colorStr))
@@ -520,32 +510,17 @@ fun CourseDetailScreen(
         }
     }
     
-    // 删除确认对话框
-    if (showDeleteDialog) {
-        AlertDialog(
-            onDismissRequest = { viewModel.hideDeleteDialog() },
-            title = { Text("删除课程") },
-            text = { Text("确定要删除这门课程吗？此操作无法撤销。") },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.deleteCourse()
-                    navController.navigateUp()
-                }) {
-                    Text("删除", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { viewModel.hideDeleteDialog() }) {
-                    Text("取消")
-                }
-            }
-        )
-    }
+    CourseDetailWriteDialogs(
+        courseId = courseId,
+        viewModel = viewModel,
+        snackbarHostState = snackbarHostState,
+        onCourseDeleted = { navController.navigateUp() }
+    )
     
     // 临时调课对话框
     if (showAdjustmentDialog && course != null && currentSchedule != null) {
         LaunchedEffect(Unit) {
-            adjustmentViewModel.loadCourse(courseId, currentWeekNumber)
+            adjustmentViewModel.loadCourse(courseId, currentWeekNumber, currentSchedule?.totalWeeks ?: 20)
         }
         
         LaunchedEffect(adjustmentSaveState) {
@@ -594,23 +569,122 @@ fun CourseDetailScreen(
             )
         }
     }
+}
 
-    // 添加考试对话框
-    val courseVal = course
-    val scheduleVal = currentSchedule
-    if (showAddExamDialog && courseVal != null && scheduleVal != null) {
-        com.wind.ggbond.classtime.ui.screen.course.components.AddExamDialog(
+/** 整页和底部弹层共用的写入结果与课程、考试操作。 */
+@Composable
+internal fun CourseDetailWriteDialogs(
+    courseId: Long,
+    viewModel: CourseDetailViewModel,
+    snackbarHostState: SnackbarHostState,
+    onCourseDeleted: () -> Unit,
+    onExamDeleted: () -> Unit = {},
+    onCourseUpdated: () -> Unit = {}
+) {
+    // 消费成功结果会移除对话框，提示需要跟随页面的生命周期。
+    val scope = rememberCoroutineScope()
+    val writeState by viewModel.writeState.collectAsState()
+    val state = writeState?.takeIf { it.courseId == courseId } ?: return
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val currentOnDeleted by rememberUpdatedState(onCourseDeleted)
+    val currentOnExamDeleted by rememberUpdatedState(onExamDeleted)
+    val currentOnUpdated by rememberUpdatedState(onCourseUpdated)
+    if (state.status == DetailWriteStatus.Succeeded) {
+        // 删除提交后 Room 可先发出空课程，成功回调不依赖课程行仍在界面上。
+        LaunchedEffect(viewModel, state, lifecycle) {
+            lifecycle.withResumed {
+                if (viewModel.consumeSuccess(state)) {
+                    when (state.action) {
+                        DetailAction.DeleteCourse -> currentOnDeleted()
+                        DetailAction.DeleteExam -> currentOnExamDeleted()
+                        DetailAction.AddExam -> scope.launch { snackbarHostState.showSnackbar("考试已添加") }
+                        DetailAction.UpdateCourse -> currentOnUpdated()
+                    }
+                }
+            }
+        }
+        return
+    }
+
+    // 课程编辑保留在弹层内；失败提示与重试按钮跟随原表单。
+    if (state.action == DetailAction.UpdateCourse) return
+
+    val saving = state.status == DetailWriteStatus.Saving
+    val failed = state.status == DetailWriteStatus.Failed
+    if (state.action == DetailAction.DeleteCourse) {
+        AlertDialog(
+            onDismissRequest = viewModel::hideDeleteDialog,
+            title = { Text("删除课程") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("删除课程会一并删除相关提醒、考试和调课记录。此操作无法撤销。")
+                    if (failed) Text("删除失败，请重试", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { viewModel.deleteCourse(courseId) },
+                    enabled = !saving,
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text(if (saving) "删除中…" else "删除")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::hideDeleteDialog, enabled = !saving) { Text("取消") }
+            }
+        )
+    } else if (state.action == DetailAction.DeleteExam) {
+        val exams by viewModel.exams.collectAsState()
+        val examName = exams.firstOrNull { it.id == state.examId }?.examType ?: "考试"
+        AlertDialog(
+            onDismissRequest = viewModel::hideDeleteExamDialog,
+            title = { Text("删除考试") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("确定要删除这场${examName}吗？此操作无法撤销。")
+                    if (failed) Text("删除失败，请重试", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { state.examId?.let(viewModel::deleteExam) },
+                    enabled = !saving,
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text(if (saving) "删除中…" else "删除")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::hideDeleteExamDialog, enabled = !saving) { Text("取消") }
+            }
+        )
+    } else {
+        val course by viewModel.course.collectAsState()
+        val schedule by viewModel.currentSchedule.collectAsState()
+        val currentWeekNumber by viewModel.currentWeekNumber.collectAsState()
+        val courseVal = course?.takeIf { it.id == courseId } ?: return
+        val scheduleVal = schedule ?: return
+        val context = LocalContext.current
+        if (failed) {
+            LaunchedEffect(viewModel, state, lifecycle) {
+                lifecycle.withResumed {
+                    if (viewModel.resumeExamEditing(state)) {
+                        Toast.makeText(context, "考试添加失败，请重试", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+        // 仅在对话框重新创建时回填已提交的内容，普通失败重试保留原表单的编辑状态。
+        val restoredDraft = remember(courseId) { state.examDraft }
+        AddExamDialog(
             course = courseVal,
             currentWeek = currentWeekNumber,
             totalWeeks = scheduleVal.totalWeeks,
-            onDismiss = { viewModel.hideAddExamDialog() },
-            onConfirm = { exam ->
-                viewModel.saveExam(exam)
-                coroutineScope.launch {
-                    snackbarHostState.showSnackbar("考试已添加")
-                }
-                viewModel.hideAddExamDialog()
-            }
+            onDismiss = viewModel::hideAddExamDialog,
+            onConfirm = viewModel::saveExam,
+            existingExam = restoredDraft,
+            isSaving = saving
         )
     }
 }
@@ -746,7 +820,7 @@ fun ExamInfoSection(
                 exams.forEach { exam ->
                     ExamInfoItem(
                         exam = exam,
-                        onDelete = { viewModel.deleteExam(exam.id) }
+                        onDelete = { viewModel.showDeleteExamDialog(exam.id) }
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                 }
@@ -760,8 +834,6 @@ fun ExamInfoItem(
     exam: com.wind.ggbond.classtime.data.local.entity.Exam,
     onDelete: () -> Unit
 ) {
-    var showDeleteDialog by remember { mutableStateOf(false) }
-    
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
@@ -796,7 +868,7 @@ fun ExamInfoItem(
                 }
                 
                 IconButton(
-                    onClick = { showDeleteDialog = true },
+                    onClick = onDelete,
                     modifier = Modifier.size(32.dp)
                 ) {
                     Icon(
@@ -861,29 +933,4 @@ fun ExamInfoItem(
             }
         }
     }
-    
-    // 删除确认对话框
-    if (showDeleteDialog) {
-        AlertDialog(
-            onDismissRequest = { showDeleteDialog = false },
-            title = { Text("删除考试") },
-            text = { Text("确定要删除这场考试吗？") },
-            confirmButton = {
-                TextButton(onClick = {
-                    onDelete()
-                    showDeleteDialog = false
-                }) {
-                    Text("删除", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) {
-                    Text("取消")
-                }
-            }
-        )
-    }
 }
-
-
-

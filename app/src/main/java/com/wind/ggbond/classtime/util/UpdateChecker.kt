@@ -25,11 +25,16 @@ data class VersionInfo(
     val publishTime: String,
     val sha256: String? = null
 ) {
-    fun needUpdate(currentVersion: String): Boolean {
-        return compareVersion(currentVersion, latestVersion) < 0
+    fun needUpdate(currentVersion: String, currentVersionCode: Int = 0): Boolean {
+        return if (latestVersionCode > 0 && currentVersionCode > 0) {
+            latestVersionCode > currentVersionCode
+        } else {
+            compareVersion(currentVersion, latestVersion) < 0
+        }
     }
-    
-    fun needForceUpdate(currentVersion: String): Boolean {
+
+    fun needForceUpdate(currentVersion: String, currentVersionCode: Int = 0): Boolean {
+        if (!needUpdate(currentVersion, currentVersionCode)) return false
         return forceUpdate || compareVersion(currentVersion, minSupportVersion) < 0
     }
     
@@ -62,17 +67,18 @@ class UpdateChecker @Inject constructor(
         return withContext(Dispatchers.IO) {
             try {
                 val currentVersion = getCurrentVersion(context)
-                AppLogger.d(TAG, "当前版本: $currentVersion, 开始检查更新...")
-                
+                val currentVersionCode = getCurrentVersionCode(context)
+                AppLogger.d(TAG, "当前版本: $currentVersion ($currentVersionCode), 开始检查更新...")
+
                 var result = fetchVersionInfo(VERSION_URL)
-                
+
                 if (result == null) {
                     AppLogger.d(TAG, "version.json 获取失败，尝试 Releases API...")
                     result = fetchFromReleasesApi()
                 }
-                
+
                 if (result != null) {
-                    val needUpdate = result.needUpdate(currentVersion)
+                    val needUpdate = result.needUpdate(currentVersion, currentVersionCode)
                     AppLogger.d(TAG, "检查完成: 最新版本=${result.latestVersion}, 需要更新=$needUpdate")
                     Result.success(result)
                 } else {
@@ -100,7 +106,9 @@ class UpdateChecker @Inject constructor(
             if (response.isSuccessful) {
                 val body = response.body?.string() ?: return null
                 val json = JSONObject(body)
-                
+                val sha256 = if (json.isNull("sha256")) null
+                             else json.optString("sha256").trim().ifEmpty { null }
+
                 VersionInfo(
                     latestVersion = json.getString("latestVersion"),
                     latestVersionCode = json.getInt("latestVersionCode"),
@@ -108,7 +116,8 @@ class UpdateChecker @Inject constructor(
                     updateLog = json.getString("updateLog"),
                     forceUpdate = json.optBoolean("forceUpdate", false),
                     minSupportVersion = json.optString("minSupportVersion", "1.0.0"),
-                    publishTime = json.optString("publishTime", "")
+                    publishTime = json.optString("publishTime", ""),
+                    sha256 = sha256
                 )
             } else {
                 AppLogger.w(TAG, "HTTP ${response.code}: $url")
@@ -176,7 +185,7 @@ class UpdateChecker @Inject constructor(
     
     fun getCurrentVersion(context: Context): String {
         return try {
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: com.wind.ggbond.classtime.BuildConfig.VERSION_NAME
         } catch (e: PackageManager.NameNotFoundException) {
             "1.0.0"
         }

@@ -31,8 +31,6 @@ data class Schedule(
     val classTimeConfigName: String = "default", // 关联的时间配置名称，每个课表可以有独立的时间配置
     
     val createdAt: Long = System.currentTimeMillis(),
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    val datedTimeSlotsJson: String? = null
 )
-
-
-

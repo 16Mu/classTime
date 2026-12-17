@@ -4,7 +4,7 @@ import androidx.glance.appwidget.GlanceAppWidget
 
 class WeekOverviewWidgetReceiver : BaseWidgetReceiver() {
 
-    override val glanceAppWidget: GlanceAppWidget = WeekOverviewWidget()
+    override val glanceAppWidget: GlanceAppWidget = WeekGridViewWidget()
 
     override val refreshAction: String = ACTION_REFRESH_WIDGET
 

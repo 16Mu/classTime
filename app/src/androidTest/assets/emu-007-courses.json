@@ -1,0 +1,40 @@
+{
+  "format": "classtime-1",
+  "schedule": {
+    "name": "EMU-007 弹层高度验收",
+    "startDate": "2026-12-07",
+    "totalWeeks": 16
+  },
+  "classTimes": [
+    { "number": 1, "startTime": "08:00", "endTime": "08:45" },
+    { "number": 2, "startTime": "08:55", "endTime": "09:40" },
+    { "number": 3, "startTime": "10:00", "endTime": "10:45" },
+    { "number": 4, "startTime": "10:55", "endTime": "11:40" }
+  ],
+  "courses": [
+    {
+      "name": "EMU-007 数学",
+      "weeks": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+      "slot": { "day": 1, "startSection": 1, "endSection": 2 },
+      "details": { "teacher": "测试教师甲", "location": "测试教室 101", "credit": 3 },
+      "color": "#42A5F5",
+      "extras": {
+        "courseCode": "EMU007-MATH",
+        "reminderEnabled": false,
+        "note": "第一段：本地合成课程，仅供弹层高度和滚动验收。\n第二段：向上拖动把手后，课表顶部区域应继续可见。\n第三段：弹层总高度应包含把手与底部系统边距。\n第四段：详情内容超出时，继续在弹层内滚动。\n第五段：滚动正文不应将弹层扩大至全屏。\n第六段：课程标题固定在内容顶部。\n第七段：课程教师为测试教师甲。\n第八段：课程教室为测试教室 101。\n第九段：本样例不会连接教务系统。\n第十段：本样例不需要账号或密码。\n第十一段：检查长备注的中间区域可以到达。\n第十二段：检查长备注的末尾可以到达。\n第十三段：向下拖动把手先回到半展开状态。\n第十四段：继续向下拖动后关闭课程详情。\n第十五段：关闭后应能浏览原来的课表周次。\n第十六段：检查第二门课程同样遵守高度上限。\n第十七段：本条仅用于产生足够长度的详情内容。\n第十八段：下方快速操作仍应可滚动到达。\n第十九段：测试过程中不修改已有的课程和账号。\n第二十段：长备注结束。"
+      }
+    },
+    {
+      "name": "EMU-007 物理",
+      "weeks": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+      "slot": { "day": 3, "startSection": 3, "endSection": 4 },
+      "details": { "teacher": "测试教师乙", "location": "测试教室 202", "credit": 2 },
+      "color": "#66BB6A",
+      "extras": {
+        "courseCode": "EMU007-PHYSICS",
+        "reminderEnabled": false,
+        "note": "用于确认任意课程卡片打开的详情弹层都遵守相同的 80% 高度上限。"
+      }
+    }
+  ]
+}

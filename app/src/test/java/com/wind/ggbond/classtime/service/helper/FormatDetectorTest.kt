@@ -42,17 +42,6 @@ END:VCALENDAR"""
     }
 
     @Test
-    fun `detectFormat - should detect CSV format`() {
-        val content = """"# 课程表导出数据"
-"# 应用版本","v1.2.1"
-序号,课程名称,教师,教室,星期,节次
-1,"高等数学","张三","教A101","周一","第1-2节"
-"""
-        val result = detector.detectFormat(content)
-        assertEquals(FormatDetector.DetectedFormat.CSV, result.format)
-    }
-
-    @Test
     fun `detectFormat - should detect HTML format`() {
         val content = """<!DOCTYPE html><html><head><title>课程表</title></head><body></body></html>"""
         val result = detector.detectFormat(content)

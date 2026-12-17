@@ -12,6 +12,7 @@ import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -26,14 +27,13 @@ import kotlinx.coroutines.launch
  * 在 MainActivity 顶层渲染，Scaffold/底部Tab 之前拦截，防止用户绕过
  *
  * 第1页：欢迎（品牌展示 + 核心标签）
- * 第2页：核心亮点（导入/更新/调课 三大特性）
- * 第3页：开始使用（操作步骤 + 免责声明CheckBox内联）
+ * 第2页：核心功能（教务导入、课表传输、调课）
+ * 第3页：开始使用（操作步骤 + 可完整阅读的免责声明）
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun UnifiedOnboardingScreen(
     onComplete: () -> Unit,
-    onAcceptDisclaimer: () -> Unit,
     disclaimerAccepted: Boolean
 ) {
     val context = LocalContext.current
@@ -45,8 +45,10 @@ fun UnifiedOnboardingScreen(
     val textColor = MaterialTheme.colorScheme.onBackground
     val surfaceColor = MaterialTheme.colorScheme.surfaceVariant
 
-    // 免责声明确认状态（已接受则默认勾选）
-    var disclaimerChecked by remember { mutableStateOf(disclaimerAccepted) }
+    // 已接受过的用户保留勾选；新用户的勾选只在本地生效，最终确认后才提交。
+    var disclaimerChecked by rememberSaveable(disclaimerAccepted) {
+        mutableStateOf(disclaimerAccepted)
+    }
 
     // 固定3页
     val pageCount = 3
@@ -114,7 +116,6 @@ fun UnifiedOnboardingScreen(
                         disclaimerChecked = disclaimerChecked,
                         onDisclaimerCheckedChange = { checked ->
                             disclaimerChecked = checked
-                            if (checked) onAcceptDisclaimer()
                         },
                         context = context
                     )
@@ -129,8 +130,21 @@ fun UnifiedOnboardingScreen(
                     .padding(horizontal = 24.dp, vertical = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // 跳过（最后一页不显示）
-                if (pagerState.currentPage < pageCount - 1) {
+                val isLastPage = pagerState.currentPage == pageCount - 1
+
+                if (isLastPage) {
+                    OutlinedButton(
+                        onClick = {
+                            coroutineScope.launch {
+                                pagerState.animateScrollToPage(pagerState.currentPage - 1)
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Text("上一步", fontSize = 16.sp)
+                    }
+                } else {
                     OutlinedButton(
                         onClick = {
                             coroutineScope.launch {
@@ -144,8 +158,6 @@ fun UnifiedOnboardingScreen(
                     }
                 }
 
-                // 继续 / 开始使用
-                val isLastPage = pagerState.currentPage == pageCount - 1
                 val canProceed = !isLastPage || disclaimerChecked
 
                 Button(
@@ -164,7 +176,11 @@ fun UnifiedOnboardingScreen(
                     contentPadding = PaddingValues(vertical = 14.dp)
                 ) {
                     Text(
-                        text = if (isLastPage) "开始使用" else "继续",
+                        text = when {
+                            !isLastPage -> "继续"
+                            disclaimerAccepted -> "进入时课"
+                            else -> "同意并开始"
+                        },
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold
                     )

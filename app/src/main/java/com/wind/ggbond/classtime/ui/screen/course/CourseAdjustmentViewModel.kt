@@ -65,21 +65,32 @@ class CourseAdjustmentViewModel @Inject constructor(
         data class Error(val message: String) : SaveState()
     }
     
-    fun loadCourse(courseId: Long, weekNumber: Int) {
+    private var viewedWeek = 1
+    private var previousAdjustment: CourseAdjustment? = null
+
+    fun loadCourse(
+        courseId: Long,
+        weekNumber: Int,
+        totalWeeks: Int? = null,
+        displayed: CourseAdjustment? = null
+    ) {
+        _course.value = null
         viewModelScope.launch {
             try {
-                val loadedCourse = courseRepository.getCourseById(courseId)
-                _course.value = loadedCourse
-                
-                _originalWeekNumber.value = weekNumber
-                
-                loadedCourse?.let { course ->
-                    _newWeekNumber.value = weekNumber
-                    _newDayOfWeek.value = course.dayOfWeek
-                    _newStartSection.value = course.startSection
-                    _newSectionCount.value = course.sectionCount
-                    _newClassroom.value = course.classroom
-                }
+                val course = courseRepository.getCourseById(courseId) ?: return@launch
+                val lastWeek = totalWeeks ?: adjustmentUseCase.lastWeekOfSchedule(course.scheduleId)
+                viewedWeek = weekNumber
+                previousAdjustment = displayed
+                _originalWeekNumber.value = displayed?.originalWeekNumber ?: weekNumber
+                _newWeekNumber.value = displayed?.newWeekNumber
+                    ?: if (weekNumber < lastWeek) weekNumber + 1 else lastWeek
+                _newDayOfWeek.value = displayed?.newDayOfWeek ?: course.dayOfWeek
+                _newStartSection.value = displayed?.newStartSection ?: course.startSection
+                _newSectionCount.value = displayed?.newSectionCount ?: course.sectionCount
+                _newClassroom.value = displayed?.newClassroom ?: course.classroom
+                _reason.value = displayed?.reason.orEmpty()
+                _course.value = course
+                checkConflict()
             } catch (e: Exception) {
                 _saveState.value = SaveState.Error("加载失败: ${e.message}")
             }
@@ -124,14 +135,17 @@ class CourseAdjustmentViewModel @Inject constructor(
             delay(300)
             try {
                 val course = _course.value ?: return@launch
-                
+                val editingRawOccurrence = previousAdjustment == null &&
+                    _newWeekNumber.value == viewedWeek
+
                 val result = adjustmentUseCase.checkAdjustmentConflict(
                     scheduleId = course.scheduleId,
                     weekNumber = _newWeekNumber.value,
                     dayOfWeek = _newDayOfWeek.value,
                     startSection = _newStartSection.value,
                     sectionCount = _newSectionCount.value,
-                    excludeCourseId = course.id
+                    excludeCourseId = if (editingRawOccurrence) course.id else null,
+                    excludeAdjustmentId = previousAdjustment?.id
                 )
                 
                 _hasConflict.value = result.hasConflict
@@ -153,24 +167,8 @@ class CourseAdjustmentViewModel @Inject constructor(
                     return@launch
                 }
                 
-                if (_hasConflict.value) {
-                    _saveState.value = SaveState.Error("存在时间冲突，请选择其他时间")
-                    return@launch
-                }
-                
-                val adjustment = adjustmentUseCase.createAdjustment(
-                    course = course,
-                    originalWeekNumber = _originalWeekNumber.value,
-                    newWeekNumber = _newWeekNumber.value,
-                    newDayOfWeek = _newDayOfWeek.value,
-                    newStartSection = _newStartSection.value,
-                    newSectionCount = _newSectionCount.value,
-                    newClassroom = _newClassroom.value,
-                    reason = _reason.value
-                )
-                
-                adjustmentUseCase.saveAdjustment(adjustment)
-                
+                adjustmentUseCase.moveOccurrence(course, viewedWeek, previousAdjustment, _newWeekNumber.value,
+                    _newDayOfWeek.value, _newStartSection.value, _newSectionCount.value, _newClassroom.value, _reason.value)
                 _saveState.value = SaveState.Success("临时调课设置成功")
             } catch (e: Exception) {
                 _saveState.value = SaveState.Error("保存失败: ${e.message}")
@@ -182,5 +180,3 @@ class CourseAdjustmentViewModel @Inject constructor(
         _saveState.value = SaveState.Idle
     }
 }
-
-

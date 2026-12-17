@@ -1,5 +1,6 @@
 package com.wind.ggbond.classtime.ui.screen.main.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -15,7 +16,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wind.ggbond.classtime.data.local.entity.Exam
 import com.wind.ggbond.classtime.ui.theme.wallpaperAwareBackground
-import com.wind.ggbond.classtime.ui.theme.DesktopTransparencyLevel
 
 @Composable
 fun ExamCardCell(
@@ -28,9 +28,8 @@ fun ExamCardCell(
             .fillMaxWidth()
             .padding(horizontal = 4.dp, vertical = 2.dp)
             .clip(RoundedCornerShape(8.dp))
-            .wallpaperAwareBackground(
+            .background(
                 MaterialTheme.colorScheme.errorContainer,
-                desktopLevel = DesktopTransparencyLevel.OPAQUE
             )
             .clickable { onExamClick(exam) }
     ) {

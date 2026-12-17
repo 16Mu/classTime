@@ -90,10 +90,10 @@ class SemesterManagementViewModel @Inject constructor(
                 name = name,
                 startDate = startDate,
                 endDate = endDate,
-                totalWeeks = totalWeeks,
-                isCurrent = _schedules.value.isEmpty() // 如果是第一个课表，设为当前课表
+                totalWeeks = totalWeeks
             )
-            scheduleRepository.insertSchedule(schedule)
+            // 是否设为当前由数据库内的事务判断，不依赖可能尚未发射的 Flow 初值。
+            scheduleRepository.insertScheduleForAdding(schedule)
             hideAddDialog()
         }
     }

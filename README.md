@@ -8,7 +8,7 @@
 ![License](https://img.shields.io/badge/License-MIT-yellow)
 ![Version](https://img.shields.io/badge/Version-v1.2.2-orange)
 
-一个功能完整、界面美观的校园课表管理应用，支持智能导入、自动更新、课程提醒等丰富功能。
+校园课表管理应用，支持教务导入、课表传输、课程提醒和桌面小组件。
 
 [下载 APK](https://gitee.com/ggbondpy/classTime/releases/download/v1.2.2/app-release.apk) | [更新日志](CHANGELOG.md) | [界面预览](#界面预览) | [快速开始](#快速开始)
 
@@ -23,17 +23,22 @@
 - **桌面小组件** - 今日课程、下节课倒计时、周网格视图等多种小组件
 
 ### 智能课表导入
-- **84 所学校适配** - 支持全国主流高校教务系统
-- **自动登录** - WebView 登录 + Cookie 加密存储
-- **多格式解析** - JSON/HTML 双格式课表数据解析
-- **自动更新** - 间隔更新 + 定时更新，课表变更自动同步
+- **拾光学校适配** - 使用拾光适配仓库的学校目录和脚本
+- **网页登录导入** - 在 WebView 中登录教务系统，执行适配并预览课表
+- **[教务自动同步](docs/academic-auto-sync.md)** - 优先复用登录态和已确认的导入选项；保存的账号仅会在 HTTPS 登录页自动填入，HTTP 教务站可继续手动登录
+- **文件导入** - 支持通用课表文件解析
+- **[面对面传输](docs/face-to-face-transfer.md)** - 动态二维码自动播放、连续扫码接收，离线传递完整课表
+- **适配目录更新** - 联网检查学校目录和适配脚本版本
 
 ### 课程管理
 - **周视图** - 直观的课程卡片展示，支持周次切换
+- **[课程卡片样式](docs/course-card-style.md)** - 周课表与列表／今日分别调整字段显隐、顺序、字号、字距、宽度、对齐、间距与圆角；列表支持自定义高度，可单独或同时恢复默认
+- **课程快捷操作** - 长按卡片可调课、复制或删除；拖动四角控制点调整起止课节和卡片宽度，自动吸附课节，松手保存。菜单出现后继续按住约 0.8 秒，可拖动调课；复制后长按空白格粘贴。详见[课程卡片操作说明](docs/course-card-actions.md)。
 - **课程编辑** - 完整的课程增删改查功能
 - **个性化** - 主题色调、随机生成、手动选色三种配色方式
 - **多学期** - 支持多学期课表管理
-- **桌面模式** - 课程格子浮于壁纸上，壁纸清晰可见
+- **沉浸壁纸** - 选择图片后自动沉浸，可用于整个应用或仅课表
+- **明暗外观** - 默认跟随系统，也可手动选择浅色／深色或设置每日深色时段
 
 ### 智能提醒
 - **精准提醒** - AlarmManager 精确调度，课前提醒不错过
@@ -48,11 +53,11 @@
 - **自适应尺寸** - 支持多种小组件尺寸
 
 ### 高级功能
-- **多格式导出** - ICS日历、JSON、CSV、HTML、TXT 五种格式
+- **课表导出与分享** - 直接分享课表、面对面互传、ICS 日历导出和 JSON 课表导出
 - **临时调课** - 灵活的课程时间调整
 - **考试管理** - 考试安排提醒与管理
-- **紧凑模式** - 空间优化的界面布局
-- **个性主题** - 支持图片/视频/GIF动态背景，Material You 动态配色
+- **课程聚焦** - 收缩空白行列，突出课程内容
+- **个性主题** - 支持静态图片背景，Material You 动态配色
 
 ## 界面预览
 
@@ -124,19 +129,15 @@ Architecture
 
 Network & Parsing
 ├── OkHttp - HTTP客户端
-├── Retrofit - REST API框架
-├── Jsoup - HTML解析器
-└── WebView - 混合登录方案
+└── WebView - 教务网页登录与拾光脚本执行
 
 Background Processing
 ├── WorkManager - 后台任务调度
 ├── AlarmManager - 精确时间调度
-├── Jetpack Glance - 桌面小组件
-└── Foreground Service - 前台服务
+└── Jetpack Glance - 桌面小组件
 
 Media & UI
-├── Coil3 - 图片/GIF加载
-├── Media3 (ExoPlayer) - 视频播放
+├── Coil3 - 静态图片加载
 ├── MaterialKolor - 动态配色
 └── Palette - 颜色提取
 ```
@@ -146,13 +147,13 @@ Media & UI
 app/src/main/java/com/wind/ggbond/classtime/
 ├── data/                    # 数据层
 │   ├── local/                  # 本地数据
-│   │   ├── entity/            # 数据库实体 (9个)
-│   │   ├── dao/               # 数据访问对象 (9个)
+│   │   ├── entity/            # 数据库实体
+│   │   ├── dao/               # 数据访问对象
 │   │   └── database/          # 数据库配置
-│   ├── repository/            # 数据仓库 (13个)
+│   ├── repository/            # 数据仓库 (12个实现文件)
 │   └── datastore/             # DataStore管理
 ├── domain/                  # 领域层
-│   └── usecase/               # 业务用例 (5个)
+│   └── usecase/               # 业务用例 (10个)
 ├── ui/                      # UI层
 │   ├── screen/                # 页面 (11个主要模块)
 │   │   ├── main/              # 主界面
@@ -164,17 +165,16 @@ app/src/main/java/com/wind/ggbond/classtime/
 │   │   ├── adjustment/        # 调课管理
 │   │   ├── tools/             # 工具页面
 │   │   ├── profile/           # 个人资料
-│   │   ├── welcome/           # 欢迎引导
-│   │   └── update/            # 更新浮窗
+│   │   └── welcome/           # 欢迎引导
 │   ├── components/            # 可复用组件
 │   ├── navigation/            # 导航系统
 │   └── theme/                 # 主题样式
 ├── di/                      # 依赖注入
-├── service/                 # 后台服务 (13个 + helper/contract)
-├── widget/                  # 桌面小组件 (30个文件)
-├── worker/                  # WorkManager任务 (4个)
+├── service/                 # 服务与解析器，shiguang/ 管理教务适配
+├── widget/                  # 桌面小组件 (23个 Kotlin 文件)
+├── worker/                  # WorkManager任务
 ├── receiver/                # 广播接收器
-├── util/                    # 工具类 (含extractor)
+├── util/                    # 通用工具类
 └── initializer/             # 初始化器
 ```
 
@@ -184,9 +184,9 @@ app/src/main/java/com/wind/ggbond/classtime/
 
 #### ✨ 新功能
 
-**桌面模式（Beta）**
-- 新增"桌面模式"开关，让壁纸像手机桌面一样清晰可见
-- 课程格子保持不透明，像App图标一样浮在壁纸上
+**壁纸显示**
+- 当前版本选择壁纸后自动沉浸，统一管理主题、可读性和课程配色
+- 可选择应用于整个应用或仅课表，课程卡片保持独立填充色
 
 **课程表显示模式**
 - 新增"自适应一屏"与"固定高度滚动"两种显示模式
@@ -202,7 +202,7 @@ app/src/main/java/com/wind/ggbond/classtime/
 
 **导入导出功能重构**
 - 导出文件保存至公共下载目录
-- 支持JSON/CSV/ICS/HTML/TXT五种格式
+- 支持JSON/ICS/HTML/TXT四种格式
 - 新增版本化导出，支持历史版本导入
 - 新增智能格式检测
 
@@ -227,7 +227,7 @@ app/src/main/java/com/wind/ggbond/classtime/
 
 #### ✨ 重磅更新
 
-**【个性主题】** 全新自定义背景功能上线，支持图片/视频/GIF动态背景，智能提取主色调生成 Material You 动态配色，打造专属课表风格
+**【个性主题】** 全新自定义背景功能上线，支持静态图片背景，智能提取主色调生成 Material You 动态配色，打造专属课表风格
 
 **【桌面组件】** 小组件全面升级，新增进度条、明日首课预览，支持紧凑列表视图与周视图概览，课表信息一目了然
 
@@ -275,37 +275,28 @@ app/src/main/java/com/wind/ggbond/classtime/
 ### 配置说明
 
 #### 签名配置 (Release版本)
-```kotlin
-// 在 local.properties 中添加
-RELEASE_STORE_FILE=your.keystore
-RELEASE_STORE_PASSWORD=your_password
-RELEASE_KEY_ALIAS=your_alias
-RELEASE_KEY_PASSWORD=your_key_password
+```properties
+# 在项目根目录的 key.properties 中填写；相对 storeFile 路径以项目根目录为准
+storeFile=release.keystore
+storePassword=<keystore-password>
+keyAlias=<key-alias>
+keyPassword=<key-password>
 ```
+`key.properties` 和密钥文件不要提交到版本库。
 
-#### 学校配置
-在 `app/src/main/assets/schools.json` 中配置学校信息：
-```json
-{
-  "schools": [
-    {
-      "name": "示例大学",
-      "loginUrl": "https://教务系统地址/login",
-      "scheduleUrl": "https://教务系统地址/schedule",
-      "extractor": "UniversalSmartExtractor"
-    }
-  ]
-}
-```
+#### 学校适配
+学校目录来自 [拾光适配仓库](https://github.com/ShiGuangSchedule/shiguang_warehouse)。应用内置 `app/src/main/assets/shiguang/school_index.pb` 与版本信息，并通过 GitCode 镜像或 GitHub 获取目录和适配脚本。`ShiguangUpdateWorker` 每 24 小时在联网条件下检查适配仓库更新，实际执行时间由 Android 调度。
+
+教务入口使用 `ShiguangImportScreen`，网页交互由 `ShiguangWebSession` 和 `bridge.js` 处理，导入结果统一交给 `TimetableTransferStore` 保存。
 
 ## 使用指南
 
 ### 首次使用
 1. **启动应用** - 进入引导流程
-2. **选择学校** - 从84所支持学校中选择
+2. **选择学校** - 在工具页打开教务导入，从当前适配目录中选择
 3. **登录导入** - 通过WebView登录教务系统
 4. **课表预览** - 确认导入的课程信息
-5. **完成设置** - 配置提醒和自动更新
+5. **确认保存** - 新建课表，或导入到当前课表；当前课表已有课程时，教务导入须再次确认覆盖，原课程及其调课、考试和提醒会被替换，无法撤销。可分别选择是否同步学期日期和作息；普通 JSON／扫码导入仍按课程合并。
 
 ### 日常使用
 - **查看课表** - 主界面查看当前周课程
@@ -314,27 +305,47 @@ RELEASE_KEY_PASSWORD=your_key_password
 - **设置提醒** - 在设置中配置课前提醒时间
 
 ### 高级功能
-- **自动更新** - 启用后课表会自动同步更新
+- **教务导入** - 需要获取最新课表时，打开教务入口重新登录并导入
 - **数据导出** - 支持导出为多种格式
 - **桌面小组件** - 添加小组件到桌面快速查看
-- **个性主题** - 设置图片/视频/GIF动态背景
+- **个性主题** - 设置静态图片背景
 
 ## 开发指南
 
 ### 添加新学校支持
-1. 在 `schools.json` 中添加学校配置
-2. 创建专用的提取器 (可选)
-3. 在 `SchoolExtractorFactory` 中注册
-4. 测试导入流程
+1. 按拾光适配仓库的格式维护学校目录和 JavaScript 脚本。
+2. 在教务入口检查学校选择、网页登录、脚本交互及导入预览。
+3. 验证新建、覆盖当前课表及自动同步时的课程、周次、学期日期和作息；覆盖失败必须回滚，普通文件／扫码导入仍保留合并契约。
 
-### 自定义主题
-在 `ui/theme/Color.kt` 中修改颜色配置：
-```kotlin
-val LightColorScheme = lightColorScheme(
-    primary = Color(0xFF6750A4),
-    // ... 其他颜色
-)
+### 数据库升级验证
+
+数据库 21 版移除旧教务学校缓存和登录／更新日志三张表，保留课程、课表、作息、提醒、调课和考试数据。历史迁移仍用于旧版本升级；启动时取消旧后台任务，备份规则继续排除旧设备上的教务凭据文件。
+
+Room 架构保存在 `app/schemas/`。`LegacyAcademicMigrationTest` 使用 19／20 版架构创建真实数据库，验证升级后六张业务表的全部原有字段、关联关系，以及 20 版拾光元数据。构建与验证命令：
+
+```powershell
+./gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
 ```
+仪器测试在当前开发窗口单台串行运行。开始前确认设备未被占用；测试完成后关闭本窗口启动的模拟器并释放设备。
+
+### 默认主题配色
+
+默认浅色主题采用米白背景、浅暖灰容器和深棕文字。驼色用于品牌点缀，主要操作可以使用浅燕麦色承托。
+
+| 用途 | Material 角色 | 默认浅色 |
+| --- | --- | --- |
+| 页面背景 | `background` | `#FFFBF5` |
+| 普通分组、表单和搜索框 | `surfaceContainerLow` | `#F7F2EB` |
+| 教务导入等重点入口 | `secondaryContainer` / `onSecondaryContainer` | `#EEE0D0` / `#3E2723` |
+| 正文 | `onSurface` | `#3E2723` |
+| 品牌点缀 | `primary` | `#D4A574` |
+| 浅色底栏选中小字 | 导航选中前景 | `#8B5E36` |
+
+- 组件从 `MaterialTheme.colorScheme` 取色。基础色值见 `ui/theme/Color.kt`，角色映射见 `ui/theme/Theme.kt`。静态浅色和深色主题均应显式设置 `surfaceContainer*`，避免 Material 3 默认淡紫色混入暖色容器。
+- 普通文字与底色至少达到 4.5:1。驼色 `#D4A574` 在底栏 `#FFF9F0` 上仅有 2.13:1，深驼棕 `#8B5E36` 在同一背景上可达 5.35:1。壁纸动态主题使用自己的成对颜色角色。
+- 工具页的普通操作用同一容器色分组。选校页的学校条目直接排在页面背景上，用搜索框、字母分组和 A–Z 跳转区分层级。
+
+用 [Material Theme Builder](https://material-foundation.github.io/material-theme-builder/) 从 `#D4A574` 生成浅色和深色参考方案，或打开 [时课配色预览](https://www.realtimecolors.com/?colors=3e2723-fffbf5-d4a574-f7f2eb-eee0d0&fonts=Inter-Inter) 对照上述色值。文字对比度按 [WCAG 2.2](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) 检查。
 
 ### 添加新功能
 1. 在 `data/local/entity/` 中定义数据模型
@@ -346,14 +357,12 @@ val LightColorScheme = lightColorScheme(
 ## 项目统计
 
 ### 代码规模
-- **总代码行数**: ~90,000 行
-- **Kotlin文件**: 372 个
-- **数据库实体**: 9 个
-- **数据仓库**: 13 个
-- **后台服务**: 13 个
-- **桌面小组件**: 30 个文件
-- **WorkManager任务**: 4 个
-- **业务用例**: 5 个
+- **Kotlin 源码与测试**: 覆盖 Android 主代码、JVM 单元测试与仪器测试
+- **数据库实体**: 6 个
+- **数据仓库实现文件**: 12 个
+- **桌面小组件**: 23 个 Kotlin 文件
+- **教务后台任务**: 更新拾光适配目录
+- **业务用例**: 10 个
 
 ### 功能完成度
 - 独家功能 (100%)
@@ -366,7 +375,6 @@ val LightColorScheme = lightColorScheme(
 - 课程管理 (100%)
 - 智能提醒 (100%)
 - 数据导出 (100%)
-- 自动更新 (100%)
 - 个性主题 (100%)
 
 ## 贡献指南
@@ -403,7 +411,6 @@ val LightColorScheme = lightColorScheme(
 - [Room](https://developer.android.com/training/data-storage/room) - 数据库持久化
 - [Hilt](https://dagger.dev/hilt/) - 依赖注入框架
 - [OkHttp](https://square.github.io/okhttp/) - HTTP客户端
-- [Jsoup](https://jsoup.org/) - HTML解析器
 - [Coil3](https://coil-kt.github.io/coil/) - 图片加载框架
 - [MaterialKolor](https://github.com/jordond/materialkolor) - 动态配色库
 

@@ -11,7 +11,7 @@ import com.wind.ggbond.classtime.data.repository.CourseRepository
 import com.wind.ggbond.classtime.data.repository.ScheduleRepository
 import com.wind.ggbond.classtime.domain.usecase.ReminderUseCase
 import com.wind.ggbond.classtime.service.contract.IAlarmScheduler
-import com.wind.ggbond.classtime.util.PermissionGuideManager
+import com.wind.ggbond.classtime.service.CourseReminderNotifications
 import com.wind.ggbond.classtime.util.ReminderDiagnostic
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -22,6 +22,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import com.wind.ggbond.classtime.util.AppLogger
 import javax.inject.Inject
 
@@ -34,26 +37,8 @@ enum class PermissionType {
     NOTIFICATION,
     /** 精确闹钟权限 (Android 12+) */
     EXACT_ALARM,
-    /** 电池优化白名单 */
-    BATTERY_OPTIMIZATION,
-    /** 全屏通知权限 (Android 14+) */
-    FULL_SCREEN_INTENT,
-    /** 自启动权限 (特定厂商) */
-    AUTO_START,
-    /** 后台弹出界面 (小米/OPPO) */
-    BACKGROUND_POPUP,
-    /** 悬浮窗权限 */
-    OVERLAY
-}
-
-/**
- * 权限重要性级别
- */
-enum class PermissionImportance {
-    /** 必要权限，缺失会直接影响提醒功能 */
-    REQUIRED,
-    /** 建议权限，缺失可能影响部分场景下的提醒效果 */
-    RECOMMENDED
+    LIVE_NOTIFICATION,
+    LIVE_BANNER
 }
 
 /**
@@ -64,8 +49,7 @@ data class PermissionState(
     val type: PermissionType,       // 权限类型
     val name: String,               // 显示名称
     val description: String,        // 简短描述
-    val isGranted: Boolean,         // 是否已授予
-    val importance: PermissionImportance  // 重要性级别
+    val isGranted: Boolean?         // null 表示厂商未提供公开查询接口，需要用户在系统设置中确认
 )
 
 /**
@@ -83,6 +67,53 @@ class ReminderSettingsViewModel @Inject constructor(
 
     // DataStore 实例
     private val settingsDataStore = DataStoreManager.getSettingsDataStore(context)
+    private val modeLock = Mutex()
+    private val _liveEnabled = MutableStateFlow(CourseReminderNotifications.usesLive(context))
+    val liveEnabled = _liveEnabled.asStateFlow()
+    private val _showLivePermissionDialog = MutableStateFlow(false)
+    val showLivePermissionDialog = _showLivePermissionDialog.asStateFlow()
+
+    fun updateLiveEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            val message = try {
+                modeLock.withLock {
+                    if (enabled) saveHeadsUp(false)
+                    CourseReminderNotifications.changeLive(context, enabled)
+                    _liveEnabled.value = enabled
+                    refreshPermissionStates()
+                    _showLivePermissionDialog.value = enabled && _permissionStates.value.any {
+                        it.type in setOf(PermissionType.NOTIFICATION, PermissionType.LIVE_NOTIFICATION, PermissionType.LIVE_BANNER) &&
+                            it.isGranted != true
+                    }
+                    reminderScheduler.rescheduleAllReminders()
+                    if (enabled && !_showLivePermissionDialog.value) "已开启实时通知，课前和上课期间自动显示" else null
+                }
+            } catch (error: CancellationException) { throw error }
+            catch (error: Exception) {
+                AppLogger.e("ReminderSettings", "更新实时通知失败", error)
+                "更新实时通知失败，请重试"
+            }
+            message?.let { showMessage(it) }
+        }
+    }
+
+    fun hideLivePermissionDialog() { _showLivePermissionDialog.value = false }
+
+    fun onResume() {
+        viewModelScope.launch {
+            try {
+                modeLock.withLock {
+                    refreshPermissionStates()
+                    if (_reminderEnabled.value) reminderScheduler.rescheduleAllReminders()
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                AppLogger.e("ReminderSettings", "刷新课程提醒失败", error)
+                showMessage("刷新课程提醒失败，请重试")
+            }
+        }
+    }
 
     // DataStore Key 引用
     private val REMINDER_ENABLED_KEY = DataStoreManager.SettingsKeys.REMINDER_ENABLED_KEY
@@ -130,20 +161,19 @@ class ReminderSettingsViewModel @Inject constructor(
      */
     private fun loadSettings() {
         viewModelScope.launch {
-            val preferences = settingsDataStore.data.first()
-            _reminderEnabled.value = preferences[REMINDER_ENABLED_KEY] ?: false
-            _defaultReminderMinutes.value = preferences[DEFAULT_REMINDER_MINUTES_KEY] ?: 10
-            _headsUpNotificationEnabled.value = preferences[HEADS_UP_NOTIFICATION_ENABLED_KEY] ?: true
+            modeLock.withLock {
+                val preferences = settingsDataStore.data.first()
+                _reminderEnabled.value = preferences[REMINDER_ENABLED_KEY] ?: false
+                _defaultReminderMinutes.value = preferences[DEFAULT_REMINDER_MINUTES_KEY] ?: 10
+                _headsUpNotificationEnabled.value = preferences[HEADS_UP_NOTIFICATION_ENABLED_KEY] ?: true
+                if (_liveEnabled.value && _headsUpNotificationEnabled.value) saveHeadsUp(false)
+            }
         }
     }
 
-    /**
-     * 刷新所有权限状态
-     * 根据当前设备型号和 Android 版本动态检测权限
-     */
+    /** 刷新提醒设置页展示的必需权限状态。 */
     fun refreshPermissionStates() {
         val states = mutableListOf<PermissionState>()
-        val manufacturer = Build.MANUFACTURER.lowercase()
 
         // 1. 通知权限（所有设备）
         val hasNotification = NotificationManagerCompat.from(context).areNotificationsEnabled()
@@ -152,10 +182,18 @@ class ReminderSettingsViewModel @Inject constructor(
                 type = PermissionType.NOTIFICATION,
                 name = "通知权限",
                 description = "允许应用发送课程提醒通知",
-                isGranted = hasNotification,
-                importance = PermissionImportance.REQUIRED
+                isGranted = hasNotification
             )
         )
+
+        if (Build.VERSION.SDK_INT >= 36 && _liveEnabled.value) {
+            states.add(PermissionState(PermissionType.LIVE_NOTIFICATION, "实时通知权限", "允许持续展示课程倒计时",
+                CourseReminderNotifications.canPromote(context)))
+            val channelAllowed = CourseReminderNotifications.hasLiveChannelPermission(context)
+            states.add(PermissionState(PermissionType.LIVE_BANNER, "实时通知横幅权限",
+                if (CourseReminderNotifications.needsBannerConfirmation()) "须在系统设置中同时开启横幅通知和实时通知" else "允许课程实时通知显示横幅",
+                if (channelAllowed && CourseReminderNotifications.needsBannerConfirmation()) null else channelAllowed))
+        }
 
         // 2. 准时提醒权限 (Android 12+)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -166,90 +204,7 @@ class ReminderSettingsViewModel @Inject constructor(
                     type = PermissionType.EXACT_ALARM,
                     name = "准时提醒权限",
                     description = "确保通知能在精确的时间送达",
-                    isGranted = canExactAlarm,
-                    importance = PermissionImportance.REQUIRED
-                )
-            )
-        }
-
-        // 3. 电池优化白名单（所有设备）
-        val powerManager = context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
-        val batteryIgnored = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            powerManager.isIgnoringBatteryOptimizations(context.packageName)
-        } else {
-            true
-        }
-        states.add(
-            PermissionState(
-                type = PermissionType.BATTERY_OPTIMIZATION,
-                name = "电池优化白名单",
-                description = "防止系统在后台关闭提醒服务",
-                isGranted = batteryIgnored,
-                importance = PermissionImportance.REQUIRED
-            )
-        )
-
-        // 4. 全屏通知权限 (Android 14+)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
-            val canFullScreen = nm.canUseFullScreenIntent()
-            states.add(
-                PermissionState(
-                    type = PermissionType.FULL_SCREEN_INTENT,
-                    name = "全屏通知权限",
-                    description = "允许在锁屏时弹出全屏提醒",
-                    isGranted = canFullScreen,
-                    importance = PermissionImportance.RECOMMENDED
-                )
-            )
-        }
-
-        // 5. 自启动权限（特定厂商设备）
-        if (isManufacturerNeedAutoStart(manufacturer)) {
-            val autoStartConfirmed = PermissionGuideManager.isManualStepConfirmed(context, "auto_start")
-            states.add(
-                PermissionState(
-                    type = PermissionType.AUTO_START,
-                    name = "自启动权限",
-                    description = "允许应用开机自动启动和后台运行",
-                    isGranted = autoStartConfirmed,
-                    importance = PermissionImportance.RECOMMENDED
-                )
-            )
-        }
-
-        // 6. 后台弹出界面（小米/OPPO）
-        if (manufacturer.contains("xiaomi") || manufacturer.contains("redmi") ||
-            manufacturer.contains("oppo")
-        ) {
-            val popupConfirmed = PermissionGuideManager.isManualStepConfirmed(context, "background_popup")
-            states.add(
-                PermissionState(
-                    type = PermissionType.BACKGROUND_POPUP,
-                    name = "后台弹出界面",
-                    description = "允许应用在后台弹出提醒窗口",
-                    isGranted = popupConfirmed,
-                    importance = PermissionImportance.RECOMMENDED
-                )
-            )
-        }
-
-        // 7. 悬浮窗权限（特定厂商设备）
-        if (manufacturer.contains("xiaomi") || manufacturer.contains("redmi") ||
-            manufacturer.contains("oppo") || manufacturer.contains("vivo")
-        ) {
-            val overlayPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                android.provider.Settings.canDrawOverlays(context)
-            } else {
-                true
-            }
-            states.add(
-                PermissionState(
-                    type = PermissionType.OVERLAY,
-                    name = "悬浮窗权限",
-                    description = "允许应用显示悬浮提醒窗口",
-                    isGranted = overlayPermission,
-                    importance = PermissionImportance.RECOMMENDED
+                    isGranted = canExactAlarm
                 )
             )
         }
@@ -258,58 +213,39 @@ class ReminderSettingsViewModel @Inject constructor(
     }
 
     /**
-     * 判断当前厂商是否需要自启动权限
-     */
-    private fun isManufacturerNeedAutoStart(manufacturer: String): Boolean {
-        return manufacturer.contains("xiaomi") || manufacturer.contains("redmi") ||
-                manufacturer.contains("huawei") || manufacturer.contains("honor") ||
-                manufacturer.contains("oppo") || manufacturer.contains("realme") ||
-                manufacturer.contains("vivo") || manufacturer.contains("iqoo") ||
-                manufacturer.contains("oneplus") || manufacturer.contains("meizu") ||
-                manufacturer.contains("blackshark")
-    }
-
-    /**
      * 切换提醒总开关
      * 开启时批量启用所有课程提醒，关闭时批量取消
      */
     fun updateReminderEnabled(enabled: Boolean) {
         viewModelScope.launch {
-            // 更新 DataStore
-            settingsDataStore.edit { preferences ->
-                preferences[REMINDER_ENABLED_KEY] = enabled
-            }
-            _reminderEnabled.value = enabled
-
-            // 获取当前课表
-            val schedule = scheduleRepository.getCurrentSchedule()
-
-            if (enabled) {
-                // 开启：批量开启所有课程的提醒
-                try {
-                    schedule?.let {
-                        val defaultMinutes = _defaultReminderMinutes.value
-                        val updatedCount = courseRepository.enableAllCoursesReminder(it.id, defaultMinutes)
-                        reminderScheduler.scheduleAllCourseReminders(it.id)
-                        showMessage("已为 $updatedCount 门课程开启提醒")
+            val message = try {
+                modeLock.withLock {
+                    settingsDataStore.edit { it[REMINDER_ENABLED_KEY] = enabled }
+                    _reminderEnabled.value = enabled
+                    val schedule = scheduleRepository.getCurrentSchedule()
+                    if (enabled) {
+                        val updatedCount = schedule?.let {
+                            courseRepository.enableAllCoursesReminder(it.id, _defaultReminderMinutes.value)
+                        }
+                        reminderScheduler.rescheduleAllReminders()
+                        updatedCount?.let { "已为 $it 门课程开启提醒" }
+                    } else {
+                        _showLivePermissionDialog.value = false
+                        schedule?.let {
+                            courseRepository.disableAllCoursesReminder(it.id)
+                            reminderScheduler.cancelAllCourseReminders(it.id)
+                        }
+                        reminderScheduler.rescheduleAllReminders()
+                        "已关闭所有课程提醒"
                     }
-                } catch (e: Exception) {
-                    AppLogger.e("ReminderSettingsVM", "开启课程提醒失败", e)
-                    showMessage("开启课程提醒失败：${e.message}")
                 }
-            } else {
-                // 关闭：批量取消所有课程的提醒
-                try {
-                    schedule?.let {
-                        val updatedCount = courseRepository.disableAllCoursesReminder(it.id)
-                        reminderScheduler.cancelAllCourseReminders(it.id)
-                        showMessage("已关闭所有课程提醒")
-                    }
-                } catch (e: Exception) {
-                    AppLogger.e("ReminderSettingsVM", "关闭课程提醒失败", e)
-                    showMessage("关闭课程提醒失败：${e.message}")
-                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                AppLogger.e("ReminderSettings", "切换课程提醒失败", error)
+                "更新课程提醒失败，请重试"
             }
+            message?.let { showMessage(it) }
         }
     }
 
@@ -322,6 +258,13 @@ class ReminderSettingsViewModel @Inject constructor(
                 preferences[DEFAULT_REMINDER_MINUTES_KEY] = minutes
             }
             _defaultReminderMinutes.value = minutes
+            if (_reminderEnabled.value) {
+                scheduleRepository.getCurrentSchedule()?.let { schedule ->
+                    courseRepository.getAllCoursesBySchedule(schedule.id).first()
+                        .filter { it.reminderEnabled }.forEach { courseRepository.updateCourse(it.copy(reminderMinutes = minutes)) }
+                    reminderScheduler.rescheduleAllReminders()
+                }
+            }
         }
     }
 
@@ -332,23 +275,30 @@ class ReminderSettingsViewModel @Inject constructor(
     fun updateHeadsUpNotificationEnabled(enabled: Boolean) {
         viewModelScope.launch {
             try {
-                settingsDataStore.edit { preferences ->
-                    preferences[HEADS_UP_NOTIFICATION_ENABLED_KEY] = enabled
+                modeLock.withLock {
+                    if (enabled) {
+                        CourseReminderNotifications.changeLive(context, false)
+                        _liveEnabled.value = false
+                        _showLivePermissionDialog.value = false
+                    }
+                    saveHeadsUp(enabled)
+                    refreshPermissionStates()
+                    reminderScheduler.rescheduleAllReminders()
                 }
-                _headsUpNotificationEnabled.value = enabled
-                context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
-                    .edit()
-                    .putBoolean("heads_up_notification_enabled", enabled)
-                    .apply()
+            } catch (error: CancellationException) {
+                throw error
             } catch (e: Exception) {
                 AppLogger.e("ReminderSettings", "更新悬浮通知设置失败", e)
-                _headsUpNotificationEnabled.value = enabled
-                context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
-                    .edit()
-                    .putBoolean("heads_up_notification_enabled", enabled)
-                    .apply()
+                showMessage("更新横幅通知失败，请重试")
             }
         }
+    }
+
+    private suspend fun saveHeadsUp(enabled: Boolean) {
+        settingsDataStore.edit { it[HEADS_UP_NOTIFICATION_ENABLED_KEY] = enabled }
+        _headsUpNotificationEnabled.value = enabled
+        context.getSharedPreferences("app_settings", Context.MODE_PRIVATE).edit()
+            .putBoolean("heads_up_notification_enabled", enabled).apply()
     }
 
     // ==================== 对话框控制 ====================

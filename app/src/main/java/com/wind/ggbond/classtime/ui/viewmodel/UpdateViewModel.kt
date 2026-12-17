@@ -66,11 +66,14 @@ class UpdateViewModel @Inject constructor(
     val downloadState: StateFlow<DownloadState> = _downloadState.asStateFlow()
 
     private var cachedVersionInfo: VersionInfo? = null
-    
+
     private var lastCheckTime: Long = 0
-    
+
+    private var currentVersionCode: Int = 0
+
     init {
         _currentVersion.value = updateChecker.getCurrentVersion(application)
+        currentVersionCode = updateChecker.getCurrentVersionCode(application)
     }
     
     fun checkUpdate(force: Boolean = false) {
@@ -88,7 +91,7 @@ class UpdateViewModel @Inject constructor(
             updateChecker.checkUpdate(application).fold(
                 onSuccess = { versionInfo ->
                     saveLastCheckTime(now)
-                    if (versionInfo != null && versionInfo.needUpdate(_currentVersion.value)) {
+                    if (versionInfo != null && versionInfo.needUpdate(_currentVersion.value, currentVersionCode)) {
                         _updateState.value = UpdateState.UpdateAvailable(versionInfo)
                         _hasUpdate.value = true
                         cachedVersionInfo = versionInfo
@@ -116,7 +119,7 @@ class UpdateViewModel @Inject constructor(
             updateChecker.checkUpdate(application).fold(
                 onSuccess = { versionInfo ->
                     saveLastCheckTime(now)
-                    if (versionInfo != null && versionInfo.needUpdate(_currentVersion.value)) {
+                    if (versionInfo != null && versionInfo.needUpdate(_currentVersion.value, currentVersionCode)) {
                         _hasUpdate.value = true
                         cachedVersionInfo = versionInfo
                         AppLogger.d(TAG, "静默检查发现新版本: ${versionInfo.latestVersion}")
@@ -139,7 +142,8 @@ class UpdateViewModel @Inject constructor(
     }
 
     fun downloadApk(url: String, sha256: String? = null) {
-        ApkDownloadManager.downloadApk(application, url, sha256)
+        val expectedSha256 = sha256 ?: cachedVersionInfo?.takeIf { it.downloadUrl == url }?.sha256
+        ApkDownloadManager.downloadApk(application, url, expectedSha256)
     }
 
     fun observeDownloadState() {

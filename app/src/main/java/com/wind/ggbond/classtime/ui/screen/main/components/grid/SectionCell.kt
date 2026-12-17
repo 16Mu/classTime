@@ -20,7 +20,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wind.ggbond.classtime.data.local.entity.ClassTime
-import com.wind.ggbond.classtime.ui.theme.DesktopTransparencyLevel
 import com.wind.ggbond.classtime.ui.theme.LocalScheduleColors
 import com.wind.ggbond.classtime.ui.theme.wallpaperAwareBackground
 
@@ -30,14 +29,16 @@ fun SectionCellAdaptive(
     classTime: ClassTime? = null,
     isCompact: Boolean = false,
     compactProgress: Float = 0f,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    ink: Int? = null,
+    hideDates: Boolean = false,
 ) {
     val scheduleColors = LocalScheduleColors.current
     val sectionBackground = scheduleColors.sectionBackground
-    val textSecondary = scheduleColors.textSecondary
+    val textSecondary = ink?.let { androidx.compose.ui.graphics.Color(it) } ?: scheduleColors.textSecondary
     val gridLine = scheduleColors.gridLine
 
-    val alpha = lerpFloat(1f, 0.4f, compactProgress)
+    val alpha = 1f
 
     val targetBackground = if (isCompact) gridLine else sectionBackground
     val backgroundColor = lerpColor(sectionBackground, targetBackground, compactProgress)
@@ -47,7 +48,6 @@ fun SectionCellAdaptive(
             .fillMaxWidth()
             .wallpaperAwareBackground(
                 backgroundColor.copy(alpha = 0.65f),
-                desktopLevel = DesktopTransparencyLevel.SEMI_TRANSPARENT
             )
             .padding(horizontal = 2.dp, vertical = 2.dp),
         contentAlignment = Alignment.Center
@@ -62,7 +62,7 @@ fun SectionCellAdaptive(
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.Medium,
                 color = textSecondary.copy(alpha = alpha),
-                fontSize = if (isCompact) 7.sp else 11.sp,
+                fontSize = if (isCompact) 10.sp else 11.sp,
                 textAlign = TextAlign.Center
             )
 
@@ -71,7 +71,7 @@ fun SectionCellAdaptive(
                 Text(
                     text = classTime.startTime.toString(),
                     style = MaterialTheme.typography.labelSmall,
-                    color = textSecondary.copy(alpha = alpha * 0.6f),
+                    color = textSecondary.copy(alpha = alpha),
                     fontSize = 7.sp,
                     textAlign = TextAlign.Center,
                     lineHeight = 8.sp
@@ -79,7 +79,7 @@ fun SectionCellAdaptive(
                 Text(
                     text = classTime.endTime.toString(),
                     style = MaterialTheme.typography.labelSmall,
-                    color = textSecondary.copy(alpha = alpha * 0.6f),
+                    color = textSecondary.copy(alpha = alpha),
                     fontSize = 7.sp,
                     textAlign = TextAlign.Center,
                     lineHeight = 8.sp

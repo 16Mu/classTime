@@ -17,8 +17,8 @@ class ImportValidatorTest {
     @Test
     fun `validateCourses - should pass valid courses`() {
         val courses = listOf(
-            Course(courseName = "高等数学", dayOfWeek = 1, startSection = 1, sectionCount = 2),
-            Course(courseName = "大学英语", dayOfWeek = 2, startSection = 3, sectionCount = 2)
+            Course(courseName = "高等数学", dayOfWeek = 1, startSection = 1, sectionCount = 2, weeks = (1..16).toList()),
+            Course(courseName = "大学英语", dayOfWeek = 2, startSection = 3, sectionCount = 2, weeks = (1..16).toList())
         )
         val result = validator.validateCourses(courses)
         assertTrue(result.isValid)
@@ -79,13 +79,33 @@ class ImportValidatorTest {
     }
 
     @Test
-    fun `validateCourses - should warn about empty weeks`() {
+    fun `validateCourses - should reject empty weeks`() {
         val courses = listOf(
             Course(courseName = "测试", dayOfWeek = 1, startSection = 1, weeks = emptyList(), weekExpression = "")
         )
         val result = validator.validateCourses(courses)
-        assertTrue(result.isValid)
-        assertTrue(result.warnings.any { it.contains("周次信息为空") })
+        assertFalse(result.isValid)
+        assertTrue(result.validCourses.isEmpty())
+        assertEquals(1, result.skippedCourses.size)
+        assertTrue(result.errors.any { it.contains("周次信息为必填字段") })
+    }
+
+    @Test
+    fun `validateCourses - should reject unparsed week expression without week numbers`() {
+        val result = validator.validateCourses(
+            listOf(
+                Course(
+                    courseName = "测试",
+                    dayOfWeek = 1,
+                    startSection = 1,
+                    weeks = emptyList(),
+                    weekExpression = "无法解析的周次"
+                )
+            )
+        )
+
+        assertFalse(result.isValid)
+        assertTrue(result.errors.any { it.contains("周次信息为必填字段") })
     }
 
     @Test
@@ -100,7 +120,7 @@ class ImportValidatorTest {
     @Test
     fun `validateCourses - should warn about high credit`() {
         val courses = listOf(
-            Course(courseName = "测试", dayOfWeek = 1, startSection = 1, credit = 25f)
+            Course(courseName = "测试", dayOfWeek = 1, startSection = 1, weeks = (1..16).toList(), credit = 25f)
         )
         val result = validator.validateCourses(courses)
         assertTrue(result.isValid)
@@ -110,9 +130,9 @@ class ImportValidatorTest {
     @Test
     fun `validateCourses - should skip invalid courses but keep valid ones`() {
         val courses = listOf(
-            Course(courseName = "有效课程", dayOfWeek = 1, startSection = 1),
+            Course(courseName = "有效课程", dayOfWeek = 1, startSection = 1, weeks = (1..16).toList()),
             Course(courseName = "", dayOfWeek = 1, startSection = 1),
-            Course(courseName = "另一有效课程", dayOfWeek = 2, startSection = 3)
+            Course(courseName = "另一有效课程", dayOfWeek = 2, startSection = 3, weeks = (1..16).toList())
         )
         val result = validator.validateCourses(courses)
         assertTrue(result.isValid)

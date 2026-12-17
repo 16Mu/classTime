@@ -6,6 +6,8 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Environment
 import androidx.core.app.NotificationCompat
@@ -20,6 +22,7 @@ import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.*
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -74,6 +77,14 @@ object ApkDownloadManager {
     fun downloadApk(context: Context, url: String, expectedSha256: String? = null) {
         if (downloadJob?.isActive == true) return
 
+        val httpUrl = url.toHttpUrlOrNull()
+        if (httpUrl == null || !httpUrl.isHttps) {
+            AppLogger.w(TAG, "拒绝非 HTTPS 更新下载地址")
+            _downloadState.value = DownloadState.Error("下载失败: 仅支持 HTTPS 下载地址")
+            return
+        }
+        val expectedHash = expectedSha256?.trim()?.takeIf { it.isNotEmpty() }
+
         _downloadState.value = DownloadState.Downloading(0)
         createNotificationChannel(context)
         showNotification(context, 0)
@@ -91,6 +102,12 @@ object ApkDownloadManager {
                 val response = getApiClient(context).newCall(request).execute()
                 if (!response.isSuccessful) {
                     _downloadState.postValue(DownloadState.Error("下载失败: HTTP ${response.code}"))
+                    withContext(Dispatchers.Main) { cancelNotification(context) }
+                    return@launch
+                }
+                if (!response.request.url.isHttps) {
+                    response.close()
+                    _downloadState.postValue(DownloadState.Error("下载失败: 下载地址不是 HTTPS"))
                     withContext(Dispatchers.Main) { cancelNotification(context) }
                     return@launch
                 }
@@ -127,16 +144,26 @@ object ApkDownloadManager {
                     }
                 }
 
-                if (expectedSha256 != null) {
+                if (expectedHash != null) {
                     val actualHash = computeSha256(outputFile)
-                    if (!actualHash.equals(expectedSha256, ignoreCase = true)) {
+                    if (!actualHash.equals(expectedHash, ignoreCase = true)) {
                         outputFile.delete()
-                        AppLogger.e(TAG, "APK完整性校验失败: 期望=$expectedSha256 实际=$actualHash")
+                        AppLogger.e(TAG, "APK完整性校验失败: 期望=$expectedHash 实际=$actualHash")
                         _downloadState.postValue(DownloadState.Error("APK完整性校验失败，文件可能被篡改"))
                         withContext(Dispatchers.Main) { cancelNotification(context) }
                         return@launch
                     }
                     AppLogger.d(TAG, "APK完整性校验通过")
+                }
+
+                try {
+                    verifyApkIdentity(context, outputFile)
+                } catch (e: Exception) {
+                    cleanupPartialFile(outputFile)
+                    AppLogger.e(TAG, "APK 校验失败: ${e.message}")
+                    _downloadState.postValue(DownloadState.Error(e.message ?: "APK 校验失败，请重新下载"))
+                    withContext(Dispatchers.Main) { cancelNotification(context) }
+                    return@launch
                 }
 
                 _downloadState.postValue(DownloadState.Success(outputFile))
@@ -264,7 +291,63 @@ object ApkDownloadManager {
         } else Intent()
     }
 
+    @Suppress("DEPRECATION")
+    private fun verifyApkIdentity(context: Context, file: File) {
+        if (!file.exists() || file.length() == 0L) {
+            throw SecurityException("安装包不存在或为空，请重新下载")
+        }
+
+        val packageManager = context.packageManager
+        val archiveInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            packageManager.getPackageArchiveInfo(file.absolutePath, PackageManager.GET_SIGNING_CERTIFICATES)
+        } else {
+            packageManager.getPackageArchiveInfo(file.absolutePath, PackageManager.GET_SIGNATURES)
+        } ?: throw SecurityException("无法解析安装包，请重新下载")
+
+        if (archiveInfo.packageName != context.packageName) {
+            throw SecurityException("安装包包名不匹配，请从官方渠道下载")
+        }
+
+        val archiveCerts = getCertificateSha256(archiveInfo)
+        val installedCerts = try {
+            val installedInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                packageManager.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+            } else {
+                packageManager.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES)
+            }
+            getCertificateSha256(installedInfo)
+        } catch (e: PackageManager.NameNotFoundException) {
+            throw SecurityException("无法读取已安装应用签名", e)
+        }
+
+        if (archiveCerts.isEmpty() || archiveCerts != installedCerts) {
+            throw SecurityException("安装包签名与已安装应用不一致，请重新下载")
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun getCertificateSha256(packageInfo: PackageInfo): Set<String> {
+        val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            packageInfo.signingInfo?.apkContentsSigners
+        } else {
+            packageInfo.signatures
+        } ?: return emptySet()
+
+        return signatures.mapTo(mutableSetOf<String>()) { signature ->
+            MessageDigest.getInstance("SHA-256")
+                .digest(signature.toByteArray())
+                .joinToString("") { "%02x".format(it) }
+        }
+    }
+
     fun installApk(context: Context, file: File) {
+        try {
+            verifyApkIdentity(context, file)
+        } catch (e: Exception) {
+            cleanupPartialFile(file)
+            AppLogger.e(TAG, "安装前校验失败: ${e.message}")
+            throw SecurityException(e.message ?: "安装包校验失败，请重新下载", e)
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !canRequestInstall(context)) {
             context.startActivity(getInstallPermissionIntent(context))
             return

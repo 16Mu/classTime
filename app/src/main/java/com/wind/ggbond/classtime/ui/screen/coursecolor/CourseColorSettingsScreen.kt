@@ -33,8 +33,9 @@ fun CourseColorSettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
+                colors = com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors(),
                 windowInsets = WindowInsets(0, 0, 0, 0),
-                title = { Text("课程颜色设置") },
+                title = { Text("课程颜色") },
                 navigationIcon = {
                     IconButton(onClick = { navController.navigateUp() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回")
@@ -47,20 +48,17 @@ fun CourseColorSettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(vertical = 16.dp)
         ) {
-            item {
-                HeroSection()
-            }
+
+            if (previewColors.isNotEmpty()) item { PreviewSection(previewColors) }
 
             item {
                 ColorOptionCard(
                     icon = Icons.Default.ColorLens,
                     title = "主题色调",
-                    subtitle = "选择一个主色调，自动生成全套课程配色",
-                    accentColor = Color(0xFF5B9BD5),
                     onClick = { navController.navigate(Screen.ThemeColorSelection.route) }
                 )
             }
@@ -69,8 +67,6 @@ fun CourseColorSettingsScreen(
                 ColorOptionCard(
                     icon = Icons.Default.Shuffle,
                     title = "随机生成",
-                    subtitle = "一键随机重置所有课程的颜色搭配",
-                    accentColor = Color(0xFFF5A864),
                     onClick = { navController.navigate(Screen.RandomColorScheme.route) }
                 )
             }
@@ -79,40 +75,12 @@ fun CourseColorSettingsScreen(
                 ColorOptionCard(
                     icon = Icons.Default.TouchApp,
                     title = "手动选色",
-                    subtitle = "逐一为每门课程手动挑选心仪的颜色",
-                    accentColor = Color(0xFF4DB897),
                     onClick = { navController.navigate(Screen.ManualColorAdjustment.route) }
                 )
             }
 
-            if (previewColors.isNotEmpty()) {
-                item {
-                    PreviewSection(previewColors)
-                }
-            }
-        }
-    }
-}
 
-@Composable
-private fun HeroSection() {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp)
-    ) {
-        Text(
-            text = "让课程表色彩斑斓",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = "选择一种配色方式，让你的课表焕然一新",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        }
     }
 }
 
@@ -120,53 +88,25 @@ private fun HeroSection() {
 private fun ColorOptionCard(
     icon: ImageVector,
     title: String,
-    subtitle: String,
-    accentColor: Color,
     onClick: () -> Unit
 ) {
-    Card(
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        shape = RoundedCornerShape(16.dp),
+        color = if (com.wind.ggbond.classtime.ui.theme.LocalWallpaperEnabled.current) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(4.dp)
-                    .height(48.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(accentColor)
-            )
-            Spacer(modifier = Modifier.width(16.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Icon(
+        ListItem(
+            headlineContent = { Text(title) },
+            leadingContent = { Icon(icon, null, tint = MaterialTheme.colorScheme.primary) },
+            trailingContent = { Icon(
                 Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-            )
-        }
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            ) },
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        )
     }
 }
 
@@ -174,7 +114,7 @@ private fun ColorOptionCard(
 private fun PreviewSection(colors: List<String>) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
-            text = "当前配色预览",
+            text = "当前配色",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.primary

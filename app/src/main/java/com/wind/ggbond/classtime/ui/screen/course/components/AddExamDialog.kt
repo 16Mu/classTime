@@ -29,8 +29,10 @@ fun AddExamDialog(
     totalWeeks: Int,
     onDismiss: () -> Unit,
     onConfirm: (Exam) -> Unit,
-    existingExam: Exam? = null
+    existingExam: Exam? = null,
+    isSaving: Boolean = false
 ) {
+    val isEditing = existingExam?.id?.let { it > 0L } == true
     var examType by remember { mutableStateOf(existingExam?.examType ?: "期末考试") }
     var weekNumber by remember { mutableStateOf(existingExam?.weekNumber ?: currentWeek) }
     var dayOfWeek by remember { mutableStateOf<Int?>(existingExam?.dayOfWeek) }
@@ -53,7 +55,7 @@ fun AddExamDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = if (existingExam != null) "编辑考试" else "添加考试",
+                text = if (isEditing) "编辑考试" else "添加考试",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
             )
@@ -368,6 +370,7 @@ fun AddExamDialog(
         },
         confirmButton = {
             Button(
+                enabled = !isSaving,
                 onClick = {
                     val exam = if (existingExam != null) {
                         existingExam.copy(
@@ -404,11 +407,16 @@ fun AddExamDialog(
                     onConfirm(exam)
                 }
             ) {
-                Text(if (existingExam != null) "保存" else "添加")
+                Text(when {
+                    isSaving && isEditing -> "保存中…"
+                    isSaving -> "添加中…"
+                    isEditing -> "保存"
+                    else -> "添加"
+                })
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = onDismiss, enabled = !isSaving) {
                 Text("取消")
             }
         }

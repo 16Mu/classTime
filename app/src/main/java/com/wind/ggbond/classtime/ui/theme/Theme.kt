@@ -18,17 +18,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
+val LocalAppDarkTheme = staticCompositionLocalOf { false }
+
 /**
  * 全局壁纸状态 CompositionLocal
- * 当用户启用壁纸时，所有使用 WallpaperAwareSurface 的组件会自动变为半透明
+ * 当用户启用壁纸时，页面装饰容器自动透明，实体课程卡片保持可读
  */
-val LocalWallpaperEnabled = staticCompositionLocalOf { false }
 
-val LocalWallpaperAlpha = staticCompositionLocalOf { 1.0f }
 
-val LocalGlassEffectEnabled = staticCompositionLocalOf { true }
 
-val LocalDesktopModeEnabled = staticCompositionLocalOf { false }
 
 /**
  * Light Color Scheme - 温暖米白主题
@@ -40,10 +38,10 @@ private val LightColorScheme = lightColorScheme(
     onPrimaryContainer = OnPrimaryContainer,
     secondary = Secondary,
     onSecondary = Color(0xFF3E2723),
-    secondaryContainer = Color(0xFFFFF3E6),
+    secondaryContainer = Color(0xFFEEE0D0),
     onSecondaryContainer = Color(0xFF3E2723),
     tertiary = Color(0xFFB8956A),
-    onTertiary = Color.White,
+    onTertiary = Color(0xFF3E2723),
     tertiaryContainer = Color(0xFFFFE8CC),
     onTertiaryContainer = Color(0xFF3E2723),
     error = Error,
@@ -53,6 +51,13 @@ private val LightColorScheme = lightColorScheme(
     background = BackgroundLight,
     onBackground = TextPrimary,
     surface = SurfaceLight,
+    surfaceDim = Color(0xFFE8DFD3),
+    surfaceBright = BackgroundLight,
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color(0xFFF7F2EB),
+    surfaceContainer = Color(0xFFF3EDE5),
+    surfaceContainerHigh = Color(0xFFEFE8DE),
+    surfaceContainerHighest = Color(0xFFEAE1D5),
     onSurface = TextPrimary,
     surfaceVariant = SurfaceVariantLight,
     onSurfaceVariant = TextSecondary,
@@ -83,6 +88,13 @@ private val DarkColorScheme = darkColorScheme(
     background = BackgroundDark,
     onBackground = TextPrimaryDark,
     surface = SurfaceDark,
+    surfaceDim = Color(0xFF34231F),
+    surfaceBright = Color(0xFF654F46),
+    surfaceContainerLowest = Color(0xFF30201D),
+    surfaceContainerLow = Color(0xFF48332B),
+    surfaceContainer = Color(0xFF503B32),
+    surfaceContainerHigh = Color(0xFF59443A),
+    surfaceContainerHighest = Color(0xFF634D42),
     onSurface = TextPrimaryDark,
     surfaceVariant = SurfaceVariantDark,
     onSurfaceVariant = TextSecondaryDark,
@@ -122,24 +134,10 @@ fun CourseScheduleTheme(
         else -> LightColorScheme
     }
 
-    // 设置状态栏和导航栏颜色
-    val view = LocalView.current
-    if (!view.isInEditMode) {
-        SideEffect {
-            val window = (view.context as Activity).window
-            window.statusBarColor = Color.Transparent.toArgb()
-            window.navigationBarColor = Color.Transparent.toArgb()
-            
-            val windowInsetsController = WindowCompat.getInsetsController(window, view)
-            windowInsetsController.isAppearanceLightStatusBars = !darkTheme
-            windowInsetsController.isAppearanceLightNavigationBars = !darkTheme
-        }
-    }
-
     // 根据主题选择课表专用颜色方案
     val scheduleColors = when {
-        customDynamicColorScheme != null -> {
-            val cs = customDynamicColorScheme
+        customDynamicColorScheme != null || (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) -> {
+            val cs = colorScheme
             ScheduleColorScheme(
                 background = cs.background,
                 gridLine = cs.outlineVariant,
@@ -154,7 +152,8 @@ fun CourseScheduleTheme(
     }
 
     CompositionLocalProvider(
-        LocalScheduleColors provides scheduleColors
+        LocalScheduleColors provides scheduleColors,
+        LocalAppDarkTheme provides darkTheme,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

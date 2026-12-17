@@ -1,4 +1,4 @@
-﻿package com.wind.ggbond.classtime.ui.screen.profile
+package com.wind.ggbond.classtime.ui.screen.profile
 
 import android.content.Context
 import androidx.navigation.NavController
@@ -36,7 +36,6 @@ class ProfileScreenTest {
     private val testDispatcher = StandardTestDispatcher()
     
     // StateFlows for testing
-    private val glassEffectEnabledFlow = MutableStateFlow(true)
     private val compactModeEnabledFlow = MutableStateFlow(false)
     private val showWeekendEnabledFlow = MutableStateFlow(true)
     private val reminderEnabledFlow = MutableStateFlow(false)
@@ -55,7 +54,6 @@ class ProfileScreenTest {
         context = mockk(relaxed = true)
         
         // Setup StateFlow mocks
-        every { settingsViewModel.glassEffectEnabled } returns glassEffectEnabledFlow
         every { settingsViewModel.compactModeEnabled } returns compactModeEnabledFlow
         every { settingsViewModel.showWeekendEnabled } returns showWeekendEnabledFlow
         every { settingsViewModel.reminderEnabled } returns reminderEnabledFlow
@@ -68,66 +66,6 @@ class ProfileScreenTest {
     fun tearDown() {
         Dispatchers.resetMain()
         clearAllMocks()
-    }
-    
-    /**
-     * Test 1: Bottom bar blur switch state binding
-     * 
-     * Validates: Requirement 7.7
-     * 
-     * Verifies that:
-     * 1. The bottom bar blur switch reflects the current state from ViewModel
-     * 2. Toggling the switch calls the correct ViewModel method
-     * 3. The state update is propagated correctly
-     */
-    @Test
-    fun `bottom bar blur switch should bind to ViewModel state correctly`() = runTest {
-        // Given: Initial state is enabled
-        glassEffectEnabledFlow.value = true
-        
-        // When: User toggles the switch to disabled
-        settingsViewModel.updateGlassEffectEnabled(false)
-        advanceUntilIdle()
-        
-        // Then: ViewModel method should be called with correct value
-        verify(exactly = 1) { settingsViewModel.updateGlassEffectEnabled(false) }
-        
-        // Given: State is now disabled
-        glassEffectEnabledFlow.value = false
-        
-        // When: User toggles the switch back to enabled
-        settingsViewModel.updateGlassEffectEnabled(true)
-        advanceUntilIdle()
-        
-        // Then: ViewModel method should be called with correct value
-        verify(exactly = 1) { settingsViewModel.updateGlassEffectEnabled(true) }
-    }
-    
-    /**
-     * Test 2: Bottom bar blur switch subtitle reflects state
-     * 
-     * Validates: Requirement 7.7
-     * 
-     * Verifies that the subtitle text changes based on the switch state:
-     * - When enabled: "已启用高斯模糊背景"
-     * - When disabled: "已关闭,使用纯色背景"
-     */
-    @Test
-    fun `bottom bar blur switch subtitle should reflect current state`() = runTest {
-        // Given: Bottom bar blur is enabled
-        glassEffectEnabledFlow.value = true
-        
-        // Then: Subtitle should indicate enabled state
-        val enabledSubtitle = "已启用高斯模糊背景"
-        assertTrue("Subtitle should show enabled state", enabledSubtitle.isNotEmpty())
-        
-        // Given: Bottom bar blur is disabled
-        glassEffectEnabledFlow.value = false
-        
-        // Then: Subtitle should indicate disabled state
-        val disabledSubtitle = "已关闭,使用纯色背景"
-        assertTrue("Subtitle should show disabled state", disabledSubtitle.isNotEmpty())
-        assertNotEquals("Subtitles should be different", enabledSubtitle, disabledSubtitle)
     }
     
     /**
@@ -169,31 +107,6 @@ class ProfileScreenTest {
     }
     
     /**
-     * Test 5: Haptic feedback on bottom bar blur toggle
-     * 
-     * Validates: Requirement 14.1
-     * 
-     * Verifies that haptic feedback is triggered when toggling the bottom bar blur switch
-     * 
-     * Note: In actual UI tests, this would verify HapticFeedback.performHapticFeedback() is called.
-     * In unit tests, we verify the ViewModel method is called, which triggers the UI update
-     * that includes haptic feedback.
-     */
-    @Test
-    fun `toggling bottom bar blur switch should trigger haptic feedback`() = runTest {
-        // Given: Bottom bar blur is enabled
-        glassEffectEnabledFlow.value = true
-        
-        // When: User toggles the switch (which should trigger haptic feedback in UI)
-        settingsViewModel.updateGlassEffectEnabled(false)
-        advanceUntilIdle()
-        
-        // Then: ViewModel update method should be called
-        // (In the actual UI, this triggers haptic feedback via HapticFeedback.performHapticFeedback)
-        verify(exactly = 1) { settingsViewModel.updateGlassEffectEnabled(false) }
-    }
-    
-    /**
      * Test 6: Haptic feedback on background & theme navigation
      * 
      * Validates: Requirement 14.1
@@ -217,65 +130,6 @@ class ProfileScreenTest {
     }
     
     /**
-     * Test 7: Multiple bottom bar blur toggles maintain state consistency
-     * 
-     * Validates: Requirement 7.7
-     * 
-     * Verifies that multiple rapid toggles of the bottom bar blur switch
-     * maintain state consistency
-     */
-    @Test
-    fun `multiple bottom bar blur toggles should maintain state consistency`() = runTest {
-        // Given: Initial state
-        glassEffectEnabledFlow.value = true
-        
-        // When: User toggles multiple times
-        settingsViewModel.updateGlassEffectEnabled(false)
-        advanceUntilIdle()
-        glassEffectEnabledFlow.value = false
-        
-        settingsViewModel.updateGlassEffectEnabled(true)
-        advanceUntilIdle()
-        glassEffectEnabledFlow.value = true
-        
-        settingsViewModel.updateGlassEffectEnabled(false)
-        advanceUntilIdle()
-        glassEffectEnabledFlow.value = false
-        
-        // Then: Each toggle should be recorded
-        verify(exactly = 1) { settingsViewModel.updateGlassEffectEnabled(false) }
-        verify(exactly = 1) { settingsViewModel.updateGlassEffectEnabled(true) }
-        verify(exactly = 2) { settingsViewModel.updateGlassEffectEnabled(false) }
-        
-        // And: Final state should be disabled
-        assertEquals(false, glassEffectEnabledFlow.value)
-    }
-    
-    /**
-     * Test 8: Bottom bar blur state persists across configuration changes
-     * 
-     * Validates: Requirement 7.7
-     * 
-     * Verifies that the bottom bar blur state is maintained through ViewModel
-     * (which survives configuration changes)
-     */
-    @Test
-    fun `bottom bar blur state should persist through ViewModel`() = runTest {
-        // Given: User has set bottom bar blur to disabled
-        glassEffectEnabledFlow.value = false
-        settingsViewModel.updateGlassEffectEnabled(false)
-        advanceUntilIdle()
-        
-        // When: Configuration change occurs (simulated by keeping ViewModel)
-        // The ViewModel retains the state
-        val currentState = glassEffectEnabledFlow.value
-        
-        // Then: State should still be disabled
-        assertEquals(false, currentState)
-        verify(exactly = 1) { settingsViewModel.updateGlassEffectEnabled(false) }
-    }
-    
-    /**
      * Test 9: Background & theme item displays correct subtitle
      * 
      * Validates: Requirement 7.7
@@ -292,38 +146,5 @@ class ProfileScreenTest {
             expectedSubtitle.contains("背景") && expectedSubtitle.contains("视频") && expectedSubtitle.contains("配色"))
     }
     
-    /**
-     * Test 10: All display preference switches work independently
-     * 
-     * Validates: Requirement 7.7
-     * 
-     * Verifies that toggling one switch doesn't affect other switches
-     */
-    @Test
-    fun `display preference switches should work independently`() = runTest {
-        // Given: Initial states
-        compactModeEnabledFlow.value = false
-        showWeekendEnabledFlow.value = true
-        glassEffectEnabledFlow.value = true
-        
-        // When: Toggle bottom bar blur
-        settingsViewModel.updateGlassEffectEnabled(false)
-        advanceUntilIdle()
-        glassEffectEnabledFlow.value = false
-        
-        // Then: Other switches should remain unchanged
-        assertEquals(false, compactModeEnabledFlow.value)
-        assertEquals(true, showWeekendEnabledFlow.value)
-        assertEquals(false, glassEffectEnabledFlow.value)
-        
-        // When: Toggle compact mode
-        settingsViewModel.updateCompactModeEnabled(true)
-        advanceUntilIdle()
-        compactModeEnabledFlow.value = true
-        
-        // Then: Other switches should remain unchanged
-        assertEquals(true, compactModeEnabledFlow.value)
-        assertEquals(true, showWeekendEnabledFlow.value)
-        assertEquals(false, glassEffectEnabledFlow.value)
-    }
+
 }

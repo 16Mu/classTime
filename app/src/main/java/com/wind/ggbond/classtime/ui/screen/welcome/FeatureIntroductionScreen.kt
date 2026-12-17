@@ -29,11 +29,7 @@ import kotlinx.coroutines.launch
 /**
  * 功能亮点介绍页面
  * 
- * 采用可滑动的卡片式设计，展示应用的4个核心功能：
- * 1. 自动更新课表 - 避免因调课旷课（重点功能）
- * 2. 临时调课管理 - 灵活调整课表（重点功能）
- * 3. 一键导入课表 - 支持110+所高校
- * 4. 本地数据隐私 - 军用级加密保护
+ * 展示教务导入、临时调课、文件传输和本地课表管理。
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -84,52 +80,28 @@ fun FeatureIntroductionScreen(
             ) { page ->
                 when (page) {
                     0 -> FeaturePage(
-                        icon = Icons.Default.Refresh,
+                        icon = Icons.Default.School,
                         iconColor = MaterialTheme.colorScheme.primary,
-                        title = "智能自动更新",
-                        subtitle = "告别旷课烦恼",
-                        description = "每次打开应用自动检测课表变化\n实时发现调课、换教室等变动\n再也不用担心错过课程",
-                        highlights = listOf(
-                            "🎯 自动检测调课通知" to "后台智能监控，无需手动刷新",
-                            "⚡ 快速更新" to "使用保存的登录凭证，秒级完成",
-                            "📊 详细日志" to "每次更新都有完整记录可查询"
-                        )
+                        title = "教务导入",
+                        description = "在工具页选择学校\n登录教务网页后预览并导入课表"
                     )
                     1 -> FeaturePage(
                         icon = Icons.Default.Edit,
                         iconColor = MaterialTheme.colorScheme.tertiary,
-                        title = "临时调课管理",
-                        subtitle = "灵活掌控课表",
-                        description = "轻松应对临时调课情况\n手动设置课程时间调整\n自动标记并同步到日历",
-                        highlights = listOf(
-                            "✏️ 一键调课" to "长按课程卡片即可设置临时调课",
-                            "🔄 自动识别" to "系统检测到调课自动生成记录",
-                            "📅 日历同步" to "调课信息自动更新到导出的日历"
-                        )
+                        title = "临时调课",
+                        description = "长按课程卡片设置调课\n在调课记录中查看或恢复"
                     )
                     2 -> FeaturePage(
-                        icon = Icons.Default.School,
+                        icon = Icons.Default.QrCode,
                         iconColor = MaterialTheme.colorScheme.secondary,
-                        title = "一键导入课表",
-                        subtitle = "全国高校通用",
-                        description = "支持110+所高校教务系统\n自动识别并导入课程安排\n告别手动输入的烦恼",
-                        highlights = listOf(
-                            "🏫 覆盖广泛" to "正方、强智、青果等主流教务系统",
-                            "🔐 安全登录" to "WebView内登录，不保存明文密码",
-                            "⚙️ 智能解析" to "自动识别课表格式并完美导入"
-                        )
+                        title = "课表传输",
+                        description = "从文件导入课表\n也可面对面扫码接收同学的课表"
                     )
                     3 -> FeaturePage(
                         icon = Icons.Default.Lock,
                         iconColor = MaterialTheme.colorScheme.error,
-                        title = "隐私安全保护",
-                        subtitle = "数据只属于你",
-                        description = "所有数据存储在本地设备\n账号密码军用级AES-256加密\n卸载即完全删除，无云端备份",
-                        highlights = listOf(
-                            "🛡️ 本地存储" to "不上传任何数据到外部服务器",
-                            "🔒 加密保护" to "登录凭证使用AES-256-GCM加密",
-                            "🗑️ 一键清除" to "随时导出备份或完全清空数据"
-                        )
+                        title = "本地课表",
+                        description = "导入的课表保存在设备上\n可随时编辑、导出和分享"
                     )
                 }
             }
@@ -186,7 +158,8 @@ fun FeatureIntroductionScreen(
                                     pagerState.animateScrollToPage(pagerState.currentPage - 1)
                                 }
                             },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                         ) {
                             Icon(
                                 Icons.AutoMirrored.Filled.ArrowBack,
@@ -194,7 +167,7 @@ fun FeatureIntroductionScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(4.dp))
-                            Text("上一步")
+                            Text("上一步", maxLines = 1)
                         }
                     } else {
                         Spacer(Modifier.weight(1f))
@@ -211,15 +184,18 @@ fun FeatureIntroductionScreen(
                                 }
                             }
                         },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                     ) {
-                        Text(if (isLastPage) "开始使用" else "下一步")
-                        Spacer(Modifier.width(4.dp))
-                        Icon(
-                            if (isLastPage) Icons.Default.Check else Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        Text(if (isLastPage) "开始使用" else "下一步", maxLines = 1)
+                        if (!isLastPage) {
+                            Spacer(Modifier.width(4.dp))
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -235,9 +211,7 @@ private fun FeaturePage(
     icon: ImageVector,
     iconColor: Color,
     title: String,
-    subtitle: String,
-    description: String,
-    highlights: List<Pair<String, String>>
+    description: String
 ) {
     Column(
         modifier = Modifier
@@ -300,17 +274,6 @@ private fun FeaturePage(
             textAlign = TextAlign.Center
         )
         
-        Spacer(Modifier.height(8.dp))
-        
-        // 副标题
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.titleMedium,
-            color = iconColor,
-            fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center
-        )
-        
         Spacer(Modifier.height(16.dp))
         
         // 描述文字
@@ -322,48 +285,6 @@ private fun FeaturePage(
             lineHeight = MaterialTheme.typography.bodyLarge.lineHeight * 1.5f
         )
         
-        Spacer(Modifier.height(32.dp))
-        
-        // 功能亮点列表
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            highlights.forEach { (emoji, detail) ->
-                HighlightItem(emoji = emoji, detail = detail)
-            }
-        }
-    }
-}
-
-/**
- * 功能亮点条目
- */
-@Composable
-private fun HighlightItem(
-    emoji: String,
-    detail: String
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh
-    ) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = emoji,
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(end = 12.dp)
-            )
-            Text(
-                text = detail,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-        }
     }
 }
 

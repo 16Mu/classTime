@@ -24,6 +24,8 @@ fun AppDialog(
         onDismissRequest = onDismissRequest,
         modifier = modifier,
         shape = MaterialTheme.shapes.large,
+        containerColor = com.wind.ggbond.classtime.ui.theme.wallpaperDialogColor(),
+        tonalElevation = 0.dp,
         title = title,
         text = {
             Column(

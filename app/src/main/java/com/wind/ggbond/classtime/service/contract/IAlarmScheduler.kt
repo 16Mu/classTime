@@ -30,6 +30,8 @@ interface IAlarmScheduler {
 
     suspend fun toggleSingleReminder(reminder: Reminder, enabled: Boolean)
 
+    suspend fun deleteSingleReminder(reminder: Reminder)
+
     suspend fun getTodayReminders(): List<Reminder>
 
     suspend fun getUpcomingReminders(): List<Reminder>

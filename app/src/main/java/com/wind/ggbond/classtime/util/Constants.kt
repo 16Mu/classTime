@@ -46,7 +46,7 @@ object Constants {
     object UI {
         // GridWeekView
         const val GRID_MIN_DISPLAYED_SECTIONS = 12  // 默认显示12节课（如果实际课程超过12节会自动扩展）
-        const val COMPACT_MODE_EMPTY_WEIGHT = 0.015f  // 紧凑模式下空节次/列的权重
+        const val COMPACT_MODE_EMPTY_WEIGHT = 0.015f  // 课程聚焦开启时，空节次/列的权重
         
         // 缓存
         const val LRU_CACHE_MAX_SIZE = 10
@@ -76,14 +76,6 @@ object Constants {
     }
     
     /**
-     * Cookie相关常量
-     */
-    object Cookie {
-        const val DEFAULT_LIFETIME_HOURS = 24L
-        const val CLEANUP_INTERVAL_HOURS = 6L
-    }
-    
-    /**
      * 数据库相关常量
      */
     object Database {
@@ -94,19 +86,6 @@ object Constants {
         const val BACKUP_RETENTION_DAYS = 7
     }
 
-    object Export {
-        const val BASE_DIR_NAME = "classTimeOutput"
-        const val CSV_SUBDIR = "csv"
-        const val HTML_SUBDIR = "html"
-        const val JSON_SUBDIR = "json"
-        const val ICS_SUBDIR = "ics"
-        const val TXT_SUBDIR = "txt"
-        const val CURRENT_EXPORT_VERSION = "3.0"
-        const val LEGACY_EXPORT_VERSION_2_0 = "2.0"
-        const val LEGACY_EXPORT_VERSION_1_0 = "1.0"
-        const val MAX_BACKWARD_COMPAT_VERSIONS = 3
-    }
-    
     /**
      * WorkManager相关常量
      */

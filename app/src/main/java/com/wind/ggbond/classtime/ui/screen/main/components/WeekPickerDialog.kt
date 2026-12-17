@@ -55,9 +55,9 @@ fun WeekPickerDialog(
                 .padding(horizontal = 32.dp),
             shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surface
+                containerColor = com.wind.ggbond.classtime.ui.theme.wallpaperPanelColor()
             ),
-            elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
             Column(
                 modifier = Modifier

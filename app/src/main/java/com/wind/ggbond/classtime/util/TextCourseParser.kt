@@ -140,40 +140,34 @@ class TextCourseParser @Inject constructor() {
             }
         }
         
-        // 合并周次信息，去除换行符
-        val combinedWeekText = allWeekLines.joinToString("").replace("\n", "")
+        // 合并周次信息：按行整理，行首的 (单)/(双) 标记应用到该行每个逗号段，避免与上一行粘连
+        val combinedWeekText = allWeekLines
+            .map { normalizeWeekLine(it) }
+            .filter { it.isNotEmpty() }
+            .joinToString(",")
         
-        for ((index, line) in otherLines.withIndex()) {
-            val trimmedLine = line
-            
-            // 第一行通常是课程名称
-            if (index == 0) {
-                courseName = extractCourseName(trimmedLine)
-                continue
+        // 节次信息常与周次写在同一行（如 "(1-2节)1-16周"），需在拆分周次前从全部行中提取。
+        val sectionMatch = Regex("\\((\\d+)-(\\d+)节\\)").find(text)
+        if (sectionMatch != null) {
+            sectionExpression = "${sectionMatch.groupValues[1]}-${sectionMatch.groupValues[2]}节"
+        }
+
+        if (otherLines.isNotEmpty()) {
+            courseName = extractCourseName(otherLines.first())
+        }
+
+        // 教务系统复制的字段可能跨行折断（如行尾"教师"、下一行开头":李兢"），
+        // 因此把课程名之外的行拼成一段再按字段边界提取。
+        val fieldText = otherLines.drop(1).joinToString("")
+        if (fieldText.isNotEmpty()) {
+            if (fieldText.contains("场地:") || fieldText.contains("场地：")) {
+                classroom = extractField(fieldText, "场地")
             }
-            
-            // 提取节次 (1-2节)
-            if (trimmedLine.contains(Regex("\\(\\d+-\\d+节\\)"))) {
-                val sectionMatch = Regex("\\((\\d+)-(\\d+)节\\)").find(trimmedLine)
-                if (sectionMatch != null) {
-                    sectionExpression = "${sectionMatch.groupValues[1]}-${sectionMatch.groupValues[2]}节"
-                }
+            if (fieldText.contains("教师:") || fieldText.contains("教师：")) {
+                teacher = extractField(fieldText, "教师")
             }
-            
-            // 提取教室 场地:xxx 或 场地：xxx
-            if (trimmedLine.contains("场地:") || trimmedLine.contains("场地：")) {
-                classroom = extractField(trimmedLine, "场地")
-            }
-            
-            // 提取教师 教师:xxx 或 教师：xxx
-            if (trimmedLine.contains("教师:") || trimmedLine.contains("教师：")) {
-                teacher = extractField(trimmedLine, "教师")
-            }
-            
-            // 提取学分 学分:xxx 或 学分：xxx
-            if (trimmedLine.contains("学分:") || trimmedLine.contains("学分：")) {
-                val creditStr = extractField(trimmedLine, "学分")
-                credit = creditStr.toFloatOrNull() ?: 0f
+            if (fieldText.contains("学分:") || fieldText.contains("学分：")) {
+                credit = extractField(fieldText, "学分").toFloatOrNull() ?: 0f
             }
         }
         
@@ -261,6 +255,35 @@ class TextCourseParser @Inject constructor() {
         return cleaned
     }
     
+    /**
+     * 整理单行周次表达式：
+     * - 只保留 "/" 前的周次部分
+     * - 行首 (单)/(双)（含全角）标记应用到该行每个逗号段
+     */
+    private fun normalizeWeekLine(line: String): String {
+        val weekPart = line.substringBefore("/").trim()
+        if (weekPart.isEmpty()) return ""
+
+        val leadingMarker = Regex("^[（(]\\s*([单双])\\s*周?\\s*[)）]\\s*[,，]?").find(weekPart)
+        val marker = leadingMarker?.groupValues?.get(1)
+        val body = if (leadingMarker != null) {
+            weekPart.substring(leadingMarker.range.last + 1)
+        } else {
+            weekPart
+        }
+
+        return body.split(Regex("[,，]"))
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .joinToString(",") { segment ->
+                if (marker != null && !segment.contains("单") && !segment.contains("双")) {
+                    "$segment($marker)"
+                } else {
+                    segment
+                }
+            }
+    }
+
     /**
      * 提取指定字段值
      * 例如：extractField("场地:4304机房", "场地") -> "4304机房"

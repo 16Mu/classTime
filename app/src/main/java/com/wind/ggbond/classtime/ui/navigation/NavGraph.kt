@@ -3,13 +3,13 @@ package com.wind.ggbond.classtime.ui.navigation
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.runtime.Composable
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.wind.ggbond.classtime.ui.screen.main.MainScreen
-import com.wind.ggbond.classtime.ui.theme.BackgroundThemeManager
 
 /**
  * 应用导航图（支持共享元素转场 + 底部Tab导航）
@@ -19,17 +19,23 @@ import com.wind.ggbond.classtime.ui.theme.BackgroundThemeManager
 fun NavGraph(
     navController: NavHostController,
     sharedTransitionScope: SharedTransitionScope,
-    backgroundThemeManager: BackgroundThemeManager,
-    courseColors: List<String> = emptyList(),
     startDestination: String = BottomNavItem.Schedule.route
 ) {
     NavHost(
         navController = navController,
         startDestination = startDestination,
-        enterTransition = { defaultEnterTransition() },
-        exitTransition = { defaultExitTransition() },
-        popEnterTransition = { defaultPopEnterTransition() },
-        popExitTransition = { defaultPopExitTransition() }
+        enterTransition = {
+            if (isToolsSchoolTransition()) fadeIn(tween(160, easing = LinearOutSlowInEasing)) else defaultEnterTransition()
+        },
+        exitTransition = {
+            if (isToolsSchoolTransition()) fadeOut(tween(120)) else defaultExitTransition()
+        },
+        popEnterTransition = {
+            if (isToolsSchoolTransition()) fadeIn(tween(160, easing = LinearOutSlowInEasing)) else defaultPopEnterTransition()
+        },
+        popExitTransition = {
+            if (isToolsSchoolTransition()) fadeOut(tween(120)) else defaultPopExitTransition()
+        }
     ) {
         // ==================== 底部Tab页面 ====================
         // 引导页已移至 MainActivity 顶层拦截，不再作为导航路由
@@ -40,8 +46,6 @@ fun NavGraph(
         ) {
             MainScreen(
                 navController = navController,
-                backgroundThemeManager = backgroundThemeManager,
-                courseColors = courseColors
             )
         }
 
@@ -78,9 +82,7 @@ fun NavGraph(
             val refresh = backStackEntry.arguments?.getBoolean("refresh") ?: false
             MainScreen(
                 navController = navController,
-                backgroundThemeManager = backgroundThemeManager,
-                forceRefresh = refresh,
-                courseColors = courseColors
+                forceRefresh = refresh
             )
         }
         
@@ -150,15 +152,8 @@ fun NavGraph(
             val startSection = backStackEntry.arguments?.getInt("startSection")?.takeIf { it > 0 }
             val sectionCount = backStackEntry.arguments?.getInt("sectionCount")?.takeIf { it > 0 }
             val weekNumber = backStackEntry.arguments?.getInt("weekNumber")?.takeIf { it > 0 }
-            // 获取课程名称参数，用于预填充（添加新时间段场景）
-            val courseName = backStackEntry.arguments?.getString("courseName")?.takeIf { it.isNotEmpty() }?.let {
-                // URL解码课程名称
-                try {
-                    java.net.URLDecoder.decode(it, "UTF-8")
-                } catch (_: Exception) {
-                    it
-                }
-            }
+            // Navigation 已按 URI 语义解码参数；不要再次解码字面百分号序列。
+            val courseName = backStackEntry.arguments?.getString("courseName")?.takeIf { it.isNotEmpty() }
             com.wind.ggbond.classtime.ui.screen.course.CourseEditScreen(
                 navController = navController,
                 courseId = courseId,
@@ -241,43 +236,39 @@ fun NavGraph(
         composable(Screen.TimetableSettings.route) {
             com.wind.ggbond.classtime.ui.screen.settings.TimetableSettingsScreen(navController)
         }
+
+        composable(Screen.CourseCardStyle.route) {
+            com.wind.ggbond.classtime.ui.screen.settings.CourseCardStyleScreen(navController)
+        }
         
+        composable(Screen.About.route) {
+            com.wind.ggbond.classtime.ui.screen.profile.AboutScreen(navController)
+        }
+
         // 导入课表
         composable(Screen.ImportSchedule.route) {
-            com.wind.ggbond.classtime.ui.screen.scheduleimport.ImportScheduleScreen(navController)
+            com.wind.ggbond.classtime.ui.screen.scheduleimport.ScheduleImportScreen(navController)
+        }
+
+        composable(Screen.JsonImport.route) {
+            com.wind.ggbond.classtime.ui.screen.scheduleimport.TransferImportScreen(navController)
         }
         
         // 学校选择
         composable(Screen.SchoolSelection.route) {
-            com.wind.ggbond.classtime.ui.screen.scheduleimport.SchoolSelectionScreen(navController)
+            com.wind.ggbond.classtime.ui.screen.scheduleimport.ShiguangImportScreen(navController)
         }
         
-        // 智能WebView导入（推荐方式）⭐
-        composable(
-            route = Screen.SmartWebViewImport.route,
-            arguments = listOf(navArgument("schoolId") { type = NavType.StringType })
-        ) { backStackEntry ->
-            val schoolId = backStackEntry.arguments?.getString("schoolId") ?: ""
-            com.wind.ggbond.classtime.ui.screen.scheduleimport.SmartWebViewImportScreen(navController, schoolId)
+        composable(Screen.ScheduleQr.route) {
+            com.wind.ggbond.classtime.ui.screen.scheduleimport.ScheduleQrScreen(navController)
         }
-        
-        // WebView 登录（旧方式，保留）
-        composable(
-            route = Screen.WebViewLogin.route,
-            arguments = listOf(navArgument("schoolId") { type = NavType.StringType })
-        ) { backStackEntry ->
-            val schoolId = backStackEntry.arguments?.getString("schoolId") ?: ""
-            com.wind.ggbond.classtime.ui.screen.scheduleimport.WebViewLoginScreen(navController, schoolId)
+        composable(Screen.ScheduleQrScan.route) {
+            com.wind.ggbond.classtime.ui.screen.scheduleimport.ScheduleQrScanScreen(navController)
         }
-        
+
         // 调课记录管理
         composable(Screen.AdjustmentManagement.route) {
             com.wind.ggbond.classtime.ui.screen.adjustment.AdjustmentManagementScreen(navController)
-        }
-        
-        // 自动更新设置
-        composable(Screen.AutoUpdateSettings.route) {
-            com.wind.ggbond.classtime.ui.screen.settings.AutoUpdateSettingsScreen(navController)
         }
         
         // 手动批量创建课程
@@ -288,6 +279,10 @@ fun NavGraph(
         // 课程提醒设置（二级页面）
         composable(Screen.ReminderSettings.route) {
             com.wind.ggbond.classtime.ui.screen.reminder.ReminderSettingsScreen(navController)
+        }
+
+        composable(Screen.ShiguangAutoSync.route) {
+            com.wind.ggbond.classtime.ui.screen.settings.ShiguangAutoSyncScreen(navController)
         }
         
         // 提醒管理（查看所有提醒列表）
@@ -339,11 +334,7 @@ fun NavGraph(
             route = Screen.CourseColorPicker.route,
             arguments = listOf(navArgument("courseName") { type = NavType.StringType })
         ) { backStackEntry ->
-            val courseName = try {
-                java.net.URLDecoder.decode(backStackEntry.arguments?.getString("courseName") ?: "", "UTF-8")
-            } catch (_: Exception) {
-                backStackEntry.arguments?.getString("courseName") ?: ""
-            }
+            val courseName = backStackEntry.arguments?.getString("courseName") ?: ""
             com.wind.ggbond.classtime.ui.screen.coursecolor.CourseColorPickerScreen(
                 navController = navController,
                 courseName = courseName
@@ -352,8 +343,16 @@ fun NavGraph(
     }
 }
 
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.isToolsSchoolTransition(): Boolean {
+    val from = initialState.destination.route
+    val to = targetState.destination.route
+    val tools = BottomNavItem.Tools.route
+    val school = Screen.SchoolSelection.route
+    return (from == tools && to == school) || (from == school && to == tools)
+}
+
 /**
- * 默认进入动画 - 一镜到底的淡入+上滑
+ * 默认进入动画 - 横向滑入并淡入
  */
 private const val ANIM_ENTER = 300
 private const val ANIM_EXIT = 200
@@ -364,20 +363,17 @@ private const val ANIM_SLIDE = 350
 private fun defaultEnterTransition(): EnterTransition {
     return fadeIn(
         animationSpec = tween(ANIM_ENTER, easing = FastOutSlowInEasing)
-    ) + slideInVertically(
-        initialOffsetY = { it / 20 },
+    ) + slideInHorizontally(
+        initialOffsetX = { it / 6 },
         animationSpec = tween(ANIM_SLIDE, easing = FastOutSlowInEasing)
-    ) + scaleIn(
-        initialScale = 0.95f,
-        animationSpec = tween(ANIM_ENTER, easing = FastOutSlowInEasing)
     )
 }
 
 private fun defaultExitTransition(): ExitTransition {
     return fadeOut(
         animationSpec = tween(ANIM_EXIT, easing = FastOutLinearInEasing)
-    ) + scaleOut(
-        targetScale = 0.96f,
+    ) + slideOutHorizontally(
+        targetOffsetX = { -it / 12 },
         animationSpec = tween(ANIM_EXIT, easing = FastOutLinearInEasing)
     )
 }
@@ -385,8 +381,8 @@ private fun defaultExitTransition(): ExitTransition {
 private fun defaultPopEnterTransition(): EnterTransition {
     return fadeIn(
         animationSpec = tween(ANIM_POP_ENTER, easing = LinearOutSlowInEasing)
-    ) + scaleIn(
-        initialScale = 0.96f,
+    ) + slideInHorizontally(
+        initialOffsetX = { -it / 12 },
         animationSpec = tween(ANIM_POP_ENTER, easing = LinearOutSlowInEasing)
     )
 }
@@ -394,12 +390,8 @@ private fun defaultPopEnterTransition(): EnterTransition {
 private fun defaultPopExitTransition(): ExitTransition {
     return fadeOut(
         animationSpec = tween(ANIM_POP_EXIT, easing = FastOutLinearInEasing)
-    ) + slideOutVertically(
-        targetOffsetY = { it / 20 },
-        animationSpec = tween(ANIM_SLIDE, easing = FastOutLinearInEasing)
-    ) + scaleOut(
-        targetScale = 0.95f,
+    ) + slideOutHorizontally(
+        targetOffsetX = { it / 6 },
         animationSpec = tween(ANIM_POP_EXIT, easing = FastOutLinearInEasing)
     )
 }
-

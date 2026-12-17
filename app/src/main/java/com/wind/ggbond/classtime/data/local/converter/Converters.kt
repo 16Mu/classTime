@@ -31,22 +31,6 @@ class Converters {
         }
     }
     
-    // Map<String, String> 转换
-    @TypeConverter
-    fun fromStringMap(value: Map<String, String>?): String {
-        return gson.toJson(value ?: emptyMap<String, String>())
-    }
-    
-    @TypeConverter
-    fun toStringMap(value: String): Map<String, String> {
-        val type = object : TypeToken<Map<String, String>>() {}.type
-        return try {
-            gson.fromJson(value, type) ?: emptyMap()
-        } catch (e: Exception) {
-            emptyMap()
-        }
-    }
-    
     // LocalDate 转换
     @TypeConverter
     fun fromLocalDate(value: LocalDate?): String? {

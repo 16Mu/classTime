@@ -3,7 +3,9 @@
     <include domain="sharedpref" path="."/>
     <include domain="database" path="."/>
     <include domain="file" path="."/>
-    <!-- 排除加密凭据文件（设备绑定密钥，恢复到新设备会崩溃） -->
+    <!-- 自动同步开关对应不参与备份的本地绑定，避免恢复为无绑定却已开启。 -->
+    <exclude domain="sharedpref" path="shiguang_auto_sync.xml"/>
+    <!-- 排除旧版遗留的教务凭据，防止跨设备恢复。 -->
     <exclude domain="sharedpref" path="secure_credentials.xml"/>
     <exclude domain="sharedpref" path="secure_cookies.xml"/>
     <exclude domain="sharedpref" path="auto_login_prefs.xml"/>

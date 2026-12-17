@@ -35,6 +35,7 @@ fun TimetableSettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
+                colors = com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors(),
                 // 外层 Scaffold 已处理状态栏 insets，此处置空避免双重添加
                 windowInsets = WindowInsets(0, 0, 0, 0),
                 title = { Text("课表配置") },
@@ -96,7 +97,7 @@ fun TimetableSettingsScreen(
                     }
                 )
             }
-            
+
             item {
                 TimetableSettingsRowItem(
                     icon = Icons.Default.SwapHoriz,

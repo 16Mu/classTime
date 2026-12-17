@@ -5,12 +5,17 @@
     <!-- 网络权限 -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- 面对面接收在打开扫一扫时申请相机权限。 -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
     
     <!-- 通知权限 (Android 13+) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     
     <!-- 全屏通知权限 (用于悬浮通知) -->
-    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     
     <!-- 震动权限 (用于通知震动) -->
     <uses-permission android:name="android.permission.VIBRATE" />
@@ -24,17 +29,11 @@
     
     <!-- 唤醒设备权限（用于 AlarmManager） -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    
-    <!-- 前台服务权限 (Android 9.0+) -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
-    
-    <!-- 桌面小组件绑定权限 (Android 12+ 必须，否则 requestPinAppWidget 无效) -->
-    <uses-permission android:name="android.permission.REQUEST_BIND_WIDGETS" />
+
+    <!-- 当前工作器不使用前台执行，移除 WorkManager 合并进来的可选前台服务权限。 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove" />
     
     <!-- 文件访问权限 -->
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
-        android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28"
         tools:ignore="ScopedStorage" />
@@ -55,6 +54,11 @@
         android:usesCleartextTraffic="true"
         android:networkSecurityConfig="@xml/network_security_config"
         tools:targetApi="31">
+
+        <!-- 与上面的权限一致：当前没有 Worker 调用 setForeground。 -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            tools:node="remove" />
         
         <activity
             android:name=".MainActivity"
@@ -73,13 +77,6 @@
             </intent-filter>
         </activity>
         
-        <!-- 悬浮窗更新Activity -->
-        <activity
-            android:name=".ui.screen.update.FloatingUpdateActivity"
-            android:exported="false"
-            android:theme="@android:style/Theme.Material.Light.Dialog"
-            android:excludeFromRecents="true"
-            android:launchMode="singleTask" />
 
         
         <!-- ✅ 禁用默认的WorkManager初始化，使用自定义配置 -->
@@ -106,18 +103,6 @@
                 android:resource="@xml/file_paths" />
         </provider>
         
-        <!-- 保活前台服务 -->
-        <service
-            android:name=".service.KeepAliveService"
-            android:enabled="true"
-            android:exported="false"
-            android:stopWithTask="false"
-            android:foregroundServiceType="dataSync">
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="课程提醒保活服务" />
-        </service>
-        
         <!-- 后台测试通知接收器 -->
         <receiver
             android:name=".ui.screen.course.BackgroundTestReceiver"
@@ -125,15 +110,8 @@
             android:exported="false">
         </receiver>
         
-        <!-- AlarmManager 课程提醒接收器 -->
-        <receiver
-            android:name=".receiver.AlarmReminderReceiver"
-            android:enabled="true"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="com.wind.ggbond.classtime.COURSE_REMINDER" />
-            </intent-filter>
-        </receiver>
+        <!-- 统一课表提醒接收器 -->
+        <receiver android:name=".receiver.CourseReminderReceiver" android:exported="false" />
         
         <!-- 开机启动接收器 -->
         <receiver
@@ -142,13 +120,27 @@
             android:exported="true">
             <intent-filter android:priority="1000">
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
-                <action android:name="android.intent.action.PACKAGE_REPLACED" />
-                <data android:scheme="package" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
         
-        <!-- 今日课程桌面小组件 -->
+        <activity android:name=".widget.DayWidgetSettingsActivity" android:exported="true">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" /></intent-filter>
+        </activity>
+        <receiver android:name=".widget.WidgetClockReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+        <!-- 日课表与兼容入口 -->
         <receiver
             android:name=".widget.TodayCourseWidgetReceiver"
             android:enabled="true"
@@ -178,7 +170,7 @@
                 android:resource="@xml/next_class_widget_info" />
         </receiver>
 
-        <!-- 4x4 大尺寸今日课程桌面小组件 (RemoteViews 实现) -->
+        <!-- 旧大尺寸组件兼容入口 -->
         <receiver
             android:name=".widget.LargeTodayCourseWidgetProvider"
             android:enabled="true"
@@ -193,12 +185,7 @@
                 android:resource="@xml/large_today_course_widget_info" />
         </receiver>
 
-        <!-- 4x4 大尺寸小组件 ListView 数据服务 -->
-        <service
-            android:name=".widget.LargeTodayCourseWidgetService"
-            android:enabled="true"
-            android:exported="false"
-            android:permission="android.permission.BIND_REMOTEVIEWS" />
+
 
         <!-- 紧凑列表桌面小组件 -->
         <receiver
@@ -245,7 +232,7 @@
                 android:resource="@xml/week_grid_view_widget_info" />
         </receiver>
 
-        <!-- 智能课表(今日/明日切换)桌面小组件 -->
+        <!-- 旧自动日期组件兼容入口 -->
         <receiver
             android:name=".widget.TomorrowCourseWidgetReceiver"
             android:enabled="true"
@@ -261,14 +248,7 @@
         </receiver>
 
         <!-- 小组件固定回调接收器 -->
-        <receiver
-            android:name=".widget.WidgetPinCallbackReceiver"
-            android:enabled="true"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
-            </intent-filter>
-        </receiver>
+        <receiver android:name=".widget.WidgetPinCallbackReceiver" android:exported="false" />
 
         <!-- 课表数据变更接收器 -->
         <receiver
@@ -282,6 +262,3 @@
     </application>
 
 </manifest>
-
-
-

@@ -83,15 +83,13 @@ fun CourseEditScreen(
     LaunchedEffect(saveState) {
         when (val state = saveState) {
             is SaveState.Success -> {
-                snackbarHostState.showSnackbar(
-                    message = state.message,
-                    duration = SnackbarDuration.Short
-                )
-                navController.navigate(com.wind.ggbond.classtime.ui.navigation.Screen.Main.createRoute(refresh = true)) {
-                    popUpTo(com.wind.ggbond.classtime.ui.navigation.BottomNavItem.Schedule.route) {
-                        inclusive = true
+                val previous = navController.previousBackStackEntry
+                previous?.savedStateHandle?.set("course_saved", state.message)
+                viewModel.resetSaveState()
+                if (!navController.popBackStack()) {
+                    navController.navigate(com.wind.ggbond.classtime.ui.navigation.BottomNavItem.Schedule.route) {
+                        launchSingleTop = true
                     }
-                    launchSingleTop = true
                 }
             }
             is SaveState.Error -> {
@@ -110,6 +108,7 @@ fun CourseEditScreen(
         topBar = {
             TopAppBar(
                 windowInsets = WindowInsets(0, 0, 0, 0),
+                colors = com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors(),
                 title = { Text(if (isEdit) "编辑课程" else "新增课程") },
                 navigationIcon = {
                     IconButton(onClick = {
@@ -152,6 +151,7 @@ fun CourseEditScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .imePadding()
                 .padding(paddingValues)
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp)
@@ -173,7 +173,7 @@ fun CourseEditScreen(
                 onShowWeekSelector = { viewModel.showWeekSelector() }
             )
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
             HorizontalDivider(
                 color = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f),

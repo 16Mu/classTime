@@ -3,6 +3,8 @@ package com.wind.ggbond.classtime
 import android.app.Application
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
+import com.wind.ggbond.classtime.worker.ShiguangUpdateWorker
+import com.wind.ggbond.classtime.service.shiguang.ShiguangAutoSyncScheduler
 import dagger.hilt.android.HiltAndroidApp
 import com.wind.ggbond.classtime.util.AppLogger
 import com.wind.ggbond.classtime.util.StartupTracker
@@ -13,6 +15,8 @@ class CourseScheduleApp : Application(), Configuration.Provider {
     
     @Inject
     lateinit var workerFactory: HiltWorkerFactory
+    @Inject lateinit var timetableChanges: com.wind.ggbond.classtime.service.TimetableChangeObserver
+    @Inject internal lateinit var shiguangAutoSyncScheduler: ShiguangAutoSyncScheduler
     
     companion object {
         private const val TAG = "CourseScheduleApp"
@@ -21,6 +25,9 @@ class CourseScheduleApp : Application(), Configuration.Provider {
     override fun onCreate() {
         StartupTracker.markAppCreateStart()
         super.onCreate()
+        timetableChanges.start()
+        ShiguangUpdateWorker.enqueue(this)
+        shiguangAutoSyncScheduler.refresh()
         StartupTracker.markAppCreateEnd()
         AppLogger.d(TAG, "Application 已启动，WorkManager 配置已就绪")
     }
@@ -31,9 +38,4 @@ class CourseScheduleApp : Application(), Configuration.Provider {
             .setMinimumLoggingLevel(if (BuildConfig.DEBUG) android.util.Log.DEBUG else android.util.Log.INFO)
             .build()
     
-    fun saveCurrentSchoolId(schoolId: String) {
-        val prefs = getSharedPreferences("app_prefs", MODE_PRIVATE)
-        prefs.edit().putString("current_school_id", schoolId).apply()
-        AppLogger.d(TAG, "已保存当前学校ID: $schoolId")
-    }
 }

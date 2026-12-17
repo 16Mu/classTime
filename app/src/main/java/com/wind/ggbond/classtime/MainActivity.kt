@@ -24,15 +24,18 @@ import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.wind.ggbond.classtime.data.repository.AppearanceRepository
 import com.wind.ggbond.classtime.data.repository.ScheduleRepository
 import com.wind.ggbond.classtime.initializer.AppInitializer
 import com.wind.ggbond.classtime.initializer.InitializationResult
-import com.wind.ggbond.classtime.service.contract.IUpdateManager
 import com.wind.ggbond.classtime.ui.components.MainContent
 import com.wind.ggbond.classtime.ui.theme.BackgroundThemeManager
+import com.wind.ggbond.classtime.ui.theme.ThemePreferences
 import com.wind.ggbond.classtime.util.StartupTracker
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import com.wind.ggbond.classtime.util.AppLogger
 import javax.inject.Inject
 
@@ -55,9 +58,10 @@ class MainActivity : ComponentActivity() {
     lateinit var backgroundThemeManager: BackgroundThemeManager
 
     @Inject
-    lateinit var updateOrchestrator: IUpdateManager
-    
+    lateinit var appearanceRepository: AppearanceRepository
+
     private var initState by mutableStateOf<InitializationState>(InitializationState.Loading)
+    private var initialAppearance by mutableStateOf(ThemePreferences())
     private var deepLinkIntent by mutableStateOf<Intent?>(null)
 
     private val requestPermissionLauncher = registerForActivityResult(
@@ -97,15 +101,14 @@ class MainActivity : ComponentActivity() {
                 StartupTracker.markFirstFrameRendered()
                 StartupTracker.report()
                 appInitializer.refreshWidgets()
-                launch { appInitializer.initializeDeferred() }
-                launch { checkAndTriggerAutoUpdate() }
             }
         }
         
         setContent {
+            val appearance by appearanceRepository.preferences.collectAsStateWithLifecycle(initialValue = null)
             MainContent(
                 initState = initState,
-                appInitializer = appInitializer,
+                themePreferences = appearance ?: initialAppearance,
                 backgroundThemeManager = backgroundThemeManager,
                 intent = deepLinkIntent ?: intent,
                 onRetry = {
@@ -127,6 +130,8 @@ class MainActivity : ComponentActivity() {
     
     private suspend fun performCriticalInitialization(): InitializationState {
         return try {
+            // 启动画面结束前读取外观，避免手动模式先闪过系统配色。
+            initialAppearance = appearanceRepository.preferences.first()
             when (val result = appInitializer.initializeCritical()) {
                 is InitializationResult.Success -> InitializationState.Success
                 is InitializationResult.Timeout -> InitializationState.Error(
@@ -146,16 +151,4 @@ class MainActivity : ComponentActivity() {
         }
     }
     
-    private suspend fun checkAndTriggerAutoUpdate() {
-        try {
-            val decision = updateOrchestrator.checkAndTriggerAutoUpdate()
-            if (decision.shouldUpdate) {
-                AppLogger.d("MainActivity", "✅ 自动更新已触发: ${decision.reason}")
-            } else {
-                AppLogger.d("MainActivity", "跳过自动更新: ${decision.reason}")
-            }
-        } catch (e: Exception) {
-            AppLogger.e("MainActivity", "检查自动更新失败", e)
-        }
-    }
 }

@@ -50,7 +50,7 @@ fun ScheduleQuickEditDialog(
     
     val dateFormatter = DateTimeFormatter.ofPattern("yyyy年MM月dd日")
     val datePickerState = rememberDatePickerState(
-        initialSelectedDateMillis = startDate.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        initialSelectedDateMillis = startDate.atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
     )
     
     AppDialog(
@@ -136,60 +136,31 @@ fun ScheduleQuickEditDialog(
                     }
                 )
                 
-                // 总周数 - NumberStepper + 手动输入 + 快速选择
-                NumberStepper(
-                    value = totalWeeks,
-                    onValueChange = {
-                        totalWeeks = it
-                        weeksInput = it.toString()
-                        weeksError = null
-                    },
-                    range = Constants.Semester.MIN_WEEK_NUMBER..Constants.Semester.MAX_WEEK_NUMBER,
-                    label = "周",
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                OutlinedTextField(
-                    value = weeksInput,
-                    onValueChange = { input ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("学期总周数", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                    IconButton(onClick = {
+                        totalWeeks--; weeksInput = totalWeeks.toString(); weeksError = null
+                    }, enabled = totalWeeks > Constants.Semester.MIN_WEEK_NUMBER) {
+                        Icon(Icons.Default.Remove, "减少一周")
+                    }
+                    OutlinedTextField(value = weeksInput, onValueChange = { input ->
                         weeksInput = input
                         val parsed = input.toIntOrNull()
-                        weeksError = when {
-                            parsed == null -> "请输入有效的数字"
-                            parsed < Constants.Semester.MIN_WEEK_NUMBER -> "最少${Constants.Semester.MIN_WEEK_NUMBER}周"
-                            parsed > Constants.Semester.MAX_WEEK_NUMBER -> "最多${Constants.Semester.MAX_WEEK_NUMBER}周"
-                            else -> {
-                                totalWeeks = parsed
-                                null
-                            }
-                        }
-                    },
-                    label = { Text("学期总周数") },
-                    isError = weeksError != null,
-                    supportingText = weeksError?.let { { Text(it) } },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                )
-
-                // 快速选择
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    listOf(16, 18, 20, 22, 24).forEach { weeks ->
-                        FilterChip(
-                            selected = totalWeeks == weeks,
-                            onClick = {
-                                totalWeeks = weeks
-                                weeksInput = weeks.toString()
-                                weeksError = null
-                            },
-                            label = { Text("${weeks}周") }
-                        )
+                        weeksError = if (parsed == null || parsed !in Constants.Semester.MIN_WEEK_NUMBER..Constants.Semester.MAX_WEEK_NUMBER)
+                            "请输入${Constants.Semester.MIN_WEEK_NUMBER}–${Constants.Semester.MAX_WEEK_NUMBER}周" else null
+                        if (weeksError == null) totalWeeks = requireNotNull(parsed)
+                    }, modifier = Modifier.width(64.dp), singleLine = true, isError = weeksError != null,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center))
+                    IconButton(onClick = {
+                        totalWeeks++; weeksInput = totalWeeks.toString(); weeksError = null
+                    }, enabled = totalWeeks < Constants.Semester.MAX_WEEK_NUMBER) {
+                        Icon(Icons.Default.Add, "增加一周")
                     }
                 }
-                
+                weeksError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+
                 // 显示计算的结束日期
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -238,7 +209,7 @@ fun ScheduleQuickEditDialog(
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onConfirm(scheduleName, startDate, totalWeeks)
                     },
-                    enabled = scheduleName.isNotBlank()
+                    enabled = scheduleName.isNotBlank() && weeksError == null
                 ) {
                     Text("保存")
                 }
@@ -255,7 +226,7 @@ fun ScheduleQuickEditDialog(
                     onClick = {
                         datePickerState.selectedDateMillis?.let { millis ->
                             startDate = java.time.Instant.ofEpochMilli(millis)
-                                .atZone(java.time.ZoneId.systemDefault())
+                                .atZone(java.time.ZoneOffset.UTC)
                                 .toLocalDate()
                         }
                         showDatePicker = false
