@@ -23,6 +23,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.wind.ggbond.classtime.data.local.entity.Schedule
 import com.wind.ggbond.classtime.ui.components.NumberStepper
+import com.wind.ggbond.classtime.ui.components.rememberAppHapticFeedback
 import com.wind.ggbond.classtime.ui.navigation.Screen
 import com.wind.ggbond.classtime.util.Constants
 import androidx.compose.foundation.text.KeyboardOptions
@@ -48,6 +49,7 @@ fun SemesterManagementScreen(
     val editingSchedule by viewModel.editingSchedule.collectAsState()
     val showDeleteDialog by viewModel.showDeleteDialog.collectAsState()
     val deletingSchedule by viewModel.deletingSchedule.collectAsState()
+    val haptic = rememberAppHapticFeedback()
     
     // 如果是从导入进入且还没有课表，自动打开添加对话框
     LaunchedEffect(fromImport, schedules) {
@@ -68,7 +70,7 @@ fun SemesterManagementScreen(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回")
                     }
                 },
-                actions = { TextButton(onClick = { viewModel.showAddDialog() }) { Text("新建") } }
+                actions = { TextButton(onClick = { haptic.click(); viewModel.showAddDialog() }) { Text("新建") } }
             )
         }
     ) { paddingValues ->
@@ -81,9 +83,9 @@ fun SemesterManagementScreen(
             items(schedules, key = { it.id }) { schedule ->
                 ScheduleCard(
                     schedule = schedule,
-                    onEdit = { viewModel.showEditDialog(schedule) },
-                    onDelete = { viewModel.showDeleteDialog(schedule) },
-                    onSetCurrent = { viewModel.setCurrentSchedule(schedule) }
+                    onEdit = { haptic.click(); viewModel.showEditDialog(schedule) },
+                    onDelete = { haptic.reject(); viewModel.showDeleteDialog(schedule) },
+                    onSetCurrent = { haptic.tick(); viewModel.setCurrentSchedule(schedule) }
                 )
                 HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
             }
@@ -131,6 +133,7 @@ fun SemesterManagementScreen(
                 }
             },
             onConfirm = { name, startDate, endDate, totalWeeks ->
+                haptic.confirm()
                 viewModel.addSchedule(name, startDate, endDate, totalWeeks)
                 // 如果是从导入进入，保存成功后跳转到时间配置界面
                 if (fromImport) {
@@ -150,6 +153,7 @@ fun SemesterManagementScreen(
             schedule = editingSchedule,
             onDismiss = { viewModel.hideEditDialog() },
             onConfirm = { name, startDate, endDate, totalWeeks ->
+                haptic.confirm()
                 editingSchedule?.let {
                     viewModel.updateSchedule(
                         it.copy(
@@ -172,6 +176,7 @@ fun SemesterManagementScreen(
             text = { Text("删除「${deletingSchedule?.name}」及其中全部课程、调课和提醒？此操作无法撤销。") },
             confirmButton = {
                 TextButton(onClick = {
+                    haptic.reject()
                     deletingSchedule?.let { viewModel.deleteSchedule(it) }
                 }) {
                     Text("删除", color = MaterialTheme.colorScheme.error)

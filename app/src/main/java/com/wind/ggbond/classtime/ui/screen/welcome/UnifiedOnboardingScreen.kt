@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.wind.ggbond.classtime.ui.components.rememberAppHapticFeedback
 import kotlinx.coroutines.launch
 
 /**
@@ -38,6 +39,7 @@ fun UnifiedOnboardingScreen(
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+    val haptic = rememberAppHapticFeedback()
 
     // 主题色
     val bgColor = MaterialTheme.colorScheme.background
@@ -115,6 +117,7 @@ fun UnifiedOnboardingScreen(
                         surfaceColor = surfaceColor,
                         disclaimerChecked = disclaimerChecked,
                         onDisclaimerCheckedChange = { checked ->
+                            haptic.tick()
                             disclaimerChecked = checked
                         },
                         context = context
@@ -135,6 +138,7 @@ fun UnifiedOnboardingScreen(
                 if (isLastPage) {
                     OutlinedButton(
                         onClick = {
+                            haptic.tick()
                             coroutineScope.launch {
                                 pagerState.animateScrollToPage(pagerState.currentPage - 1)
                             }
@@ -147,6 +151,7 @@ fun UnifiedOnboardingScreen(
                 } else {
                     OutlinedButton(
                         onClick = {
+                            haptic.tick()
                             coroutineScope.launch {
                                 pagerState.animateScrollToPage(pageCount - 1)
                             }
@@ -164,8 +169,10 @@ fun UnifiedOnboardingScreen(
                     onClick = {
                         coroutineScope.launch {
                             if (!isLastPage) {
+                                haptic.tick()
                                 pagerState.animateScrollToPage(pagerState.currentPage + 1)
                             } else {
+                                haptic.confirm()
                                 onComplete()
                             }
                         }

@@ -33,6 +33,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
+import com.wind.ggbond.classtime.ui.components.rememberAppHapticFeedback
 import com.wind.ggbond.classtime.ui.screen.course.components.AddExamDialog
 import com.wind.ggbond.classtime.ui.navigation.Screen
 import kotlinx.coroutines.launch
@@ -65,6 +66,7 @@ fun CourseDetailScreen(
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
+    val haptic = rememberAppHapticFeedback()
     
     val dynamicCourseColor = com.wind.ggbond.classtime.ui.theme.LocalCourseColors.current[course?.courseName]
 
@@ -169,11 +171,15 @@ fun CourseDetailScreen(
                     }
                     
                     IconButton(onClick = {
+                        haptic.click()
                         navController.navigate(Screen.CourseEdit.createRoute(courseId))
                     }) {
                         Icon(Icons.Default.Edit, "编辑")
                     }
-                    IconButton(onClick = viewModel::showDeleteDialog, enabled = course?.id == courseId) {
+                    IconButton(onClick = {
+                        haptic.reject()
+                        viewModel.showDeleteDialog()
+                    }, enabled = course?.id == courseId) {
                         Icon(Icons.Default.Delete, "删除")
                     }
                 }
@@ -583,6 +589,7 @@ internal fun CourseDetailWriteDialogs(
 ) {
     // 消费成功结果会移除对话框，提示需要跟随页面的生命周期。
     val scope = rememberCoroutineScope()
+    val haptic = rememberAppHapticFeedback()
     val writeState by viewModel.writeState.collectAsState()
     val state = writeState?.takeIf { it.courseId == courseId } ?: return
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -594,6 +601,7 @@ internal fun CourseDetailWriteDialogs(
         LaunchedEffect(viewModel, state, lifecycle) {
             lifecycle.withResumed {
                 if (viewModel.consumeSuccess(state)) {
+                    haptic.confirm()
                     when (state.action) {
                         DetailAction.DeleteCourse -> currentOnDeleted()
                         DetailAction.DeleteExam -> currentOnExamDeleted()
@@ -623,7 +631,10 @@ internal fun CourseDetailWriteDialogs(
             },
             confirmButton = {
                 TextButton(
-                    onClick = { viewModel.deleteCourse(courseId) },
+                    onClick = {
+                        haptic.reject()
+                        viewModel.deleteCourse(courseId)
+                    },
                     enabled = !saving,
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
                 ) {
@@ -648,7 +659,10 @@ internal fun CourseDetailWriteDialogs(
             },
             confirmButton = {
                 TextButton(
-                    onClick = { state.examId?.let(viewModel::deleteExam) },
+                    onClick = {
+                        haptic.reject()
+                        state.examId?.let(viewModel::deleteExam)
+                    },
                     enabled = !saving,
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
                 ) {

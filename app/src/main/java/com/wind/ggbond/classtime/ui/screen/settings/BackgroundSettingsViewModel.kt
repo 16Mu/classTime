@@ -73,6 +73,12 @@ class BackgroundSettingsViewModel @Inject constructor(
         }
     }
     fun setColor(id: String, seedColor: Int) = change { themes.updateWallpaper(id) { it.copy(seedColor = seedColor) } }
+    fun resetEffects(id: String, dark: Boolean) = change {
+        themes.updateWallpaper(id) {
+            if (dark) it.copy(blurRadius = 0, darkScrimTransparency = 0.25f)
+            else it.copy(blurRadius = 0, lightScrimTransparency = 0.40f)
+        }
+    }
     fun rename(id: String, name: String) = change { themes.updateWallpaper(id) { it.copy(name = name.trim().ifEmpty { "壁纸" }) } }
     fun delete(scheme: BackgroundScheme) = change {
         themes.removeWallpaper(scheme.id)

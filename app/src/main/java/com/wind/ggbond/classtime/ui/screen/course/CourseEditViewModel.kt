@@ -90,6 +90,51 @@ class CourseEditViewModel @Inject constructor(
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
     
+    private data class FormSnapshot(
+        val courseName: String = "",
+        val teacher: String = "",
+        val classroom: String = "",
+        val dayOfWeek: Int = 1,
+        val startSection: Int = 1,
+        val sectionCount: Int = 2,
+        val selectedWeeks: List<Int> = emptyList(),
+        val reminderEnabled: Boolean = true,
+        val reminderMinutes: Int = 10,
+        val note: String = "",
+        val credit: Float = 0f,
+        val courseCode: String = "",
+        val customColor: String? = null
+    )
+
+    private var initialSnapshot: FormSnapshot = FormSnapshot()
+    private val _hasUnsavedChanges = MutableStateFlow(false)
+    val hasUnsavedChanges: StateFlow<Boolean> = _hasUnsavedChanges.asStateFlow()
+
+    private fun currentSnapshot(): FormSnapshot = FormSnapshot(
+        courseName = _courseName.value,
+        teacher = _teacher.value,
+        classroom = _classroom.value,
+        dayOfWeek = _dayOfWeek.value,
+        startSection = _startSection.value,
+        sectionCount = _sectionCount.value,
+        selectedWeeks = _selectedWeeks.value,
+        reminderEnabled = _reminderEnabled.value,
+        reminderMinutes = _reminderMinutes.value,
+        note = _note.value,
+        credit = _credit.value,
+        courseCode = _courseCode.value,
+        customColor = if (changedColor) _selectedColor.value else null
+    )
+
+    private fun markBaseline() {
+        initialSnapshot = currentSnapshot()
+        _hasUnsavedChanges.value = false
+    }
+
+    private fun refreshUnsavedChanges() {
+        _hasUnsavedChanges.value = currentSnapshot() != initialSnapshot
+    }
+
     private val _saveState = MutableStateFlow<SaveState>(SaveState.Idle)
     val saveState: StateFlow<SaveState> = _saveState.asStateFlow()
     
@@ -124,6 +169,7 @@ class CourseEditViewModel @Inject constructor(
     
     fun loadCourse(courseId: Long) {
         currentCourseId = courseId
+        changedColor = false
         _isLoading.value = true
         viewModelScope.launch {
             courseUseCase.getCourseById(courseId)?.let { course ->
@@ -140,6 +186,7 @@ class CourseEditViewModel @Inject constructor(
                 _credit.value = course.credit
                 _courseCode.value = course.courseCode
             }
+            markBaseline()
             _isLoading.value = false
         }
     }
@@ -175,35 +222,42 @@ class CourseEditViewModel @Inject constructor(
         if (weekNumber != null && weekNumber > 0 && _selectedWeeks.value.isEmpty()) {
             _selectedWeeks.value = listOf(weekNumber)
         }
+        markBaseline()
     }
     
     fun updateCourseName(name: String) {
         _courseName.value = name
-
+        refreshUnsavedChanges()
     }
     
     fun updateTeacher(teacher: String) {
         _teacher.value = teacher
+        refreshUnsavedChanges()
     }
     
     fun updateClassroom(classroom: String) {
         _classroom.value = classroom
+        refreshUnsavedChanges()
     }
     
     fun updateDayOfWeek(day: Int) {
         _dayOfWeek.value = day
+        refreshUnsavedChanges()
     }
     
     fun updateStartSection(section: Int) {
         _startSection.value = section.coerceAtLeast(1)
+        refreshUnsavedChanges()
     }
     
     fun updateSectionCount(count: Int) {
         _sectionCount.value = count.coerceAtLeast(1)
+        refreshUnsavedChanges()
     }
     
     fun updateSelectedWeeks(weeks: List<Int>) {
         _selectedWeeks.value = weeks.sorted()
+        refreshUnsavedChanges()
     }
     
     private var changedColor = false
@@ -211,28 +265,34 @@ class CourseEditViewModel @Inject constructor(
     fun updateColor(color: String) {
         changedColor = true
         _selectedColor.value = color
+        refreshUnsavedChanges()
     }
     
     fun updateReminderEnabled(enabled: Boolean) {
         AppLogger.d("CourseEdit", "✅ updateReminderEnabled called: $enabled")
         _reminderEnabled.value = enabled
+        refreshUnsavedChanges()
         AppLogger.d("CourseEdit", "✅ reminderEnabled state updated to: ${_reminderEnabled.value}")
     }
     
     fun updateReminderMinutes(minutes: Int) {
         _reminderMinutes.value = minutes.coerceAtLeast(0)
+        refreshUnsavedChanges()
     }
     
     fun updateNote(note: String) {
         _note.value = note
+        refreshUnsavedChanges()
     }
     
     fun updateCourseCode(code: String) {
         _courseCode.value = code
+        refreshUnsavedChanges()
     }
     
     fun updateCredit(credit: Float) {
         _credit.value = credit.coerceAtLeast(0f)
+        refreshUnsavedChanges()
     }
     
     fun showWeekSelector() {
@@ -356,6 +416,7 @@ class CourseEditViewModel @Inject constructor(
                 }
 
                 // 课程已保存成功；提醒失败只作为警告返回给界面，避免用户误以为整次保存失败
+                markBaseline()
                 val successMessage = if (courseId == null) "课程添加成功" else "课程更新成功"
                 _saveState.value = SaveState.Success(
                     if (reminderWarning == null) successMessage

@@ -28,10 +28,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.navigation.NavController
 import com.wind.ggbond.classtime.data.local.entity.Schedule
+import com.wind.ggbond.classtime.ui.components.rememberAppHapticFeedback
 import com.wind.ggbond.classtime.ui.navigation.Screen
 import com.wind.ggbond.classtime.ui.screen.settings.SettingsViewModel
 import com.wind.ggbond.classtime.ui.theme.LocalWallpaperEnabled
@@ -63,7 +62,7 @@ fun ActionPanelProvider(
     isWallpaperEnabled: Boolean = false,
     content: @Composable (PaddingValues) -> Unit
 ) {
-    val haptic = LocalHapticFeedback.current
+    val haptic = rememberAppHapticFeedback()
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
@@ -81,7 +80,7 @@ fun ActionPanelProvider(
                             Row(
                                 modifier = Modifier
                                     .clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        haptic.click()
                                         onScheduleQuickEditRequest()
                                     }
                                     .padding(vertical = 4.dp),
@@ -104,7 +103,10 @@ fun ActionPanelProvider(
                                 )
                             }
                             if (viewMode != 2) AssistChip(
-                                onClick = onWeekPickerRequest,
+                                onClick = {
+                                    haptic.click()
+                                    onWeekPickerRequest()
+                                },
                                 label = {
                                     Text(
                                         text = "第 ${pagerState.currentPage + 1} 周",
@@ -144,8 +146,12 @@ fun ActionPanelProvider(
 @Composable
 internal fun TimetableViewMenu(mode: Int, focus: Boolean, onMode: (Int) -> Unit, onFocus: (Boolean) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
+    val haptic = rememberAppHapticFeedback()
     Box(Modifier.padding(end = 8.dp)) {
-        FilledTonalIconButton(onClick = { expanded = !expanded }, shape = RoundedCornerShape(14.dp),
+        FilledTonalIconButton(onClick = {
+            haptic.click()
+            expanded = !expanded
+        }, shape = RoundedCornerShape(14.dp),
             colors = IconButtonDefaults.filledTonalIconButtonColors(
                 containerColor = com.wind.ggbond.classtime.ui.theme.wallpaperActionColor(),
                 contentColor = com.wind.ggbond.classtime.ui.theme.wallpaperActionContentColor()),
@@ -155,14 +161,21 @@ internal fun TimetableViewMenu(mode: Int, focus: Boolean, onMode: (Int) -> Unit,
         DropdownMenu(expanded, { expanded = false }, shape = RoundedCornerShape(18.dp),
             modifier = Modifier.width(224.dp), containerColor = com.wind.ggbond.classtime.ui.theme.wallpaperPanelColor(), tonalElevation = 0.dp) {
             listOf("周课表", "列表", "今日课表").forEachIndexed { index, title ->
-                DropdownMenuItem(text = { Text(title) }, onClick = { onMode(index); expanded = false },
+                DropdownMenuItem(text = { Text(title) }, onClick = {
+                    if (mode != index) haptic.tick() else haptic.click()
+                    onMode(index)
+                    expanded = false
+                },
                     modifier = Modifier.semantics { selected = mode == index },
                     leadingIcon = { Icon(when (index) { 0 -> Icons.Default.CalendarViewWeek; 1 -> Icons.AutoMirrored.Filled.ViewList; else -> Icons.Default.Today }, null) },
                     trailingIcon = { if (mode == index) Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary) })
             }
             if (mode == 0) {
                 HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
-                Row(Modifier.fillMaxWidth().toggleable(focus, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = onFocus)
+                Row(Modifier.fillMaxWidth().toggleable(focus, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = {
+                    haptic.tick()
+                    onFocus(it)
+                })
                     .padding(horizontal = 16.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("课程聚焦", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                     Switch(focus, onCheckedChange = null)

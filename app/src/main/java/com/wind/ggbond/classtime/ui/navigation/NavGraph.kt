@@ -86,7 +86,7 @@ fun NavGraph(
             )
         }
         
-        // 课程编辑 - 从顶部滑入的全屏动画
+        // 课程编辑（与全局水平转场统一，契合系统侧滑返回手势）
         composable(
             route = Screen.CourseEdit.route,
             arguments = listOf(
@@ -115,37 +115,7 @@ fun NavGraph(
                     defaultValue = ""
                     nullable = true
                 }
-            ),
-            enterTransition = {
-                // 从顶部向下滑入
-                slideInVertically(
-                    initialOffsetY = { -it }, // 从屏幕顶部外开始
-                    animationSpec = tween(500, easing = FastOutSlowInEasing)
-                ) + fadeIn(
-                    animationSpec = tween(400, easing = FastOutSlowInEasing)
-                )
-            },
-            exitTransition = {
-                // 保持原位淡出（当跳转到其他页面时）
-                fadeOut(
-                    animationSpec = tween(300, easing = FastOutLinearInEasing)
-                )
-            },
-            popEnterTransition = {
-                // 当从其他页面返回时淡入
-                fadeIn(
-                    animationSpec = tween(300, easing = LinearOutSlowInEasing)
-                )
-            },
-            popExitTransition = {
-                // 点击保存/返回时，向下滑出
-                slideOutVertically(
-                    targetOffsetY = { it }, // 向下滑出到屏幕底部外
-                    animationSpec = tween(400, easing = FastOutSlowInEasing)
-                ) + fadeOut(
-                    animationSpec = tween(350, easing = FastOutLinearInEasing)
-                )
-            }
+            )
         ) { backStackEntry ->
             val courseId = backStackEntry.arguments?.getLong("courseId")?.takeIf { it > 0 }
             val dayOfWeek = backStackEntry.arguments?.getInt("dayOfWeek")?.takeIf { it in 1..7 }

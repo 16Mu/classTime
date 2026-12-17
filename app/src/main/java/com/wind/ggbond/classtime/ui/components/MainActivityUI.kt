@@ -54,6 +54,7 @@ fun BottomNavigationBar(
 ) {
     val colors = MaterialTheme.colorScheme
     val immersive = LocalWallpaperEnabled.current
+    val haptic = rememberAppHapticFeedback()
     androidx.compose.material3.NavigationBar(
         containerColor = if (immersive) Color.Transparent else colors.surface,
         contentColor = colors.onSurface,
@@ -80,6 +81,9 @@ fun BottomNavigationBar(
                     },
                     selected = selected,
                     onClick = {
+                        if (!selected) {
+                            haptic.tick()
+                        }
                         navController.navigate(item.route) {
                             popUpTo(navController.graph.startDestinationId) {
                                 saveState = true

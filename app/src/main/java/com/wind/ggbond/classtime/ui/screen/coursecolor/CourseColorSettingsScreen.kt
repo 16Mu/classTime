@@ -20,6 +20,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
+import com.wind.ggbond.classtime.ui.components.rememberAppHapticFeedback
 import com.wind.ggbond.classtime.ui.navigation.Screen
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -29,6 +30,7 @@ fun CourseColorSettingsScreen(
     viewModel: CourseColorSettingsViewModel = hiltViewModel()
 ) {
     val previewColors by viewModel.previewColors.collectAsState()
+    val haptic = rememberAppHapticFeedback()
 
     Scaffold(
         topBar = {
@@ -59,7 +61,7 @@ fun CourseColorSettingsScreen(
                 ColorOptionCard(
                     icon = Icons.Default.ColorLens,
                     title = "主题色调",
-                    onClick = { navController.navigate(Screen.ThemeColorSelection.route) }
+                    onClick = { haptic.click(); navController.navigate(Screen.ThemeColorSelection.route) }
                 )
             }
 
@@ -67,7 +69,7 @@ fun CourseColorSettingsScreen(
                 ColorOptionCard(
                     icon = Icons.Default.Shuffle,
                     title = "随机生成",
-                    onClick = { navController.navigate(Screen.RandomColorScheme.route) }
+                    onClick = { haptic.click(); navController.navigate(Screen.RandomColorScheme.route) }
                 )
             }
 
@@ -75,7 +77,7 @@ fun CourseColorSettingsScreen(
                 ColorOptionCard(
                     icon = Icons.Default.TouchApp,
                     title = "手动选色",
-                    onClick = { navController.navigate(Screen.ManualColorAdjustment.route) }
+                    onClick = { haptic.click(); navController.navigate(Screen.ManualColorAdjustment.route) }
                 )
             }
 

@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
+import com.wind.ggbond.classtime.ui.components.rememberAppHapticFeedback
 import com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -25,9 +26,14 @@ fun RandomColorSchemeScreen(
     val isApplying by viewModel.isApplying.collectAsState()
     val applyResult by viewModel.applyResult.collectAsState()
     val snackbar = remember { SnackbarHostState() }
+    val haptic = rememberAppHapticFeedback()
 
     LaunchedEffect(applyResult) {
-        applyResult?.let { snackbar.showSnackbar(it); viewModel.clearApplyResult() }
+        applyResult?.let {
+            haptic.confirm()
+            snackbar.showSnackbar(it)
+            viewModel.clearApplyResult()
+        }
     }
 
     Scaffold(
@@ -46,7 +52,7 @@ fun RandomColorSchemeScreen(
         },
         bottomBar = {
             Button(
-                onClick = viewModel::applyRandomColors,
+                onClick = { haptic.click(); viewModel.applyRandomColors() },
                 enabled = !isApplying && pendingColors.isNotEmpty(),
                 modifier = Modifier.fillMaxWidth().padding(20.dp).heightIn(min = 48.dp),
             ) {
@@ -60,7 +66,7 @@ fun RandomColorSchemeScreen(
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
             OutlinedButton(
-                onClick = viewModel::generateRandomColors,
+                onClick = { haptic.tick(); viewModel.generateRandomColors() },
                 enabled = !isApplying && previewColors.isNotEmpty(),
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             ) {

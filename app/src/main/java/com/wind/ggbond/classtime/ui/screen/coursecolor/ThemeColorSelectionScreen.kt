@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import kotlin.math.roundToInt
+import com.wind.ggbond.classtime.ui.components.rememberAppHapticFeedback
 import com.wind.ggbond.classtime.util.AppLogger
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -52,8 +53,13 @@ fun ThemeColorSelectionScreen(
     var showCustomPicker by remember { mutableStateOf(false) }
     val applyResult by viewModel.applyResult.collectAsState()
     val snackbar = remember { SnackbarHostState() }
+    val haptic = rememberAppHapticFeedback()
     LaunchedEffect(applyResult) {
-        applyResult?.let { snackbar.showSnackbar(it); viewModel.clearApplyResult() }
+        applyResult?.let {
+            haptic.confirm()
+            snackbar.showSnackbar(it)
+            viewModel.clearApplyResult()
+        }
     }
 
     Scaffold(
@@ -71,7 +77,7 @@ fun ThemeColorSelectionScreen(
             )
         },
         bottomBar = {
-            Button(onClick = viewModel::applyThemeColors,
+            Button(onClick = { haptic.click(); viewModel.applyThemeColors() },
                 enabled = !isApplying && previewCourses.isNotEmpty(),
                 modifier = Modifier.fillMaxWidth().padding(20.dp).heightIn(min = 48.dp)) {
                 if (isApplying) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -81,7 +87,7 @@ fun ThemeColorSelectionScreen(
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp)) {
-            PresetThemeSection(selectedThemeColor, viewModel::selectThemeColor, { showCustomPicker = true })
+            PresetThemeSection(selectedThemeColor, { haptic.tick(); viewModel.selectThemeColor(it) }, { haptic.click(); showCustomPicker = true })
             CoursePalettePreview(previewCourses)
         }
     }

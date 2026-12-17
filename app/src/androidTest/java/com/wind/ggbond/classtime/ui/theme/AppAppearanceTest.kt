@@ -188,22 +188,27 @@ class AppAppearanceTest {
         val themes = compose.activity.backgroundThemeManager
         assertTrue(themes.addWallpaper(scheme))
         awaitText("使用壁纸")
+        fun scrollToPreview() = compose.onNodeWithTag("appearance-settings")
+            .performScrollToNode(hasTestTag("appearance-wallpaper-preview"))
         fun scrollToSlider() = compose.onNodeWithTag("appearance-settings")
             .performScrollToNode(hasContentDescription("壁纸模糊度"))
         fun adjust(value: Float) {
+            scrollToSlider()
             compose.onNodeWithContentDescription("壁纸模糊度").performSemanticsAction(SemanticsActions.SetProgress) {
                 assertTrue(it(value))
             }
             compose.waitUntil(5000) { runBlocking { BackgroundThemeManager(context).wallpapers.first().active?.blurRadius == value.toInt() } }
         }
         fun detail(): Int {
-            val preview = compose.onNodeWithTag("appearance-timetable-preview").captureToImage().asAndroidBitmap()
+            scrollToPreview()
+            val preview = compose.onNodeWithTag("appearance-wallpaper-preview").captureToImage().asAndroidBitmap()
             val y = preview.height * 4 / 5
             return (preview.width / 5 until preview.width * 4 / 5 step 3).sumOf { x ->
                 kotlin.math.abs(android.graphics.Color.red(preview.getPixel(x, y)) - android.graphics.Color.red(preview.getPixel(x - 3, y)))
             }
         }
-        scrollToSlider()
+        compose.onAllNodesWithTag("timetable-live-preview").assertCountEquals(0)
+        scrollToPreview()
         compose.waitUntil(8000) { detail() > 1000 }
         val sharp = detail()
         save("blur-off.png")

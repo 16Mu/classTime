@@ -20,6 +20,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
+import com.wind.ggbond.classtime.ui.components.rememberAppHapticFeedback
 import com.wind.ggbond.classtime.ui.theme.LocalWallpaperEnabled
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -37,6 +38,7 @@ fun SectionCountConfigScreen(
     val focus by settings.compactModeEnabled.collectAsState()
     val maxCourseSection by viewModel.maxCourseSection.collectAsState()
     val sectionWarning by viewModel.sectionWarning.collectAsState()
+    val haptic = rememberAppHapticFeedback()
     
     val totalSections = morningSectionCount + afternoonSectionCount
     
@@ -97,10 +99,16 @@ fun SectionCountConfigScreen(
                     border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
                 ) {
                     Column {
-                        SectionSettingRow("上午节次", morningSectionCount, viewModel::showMorningSectionsDialog)
+                        SectionSettingRow("上午节次", morningSectionCount) {
+                            haptic.click()
+                            viewModel.showMorningSectionsDialog()
+                        }
                         HorizontalDivider(Modifier.padding(horizontal = 16.dp), thickness = 0.5.dp,
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                        SectionSettingRow("下午节次", afternoonSectionCount, viewModel::showAfternoonSectionsDialog)
+                        SectionSettingRow("下午节次", afternoonSectionCount) {
+                            haptic.click()
+                            viewModel.showAfternoonSectionsDialog()
+                        }
                         HorizontalDivider(Modifier.padding(horizontal = 16.dp), thickness = 0.5.dp,
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                         Row(
@@ -143,10 +151,16 @@ fun SectionCountConfigScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text("课程聚焦", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                            Switch(checked = focus, onCheckedChange = settings::updateCompactModeEnabled)
+                            Switch(checked = focus, onCheckedChange = {
+                                haptic.tick()
+                                settings.updateCompactModeEnabled(it)
+                            })
                         }
                         TimetableDisplayModeSelector(adaptive = displayMode, focus = focus,
-                            onModeSelected = viewModel::updateDisplayMode)
+                            onModeSelected = {
+                                haptic.tick()
+                                viewModel.updateDisplayMode(it)
+                            })
                     }
                 }
             }
@@ -163,6 +177,7 @@ fun SectionCountConfigScreen(
             otherSections = afternoonSectionCount,
             onDismiss = { viewModel.hideMorningSectionsDialog() },
             onConfirm = { sections ->
+                haptic.confirm()
                 viewModel.updateMorningSections(sections)
                 viewModel.hideMorningSectionsDialog()
             }
@@ -179,6 +194,7 @@ fun SectionCountConfigScreen(
             otherSections = morningSectionCount,
             onDismiss = { viewModel.hideAfternoonSectionsDialog() },
             onConfirm = { sections ->
+                haptic.confirm()
                 viewModel.updateAfternoonSections(sections)
                 viewModel.hideAfternoonSectionsDialog()
             }

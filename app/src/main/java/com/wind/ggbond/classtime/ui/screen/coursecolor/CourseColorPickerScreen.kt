@@ -18,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
+import com.wind.ggbond.classtime.ui.components.rememberAppHapticFeedback
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -29,14 +30,21 @@ fun CourseColorPickerScreen(navController: NavController, courseName: String,
     val saveResult by viewModel.saveResult.collectAsState()
     var valid by remember { mutableStateOf(true) }
     val messages = remember { SnackbarHostState() }
+    val haptic = rememberAppHapticFeedback()
     LaunchedEffect(courseName) { viewModel.initForCourse(courseName) }
-    LaunchedEffect(saveResult) { saveResult?.let { messages.showSnackbar(it); viewModel.clearSaveResult() } }
+    LaunchedEffect(saveResult) {
+        saveResult?.let {
+            haptic.confirm()
+            messages.showSnackbar(it)
+            viewModel.clearSaveResult()
+        }
+    }
     Scaffold(topBar = {
         TopAppBar(title = { Text("课程颜色", style = MaterialTheme.typography.titleLarge) }, windowInsets = WindowInsets(0, 0, 0, 0),
             colors = com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors(), navigationIcon = {
-                IconButton(onClick = { navController.navigateUp() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") }
+                IconButton(onClick = { haptic.click(); navController.navigateUp() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") }
             }, actions = {
-                TextButton(onClick = viewModel::saveColor, enabled = valid && !isSaving && selectedColor.isNotBlank()) {
+                TextButton(onClick = { haptic.click(); viewModel.saveColor() }, enabled = valid && !isSaving && selectedColor.isNotBlank()) {
                     if (isSaving) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Text("保存")
                 }
             })
@@ -57,9 +65,10 @@ internal fun CourseColorEditor(courseName: String, selectedColor: String, origin
                 .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp)))
             Text(courseName, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
         }
-        CourseColorPresets(selectedColor, onSelect)
+        val haptic = rememberAppHapticFeedback()
+        CourseColorPresets(selectedColor) { haptic.tick(); onSelect(it) }
         HsvColorPickerContent(color, { onSelect("#%06X".format(it and 0xFFFFFF)) }, onValidityChange, showHexPreview = false)
-        if (originalColor.isNotBlank()) TextButton(onClick = { onSelect(originalColor) }, enabled = !selectedColor.equals(originalColor, true)) {
+        if (originalColor.isNotBlank()) TextButton(onClick = { haptic.tick(); onSelect(originalColor) }, enabled = !selectedColor.equals(originalColor, true)) {
             Text("恢复原色")
         }
     }

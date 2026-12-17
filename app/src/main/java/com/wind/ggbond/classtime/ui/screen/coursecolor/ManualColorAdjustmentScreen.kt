@@ -1,5 +1,6 @@
 package com.wind.ggbond.classtime.ui.screen.coursecolor
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -21,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
+import com.wind.ggbond.classtime.ui.components.rememberAppHapticFeedback
 import com.wind.ggbond.classtime.ui.navigation.Screen
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -33,11 +35,28 @@ fun ManualColorAdjustmentScreen(
     val isSaving by viewModel.isSaving.collectAsState()
     val saveResult by viewModel.saveResult.collectAsState()
     val pendingChanges by viewModel.pendingColorChanges.collectAsState()
+    var showDiscardDialog by remember { mutableStateOf(false) }
+    val haptic = rememberAppHapticFeedback()
+
+    val requestBack: () -> Unit = {
+        if (pendingChanges.isNotEmpty() && !isSaving) {
+            haptic.tick()
+            showDiscardDialog = true
+        } else if (!isSaving) {
+            haptic.click()
+            navController.navigateUp()
+        }
+    }
+
+    BackHandler(enabled = pendingChanges.isNotEmpty() || isSaving) {
+        requestBack()
+    }
 
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(saveResult) {
         saveResult?.let {
+            haptic.confirm()
             snackbarHostState.showSnackbar(it)
             viewModel.clearSaveResult()
         }
@@ -50,7 +69,7 @@ fun ManualColorAdjustmentScreen(
                 windowInsets = WindowInsets(0, 0, 0, 0),
                 title = { Text("手动选色") },
                 navigationIcon = {
-                    IconButton(onClick = { navController.navigateUp() }) {
+                    IconButton(onClick = requestBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回")
                     }
                 }
@@ -64,7 +83,10 @@ fun ManualColorAdjustmentScreen(
                     containerColor = MaterialTheme.colorScheme.surface
                 ) {
                     Button(
-                        onClick = { viewModel.saveAllChanges() },
+                        onClick = {
+                            haptic.click()
+                            viewModel.saveAllChanges()
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp)
@@ -99,6 +121,7 @@ fun ManualColorAdjustmentScreen(
                 CourseColorRow(
                     item = item,
                     onClick = {
+                        haptic.click()
                         navController.navigate(Screen.CourseColorPicker.createRoute(item.courseName))
                     }
                 )
@@ -130,6 +153,36 @@ fun ManualColorAdjustmentScreen(
                 }
             }
         }
+    }
+
+    if (showDiscardDialog) {
+        AlertDialog(
+            onDismissRequest = { showDiscardDialog = false },
+            title = { Text("放弃未保存的配色？") },
+            text = { Text("还有 ${pendingChanges.size} 门课程的配色尚未保存，退出后修改将会丢失。") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        haptic.reject()
+                        showDiscardDialog = false
+                        navController.navigateUp()
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error
+                    )
+                ) {
+                    Text("放弃")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    haptic.click()
+                    showDiscardDialog = false
+                }) {
+                    Text("继续编辑")
+                }
+            }
+        )
     }
 }
 

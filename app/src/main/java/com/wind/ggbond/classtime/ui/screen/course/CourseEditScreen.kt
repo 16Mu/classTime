@@ -1,5 +1,6 @@
 package com.wind.ggbond.classtime.ui.screen.course
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -14,10 +15,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
+import com.wind.ggbond.classtime.ui.components.rememberAppHapticFeedback
 import com.wind.ggbond.classtime.ui.screen.course.components.toHexString
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
@@ -74,15 +74,32 @@ fun CourseEditScreen(
     val showColorPicker by viewModel.showColorPicker.collectAsState()
 
     val saveState by viewModel.saveState.collectAsState()
+    val hasUnsavedChanges by viewModel.hasUnsavedChanges.collectAsState()
+    var showDiscardDialog by remember { mutableStateOf(false) }
 
     val snackbarHostState = remember { SnackbarHostState() }
 
     val context = LocalContext.current
-    val haptic = LocalHapticFeedback.current
+    val haptic = rememberAppHapticFeedback()
+
+    val requestBack: () -> Unit = {
+        if (hasUnsavedChanges && saveState !is SaveState.Saving) {
+            haptic.tick()
+            showDiscardDialog = true
+        } else if (saveState !is SaveState.Saving) {
+            haptic.click()
+            navController.navigateUp()
+        }
+    }
+
+    BackHandler(enabled = hasUnsavedChanges || saveState is SaveState.Saving) {
+        requestBack()
+    }
 
     LaunchedEffect(saveState) {
         when (val state = saveState) {
             is SaveState.Success -> {
+                haptic.confirm()
                 val previous = navController.previousBackStackEntry
                 previous?.savedStateHandle?.set("course_saved", state.message)
                 viewModel.resetSaveState()
@@ -93,6 +110,7 @@ fun CourseEditScreen(
                 }
             }
             is SaveState.Error -> {
+                haptic.reject()
                 snackbarHostState.showSnackbar(
                     message = state.message,
                     duration = SnackbarDuration.Long
@@ -111,17 +129,14 @@ fun CourseEditScreen(
                 colors = com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors(),
                 title = { Text(if (isEdit) "编辑课程" else "新增课程") },
                 navigationIcon = {
-                    IconButton(onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        navController.navigateUp()
-                    }) {
+                    IconButton(onClick = requestBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回")
                     }
                 },
                 actions = {
                     FilledTonalButton(
                         onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            haptic.click()
                             viewModel.saveCourse()
                         },
                         enabled = saveState !is SaveState.Saving && courseName.isNotBlank(),
@@ -203,11 +218,11 @@ fun CourseEditScreen(
             selectedWeeks = selectedWeeks,
             maxWeeks = totalWeeks,
             onDismiss = {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                haptic.click()
                 viewModel.hideWeekSelector()
             },
             onConfirm = { weeks ->
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                haptic.confirm()
                 viewModel.updateSelectedWeeks(weeks)
                 viewModel.hideWeekSelector()
             }
@@ -232,7 +247,7 @@ fun CourseEditScreen(
                                         .clip(RoundedCornerShape(24.dp))
                                         .background(color)
                                         .clickable {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            haptic.tick()
                                             viewModel.updateColor(toHexString(color))
                                             viewModel.hideColorPicker()
                                         }
@@ -244,10 +259,40 @@ fun CourseEditScreen(
             },
             confirmButton = {
                 TextButton(onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    haptic.click()
                     viewModel.hideColorPicker()
                 }) {
                     Text("关闭")
+                }
+            }
+        )
+    }
+
+    if (showDiscardDialog) {
+        AlertDialog(
+            onDismissRequest = { showDiscardDialog = false },
+            title = { Text("放弃未保存的修改？") },
+            text = { Text("当前课程信息尚未保存，退出后修改内容将会丢失。") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        haptic.reject()
+                        showDiscardDialog = false
+                        navController.navigateUp()
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error
+                    )
+                ) {
+                    Text("放弃")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    haptic.click()
+                    showDiscardDialog = false
+                }) {
+                    Text("继续编辑")
                 }
             }
         )

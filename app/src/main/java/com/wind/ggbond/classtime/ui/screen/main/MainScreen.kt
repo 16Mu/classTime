@@ -20,6 +20,7 @@ import com.wind.ggbond.classtime.ui.components.UpdateDialog
 import com.wind.ggbond.classtime.ui.components.AnnouncementDialog
 import com.wind.ggbond.classtime.ui.components.CourseDetailBottomSheet
 import com.wind.ggbond.classtime.ui.components.ScheduleQuickEditDialog
+import com.wind.ggbond.classtime.ui.components.rememberAppHapticFeedback
 import com.wind.ggbond.classtime.util.AnnouncementInfo
 import com.wind.ggbond.classtime.util.AppLogger
 import com.wind.ggbond.classtime.ui.theme.timetableCourseColors
@@ -53,6 +54,7 @@ fun MainScreen(
 
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
+    val haptic = rememberAppHapticFeedback()
 
     LaunchedEffect(Unit) {
         settingsViewModel.messageEvent.collect { message ->
@@ -136,6 +138,7 @@ fun MainScreen(
 
     if (showWeekPicker) WeekPickerDialog(currentWeek = pagerState.currentPage + 1, totalWeeks = totalWeeks,
         actualCurrentWeek = actualWeekNumber, onWeekSelected = { week ->
+            haptic.tick()
             coroutineScope.launch { pagerState.animateScrollToPage(week - 1) }; showWeekPicker = false
         }, onDismiss = { showWeekPicker = false })
 
@@ -157,9 +160,11 @@ fun MainScreen(
         LaunchedEffect(adjustmentSaveState) {
             when (val state = adjustmentSaveState) {
                 is com.wind.ggbond.classtime.ui.screen.course.CourseAdjustmentViewModel.SaveState.Success -> {
+                    haptic.confirm()
                     adjustmentCourseId = 0L; adjustmentViewModel.resetSaveState(); viewModel.clearCache(); snackbarHostState.showSnackbar(state.message)
                 }
                 is com.wind.ggbond.classtime.ui.screen.course.CourseAdjustmentViewModel.SaveState.Error -> {
+                    haptic.reject()
                     snackbarHostState.showSnackbar(state.message); adjustmentViewModel.resetSaveState()
                 }
                 else -> {}
@@ -192,6 +197,7 @@ fun MainScreen(
     currentSchedule?.takeIf { showScheduleQuickEdit }?.let { scheduleVal ->
         ScheduleQuickEditDialog(schedule = scheduleVal,
             onConfirm = { name, startDate, totalWeeks ->
+                haptic.confirm()
                 viewModel.updateCurrentSchedule(name, startDate, totalWeeks); showScheduleQuickEdit = false
             }, onDismiss = { showScheduleQuickEdit = false })
     }

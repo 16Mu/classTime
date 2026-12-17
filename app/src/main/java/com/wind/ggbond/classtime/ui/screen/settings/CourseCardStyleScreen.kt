@@ -20,6 +20,7 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import com.wind.ggbond.classtime.ui.components.rememberAppHapticFeedback
 import com.wind.ggbond.classtime.ui.navigation.Screen
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -128,8 +129,10 @@ fun CourseCardStyleScreen(
     var showMoreActions by remember { mutableStateOf(false) }
     var showRestoreAllConfirmation by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val haptic = rememberAppHapticFeedback()
 
     val leave: () -> Unit = {
+        haptic.click()
         scope.launch {
             viewModel.flushAll()
             navController.navigateUp()
@@ -149,11 +152,14 @@ fun CourseCardStyleScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { mode?.let(viewModel::restoreDefaults) }, enabled = isLoaded && mode != null) {
+                    IconButton(onClick = {
+                        haptic.confirm()
+                        mode?.let(viewModel::restoreDefaults)
+                    }, enabled = isLoaded && mode != null) {
                         Icon(Icons.Default.RestartAlt, contentDescription = "恢复当前模式默认设置")
                     }
                     Box {
-                        IconButton(onClick = { showMoreActions = true }, enabled = isLoaded && mode != null) {
+                        IconButton(onClick = { haptic.click(); showMoreActions = true }, enabled = isLoaded && mode != null) {
                             Icon(Icons.Default.MoreVert, contentDescription = "更多样式操作")
                         }
                         DropdownMenu(expanded = showMoreActions, onDismissRequest = { showMoreActions = false }) {
@@ -180,8 +186,14 @@ fun CourseCardStyleScreen(
                     mode = mode,
                     style = styles.forMode(mode),
                     modifier = Modifier.fillMaxSize().padding(padding),
-                    onStyleChange = { style, persist -> viewModel.setStyle(mode, style, persist) },
-                    onCommit = { viewModel.scheduleSave(mode) },
+                    onStyleChange = { style, persist ->
+                        if (persist) haptic.tick()
+                        viewModel.setStyle(mode, style, persist)
+                    },
+                    onCommit = {
+                        haptic.tick()
+                        viewModel.scheduleSave(mode)
+                    },
                     previewContent = { m, s, modifier -> StyleSample(m, s, modifier, current.overview) },
                     chooseWallpaper = { navController.navigate(Screen.BackgroundSettings.route) },
                     overview = current.overview,
@@ -197,6 +209,7 @@ fun CourseCardStyleScreen(
             text = { Text("总览、滚动、课程聚焦和列表／今日的自定义样式都将恢复默认。") },
             confirmButton = {
                 TextButton(onClick = {
+                    haptic.reject()
                     showRestoreAllConfirmation = false
                     viewModel.restoreAllDefaults()
                 }) { Text("恢复全部") }
