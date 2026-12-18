@@ -13,7 +13,13 @@ internal data class SchoolAdapter(
     val maintainer: String
 )
 
-internal data class WarehouseSchool(val id: String, val name: String, val initial: String, val adapters: List<SchoolAdapter>)
+internal data class WarehouseSchool(val id: String, val name: String, val initial: String, val adapters: List<SchoolAdapter>) {
+    fun contributorSummary(): String =
+        adapters.map { it.maintainer.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .joinToString("、")
+}
 
 internal data class WarehouseIndex(val version: String, val schools: List<WarehouseSchool>) {
     companion object {

@@ -215,6 +215,18 @@ fun NavGraph(
             com.wind.ggbond.classtime.ui.screen.profile.AboutScreen(navController)
         }
 
+        composable(Screen.Acknowledgements.route) {
+            com.wind.ggbond.classtime.ui.screen.profile.AcknowledgementsScreen(navController)
+        }
+
+        composable(
+            route = Screen.RepoContributors.route,
+            arguments = listOf(navArgument("repoId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val repoId = backStackEntry.arguments?.getString("repoId").orEmpty()
+            com.wind.ggbond.classtime.ui.screen.profile.RepoContributorsScreen(navController, repoId)
+        }
+
         // 导入课表
         composable(Screen.ImportSchedule.route) {
             com.wind.ggbond.classtime.ui.screen.scheduleimport.ScheduleImportScreen(navController)

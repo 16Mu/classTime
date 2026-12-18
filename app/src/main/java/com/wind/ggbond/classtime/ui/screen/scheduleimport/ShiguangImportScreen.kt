@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -82,8 +83,11 @@ internal fun ShiguangImportScreen(nav: NavController, vm: ShiguangImportViewMode
         AlertDialog(onDismissRequest = { selectSchool = null }, title = { Text(school.name) },
             text = { Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
                 school.adapters.forEach { adapter ->
+                    val categoryLabel = if (adapter.category == 3) "研究生" else "本科／专科"
+                    val maintainer = adapter.maintainer.trim()
+                    val subtitle = if (maintainer.isNotEmpty()) "$categoryLabel · 贡献者：$maintainer" else categoryLabel
                     ListItem(headlineContent = { Text(adapter.name) },
-                        supportingContent = { Text(if (adapter.category == 3) "研究生" else "本科／专科") },
+                        supportingContent = { Text(subtitle) },
                         modifier = Modifier.clickable { selectSchool = null; vm.select(school, adapter) })
                 }
             } }, confirmButton = { TextButton(onClick = { selectSchool = null }) { Text("取消") } })
@@ -219,6 +223,7 @@ private fun SchoolDirectory(
                             itemsIndexed(entries, key = { _, school -> "school:${school.id}" }, contentType = { _, _ -> "school" }) { position, school ->
                                 SchoolDirectoryRow(
                                     name = school.name,
+                                    contributor = school.contributorSummary(),
                                     showIndex = browsing,
                                     letter = initial.takeIf { browsing && position == 0 },
                                     endsSection = position == entries.lastIndex
@@ -243,8 +248,9 @@ private fun SchoolDirectory(
 }
 
 @Composable
-private fun SchoolDirectoryRow(
+internal fun SchoolDirectoryRow(
     name: String,
+    contributor: String = "",
     showIndex: Boolean,
     letter: String?,
     endsSection: Boolean,
@@ -275,7 +281,18 @@ private fun SchoolDirectoryRow(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(name, style = MaterialTheme.typography.bodyLarge)
+                    if (contributor.isNotBlank()) {
+                        Text(
+                            "贡献者：$contributor",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
                 Icon(
                     Icons.Outlined.ChevronRight,
                     contentDescription = null,
@@ -362,7 +379,14 @@ private fun SchoolBrowser(selection: ShiguangImportViewModel.Selection, vm: Shig
     DisposableEffect(session, navigator) { onDispose { navigator.close(); session.clear() } }
     Scaffold(topBar = { TopAppBar(
                 colors = com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors(),title = { Column { Text(selection.school.name, style = MaterialTheme.typography.titleMedium)
-        Text(host, style = MaterialTheme.typography.labelMedium) } }, navigationIcon = { TransferBack(goBack) },
+        val maintainer = selection.adapter.maintainer.trim()
+        val subtitle = listOfNotNull(
+            host.takeIf { it.isNotBlank() },
+            maintainer.takeIf { it.isNotEmpty() }?.let { "贡献者：$it" }
+        ).joinToString(" · ")
+        if (subtitle.isNotBlank()) {
+            Text(subtitle, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        } } }, navigationIcon = { TransferBack(goBack) },
         actions = { if (running) TextButton(onClick = { session.clear() }) { Text("停止") } }) },
         bottomBar = {
             Surface(tonalElevation = 3.dp) {

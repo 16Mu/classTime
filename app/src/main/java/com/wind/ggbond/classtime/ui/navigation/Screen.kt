@@ -71,6 +71,11 @@ sealed class Screen(val route: String) {
     object TimetableSettings : Screen("timetable_settings")
     object CourseCardStyle : Screen("course_card_style")
     object About : Screen("about")
+    object Acknowledgements : Screen("acknowledgements")
+    object RepoContributors : Screen("acknowledgements/{repoId}") {
+        fun createRoute(repoId: String): String =
+            "acknowledgements/${encodeNavigationArgument(repoId)}"
+    }
     object ImportSchedule : Screen("import_schedule")
     object JsonImport : Screen("json_import")
     object ScheduleQr : Screen("schedule_qr")

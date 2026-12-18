@@ -61,6 +61,9 @@
 -keep class com.wind.ggbond.classtime.service.shiguang.ShiguangLoginCredentials { *; }
 -keep class com.wind.ggbond.classtime.service.shiguang.ShiguangPromptAnswer { *; }
 -keep class com.wind.ggbond.classtime.service.shiguang.ShiguangWebSession$Kind { *; }
+# 开源致谢贡献者缓存（Gson 反序列化需要保留字段名）
+-keep class com.wind.ggbond.classtime.service.contributors.RepoContributor { *; }
+-keep class com.wind.ggbond.classtime.service.contributors.CachedContributors { *; }
 # 特别保护Course实体的所有字段，防止被混淆
 -keepclassmembers class com.wind.ggbond.classtime.data.local.entity.Course {
     *;
