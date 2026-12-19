@@ -187,4 +187,54 @@ class ShiguangImportViewModelTest {
         assertEquals(callback, currentBinding.loginUrl)
         assertEquals(77L, currentBinding.scheduleId)
     }
+
+    @Test
+    fun `已绑定学校手动预览保存后更新绑定保留凭证并恢复自动同步`() = runTest(dispatcher) {
+        val target = TimetableTransferStore.ImportTarget(true, Schedule(id = 77L, name = "秋季课表"), emptyList())
+        val options = TimetableTransferStore.ImportOptions(false)
+        val ids = mapOf("code:math-101" to 99L)
+        currentBinding = binding.copy(credentials = ShiguangLoginCredentials("2025001", "secret"))
+        coEvery { store.target() } returns target
+        coEvery { store.saveAcademic(result, options, target) } returns TimetableTransferStore.ImportResult(77L, 1, ids)
+        coEvery { sessions.save(any()) } answers { currentBinding = firstArg() }
+
+        val vm = ShiguangImportViewModel(warehouse, store, sessions, preferences, scheduler, runCoordinator)
+        advanceUntilIdle()
+        vm.select(school, adapter)
+        advanceUntilIdle()
+        vm.rememberAnswers(answers)
+        vm.showPreview(result, "https://portal.example.edu/timetable?term=spring")
+        advanceUntilIdle()
+        vm.save(options)
+        advanceUntilIdle()
+
+        assertNull(vm.selection.value)
+        assertNull(vm.preview.value)
+        assertEquals("https://portal.example.edu/timetable?term=spring", currentBinding.pageUrl)
+        assertEquals(adapter.loginUrl, currentBinding.loginUrl)
+        assertEquals(answers, currentBinding.promptAnswers)
+        assertEquals("secret", currentBinding.credentials?.password)
+        assertEquals(ids, currentBinding.sourceCourseIds)
+        coVerify(exactly = 1) { preferences.recordSync("已重新登录，自动同步已恢复", any(), false) }
+        verify(exactly = 1) { scheduler.refresh() }
+    }
+
+    @Test
+    fun `选校时脚本预加载失败后手动准备脚本可恢复`() = runTest(dispatcher) {
+        coEvery { warehouse.script(catalog, adapter) } throws IllegalStateException("网络超时")
+        val vm = ShiguangImportViewModel(warehouse, store, sessions, preferences, scheduler, runCoordinator)
+        advanceUntilIdle()
+        vm.select(school, adapter)
+        advanceUntilIdle()
+
+        assertNotNull(vm.selection.value)
+        assertNull(vm.script.value)
+        assertEquals("网络超时", vm.status.value)
+
+        coEvery { warehouse.script(catalog, adapter) } returns "恢复后的适配脚本"
+        vm.prepare()
+        advanceUntilIdle()
+
+        assertEquals("恢复后的适配脚本", vm.script.value)
+    }
 }

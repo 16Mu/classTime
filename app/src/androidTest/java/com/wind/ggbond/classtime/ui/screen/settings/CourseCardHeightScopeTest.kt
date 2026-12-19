@@ -34,6 +34,7 @@ class CourseCardHeightScopeTest {
         var mode by mutableStateOf(CourseCardMode.GRID)
         var overview by mutableStateOf(true)
         var styles by mutableStateOf(TimetableCardStyles.Default)
+        var openedSettingsCount = 0
         compose.setContent {
             com.wind.ggbond.classtime.ui.theme.CourseScheduleTheme(darkTheme = false) {
                 Surface {
@@ -45,57 +46,82 @@ class CourseCardHeightScopeTest {
                             onCommit = {},
                             previewContent = { m, s, modifier -> StyleSample(m, s, modifier, overview) },
                             overview = overview,
+                            onDisableFocusMode = {
+                                mode = if (overview) CourseCardMode.GRID else CourseCardMode.GRID_SCROLL
+                            },
+                            onSwitchToScrollMode = {
+                                overview = false
+                                mode = CourseCardMode.GRID_SCROLL
+                            },
+                            onDisableFocusAndSwitchToScroll = {
+                                overview = false
+                                mode = CourseCardMode.GRID_SCROLL
+                            },
+                            onOpenTimetableSettings = { openedSettingsCount++ },
                         )
                     }
                 }
             }
         }
         val list = compose.onNodeWithTag("card-style-settings-list")
-        // 总览模式：滚动专属项置灰锁定，点击准确说明当前为总览模式
+        // 总览模式：滚动专属项置灰锁定，点击准确说明并提供一键切到滚动模式按钮
         compose.onNodeWithTag("locked-setting-自动适配高度").assertIsDisplayed()
         compose.onNodeWithTag("locked-setting-格子高度").performClick()
-        compose.onNodeWithText("当前处于总览模式，无法调整「格子高度」，如需调整请切换到滚动模式").assertIsDisplayed()
-        compose.runOnIdle {
-            assertEquals(TimetableCardStyles.Default, styles)
-            mode = CourseCardMode.GRID_SCROLL
-            overview = false
-        }
+        compose.onNodeWithText("当前处于总览模式，无法调整「格子高度」。点右侧按钮可立即切到滚动模式，或前往「我的 › 课表设置」调整").assertIsDisplayed()
+        compose.onNodeWithText("切到滚动").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(TimetableCardStyles.Default, styles) }
+        compose.onNodeWithText("切到滚动").performClick()
         // 滚动模式：开启自动适配高度时锁定格子高度；关闭后解锁；开启时间轴时锁定自动适配高度
         compose.onNodeWithText("滚动").assertIsDisplayed()
         compose.onNodeWithTag("locked-setting-格子高度").performClick()
-        compose.onNodeWithText("当前已开启自动适配高度，无法调整「格子高度」，如需调整请关闭自动适配高度").assertIsDisplayed()
+        compose.onNodeWithText("当前已开启自动适配高度，无法调整「格子高度」，请先关闭上方「自动适配高度」").assertIsDisplayed()
         compose.onNodeWithContentDescription("自动适配高度").performClick()
         compose.onNodeWithTag("style-格子高度").assertIsDisplayed()
         compose.onNodeWithContentDescription("24 小时时间轴").performClick()
         compose.onNodeWithTag("locked-setting-自动适配高度").performClick()
-        compose.onNodeWithText("当前已开启 24 小时时间轴，无法调整「自动适配高度」，如需调整请关闭 24 小时时间轴").assertIsDisplayed()
+        compose.onNodeWithText("当前已开启 24 小时时间轴，无法调整「自动适配高度」，请先关闭上方「24 小时时间轴」").assertIsDisplayed()
         compose.onNodeWithContentDescription("24 小时时间轴").performClick()
         compose.runOnIdle {
             assertEquals(70f, styles.scrollingGrid.cellDp)
             mode = CourseCardMode.FOCUS
             overview = true
         }
-        // 课程聚焦（总览）：仅聚焦项可调，其余全部锁住且提示关闭课程聚焦而非误报未处于总览
+        // 课程聚焦（总览）：顶部显示引导横幅，点击锁定项提供原地解除按钮
         compose.onNodeWithText("课程聚焦 · 总览").assertIsDisplayed()
+        compose.onNodeWithTag("focus-mode-banner").assertIsDisplayed()
+        compose.onNodeWithText("关闭课程聚焦").assertIsDisplayed()
+        compose.onNodeWithText("前往课表设置").performClick()
         compose.onNodeWithText("显示教室").assertIsDisplayed()
         compose.onNodeWithContentDescription("显示教室").performClick()
         save("focus-overview.png")
         list.performScrollToNode(hasTestTag("locked-setting-侧边栏宽度"))
         compose.onNodeWithTag("locked-setting-侧边栏宽度").performClick()
-        compose.onNodeWithText("当前处于课程聚焦（总览）模式，无法调整「侧边栏宽度」，如需调整请关闭课程聚焦").assertIsDisplayed()
+        compose.onNodeWithText("当前处于课程聚焦（总览）模式，无法调整「侧边栏宽度」。点右侧按钮可立即关闭，或前往「我的 › 课表设置」调整").assertIsDisplayed()
+        compose.onNodeWithText("关闭聚焦").assertIsDisplayed()
         save("focus-overview-notice.png")
         list.performScrollToNode(hasTestTag("locked-setting-格子高度"))
         compose.onNodeWithTag("locked-setting-格子高度").performClick()
-        compose.onNodeWithText("当前处于课程聚焦（总览）模式，无法调整「格子高度」，如需调整请关闭课程聚焦并切换到滚动模式").assertIsDisplayed()
+        compose.onNodeWithText("当前处于课程聚焦（总览）模式，无法调整「格子高度」。点右侧按钮可立即关闭并切到滚动模式，或前往「我的 › 课表设置」调整").assertIsDisplayed()
+        compose.onNodeWithText("关闭并切滚动").assertIsDisplayed()
         list.performScrollToNode(hasTestTag("locked-setting-圆角"))
         compose.onNodeWithTag("locked-setting-圆角").assertIsDisplayed()
-        // 课程聚焦（滚动）：已在滚动模式下，提示只需关闭课程聚焦
+        // 课程聚焦（滚动）：已在滚动模式下，提示只需关闭课程聚焦，点击右侧按钮立即切回滚动
         compose.runOnIdle { overview = false }
         compose.onNodeWithText("课程聚焦 · 滚动").assertIsDisplayed()
         list.performScrollToNode(hasTestTag("locked-setting-格子高度"))
         compose.onNodeWithTag("locked-setting-格子高度").performClick()
-        compose.onNodeWithText("当前处于课程聚焦（滚动）模式，无法调整「格子高度」，如需调整请关闭课程聚焦").assertIsDisplayed()
+        compose.onNodeWithText("当前处于课程聚焦（滚动）模式，无法调整「格子高度」。点右侧按钮可立即关闭，或前往「我的 › 课表设置」调整").assertIsDisplayed()
+        compose.onNodeWithText("关闭聚焦").performClick()
+        compose.onNodeWithText("滚动").assertIsDisplayed()
+        // 从横幅直接关闭课程聚焦（总览）
         compose.runOnIdle {
+            mode = CourseCardMode.FOCUS
+            overview = true
+        }
+        compose.onNodeWithTag("focus-banner-disable").performClick()
+        compose.onNodeWithText("总览").assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(1, openedSettingsCount)
             assertEquals(TimetableCardStyles.Default.grid, styles.grid)
             assertEquals(70f, styles.scrollingGrid.cellDp)
             assertEquals(false, styles.focus.fieldStyles.getValue(com.wind.ggbond.classtime.data.model.CourseCardField.CLASSROOM).visible)

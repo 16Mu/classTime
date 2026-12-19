@@ -97,6 +97,28 @@ class CourseCardStyleViewModel @Inject constructor(
         persistPending(modes)
     }
 
+    fun disableFocusMode() {
+        viewModelScope.launch {
+            flushAll()
+            repository.setCompactModeEnabled(false)
+        }
+    }
+
+    fun switchToScrollMode() {
+        viewModelScope.launch {
+            flushAll()
+            repository.setDisplayModeAdaptive(false)
+        }
+    }
+
+    fun disableFocusAndSwitchToScroll() {
+        viewModelScope.launch {
+            flushAll()
+            repository.setDisplayModeAdaptive(false)
+            repository.setCompactModeEnabled(false)
+        }
+    }
+
     private suspend fun persistPending(modes: Set<CourseCardMode>) {
         saveMutex.withLock {
             while (true) {

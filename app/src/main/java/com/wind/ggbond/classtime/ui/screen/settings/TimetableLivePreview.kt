@@ -12,6 +12,7 @@ import com.wind.ggbond.classtime.data.local.entity.Course
 import com.wind.ggbond.classtime.data.model.CourseCardMode
 import com.wind.ggbond.classtime.data.model.CourseCardStyle
 import com.wind.ggbond.classtime.ui.screen.main.components.GridWeekView
+import com.wind.ggbond.classtime.ui.screen.main.components.LocalTimetableNow
 import com.wind.ggbond.classtime.ui.screen.main.components.WeekView
 import com.wind.ggbond.classtime.ui.theme.LocalPaletteCourses
 import com.wind.ggbond.classtime.ui.theme.LocalWallpaperEnabled
@@ -60,10 +61,13 @@ internal fun StyleSample(mode: CourseCardMode, style: CourseCardStyle, modifier:
     val times = remember { (1..3).map { ClassTime(sectionNumber = it, startTime = LocalTime.of(8, 0).plusMinutes(50L * (it - 1)), endTime = LocalTime.of(8, 40).plusMinutes(50L * (it - 1))) } }
     val wallpaper = LocalWallpaperLibrary.current.active
     val visible = LocalWallpaperEnabled.current
+    val monday = java.time.LocalDate.now().with(java.time.DayOfWeek.MONDAY)
     Box(modifier.testTag("style-sample")) {
         if (!visible && wallpaper != null) WallpaperLayer(wallpaper)
-        CompositionLocalProvider(LocalWallpaperEnabled provides (wallpaper != null)) {
-            val monday = java.time.LocalDate.now().with(java.time.DayOfWeek.MONDAY)
+        CompositionLocalProvider(
+            LocalWallpaperEnabled provides (wallpaper != null),
+            LocalTimetableNow provides monday.atStartOfDay(),
+        ) {
             if (mode.isGrid) GridWeekView(1, byDay, times,
                 onCourseClick = {}, semesterStartDate = monday, courseColorMap = colors, isWallpaperEnabled = wallpaper != null,
                 showWeekend = false, cardStyle = style, preview = true, displayMode = overview,

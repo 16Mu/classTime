@@ -112,6 +112,7 @@ fun MainScreen(
     Box(modifier = Modifier.fillMaxSize()) {
         ActionPanelProvider(currentSchedule = currentSchedule, currentWeekNumber = currentWeekNumber,
             pagerState = pagerState, viewMode = viewMode, compactModeEnabled = compactModeEnabled,
+            showWeekendEnabled = showWeekendEnabled,
             settingsViewModel = settingsViewModel, navController = navController,
             onScheduleQuickEditRequest = { showScheduleQuickEdit = true },
             onWeekPickerRequest = { showWeekPicker = true },

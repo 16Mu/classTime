@@ -60,6 +60,7 @@ fun ActionPanelProvider(
     todayDay: Int = java.time.LocalDate.now().dayOfWeek.value,
     modifier: Modifier = Modifier,
     isWallpaperEnabled: Boolean = false,
+    showWeekendEnabled: Boolean = true,
     content: @Composable (PaddingValues) -> Unit
 ) {
     val haptic = rememberAppHapticFeedback()
@@ -127,9 +128,14 @@ fun ActionPanelProvider(
                         }
                     },
                     actions = {
-                        TimetableViewMenu(viewMode, compactModeEnabled, onViewModeSelected,
-                            { settingsViewModel.updateCompactModeEnabled(it) })
-
+                        TimetableViewMenu(
+                            mode = viewMode,
+                            focus = compactModeEnabled,
+                            showWeekend = showWeekendEnabled,
+                            onMode = onViewModeSelected,
+                            onFocus = { settingsViewModel.updateCompactModeEnabled(it) },
+                            onShowWeekend = { settingsViewModel.updateShowWeekendEnabled(it) },
+                        )
                     }
                 )
                 HorizontalDivider(
@@ -144,7 +150,14 @@ fun ActionPanelProvider(
 }
 
 @Composable
-internal fun TimetableViewMenu(mode: Int, focus: Boolean, onMode: (Int) -> Unit, onFocus: (Boolean) -> Unit) {
+internal fun TimetableViewMenu(
+    mode: Int,
+    focus: Boolean,
+    onMode: (Int) -> Unit,
+    onFocus: (Boolean) -> Unit,
+    showWeekend: Boolean = true,
+    onShowWeekend: (Boolean) -> Unit = {},
+) {
     var expanded by remember { mutableStateOf(false) }
     val haptic = rememberAppHapticFeedback()
     Box(Modifier.padding(end = 8.dp)) {
@@ -159,7 +172,8 @@ internal fun TimetableViewMenu(mode: Int, focus: Boolean, onMode: (Int) -> Unit,
             Icon(Icons.Default.Tune, "课表视图")
         }
         DropdownMenu(expanded, { expanded = false }, shape = RoundedCornerShape(18.dp),
-            modifier = Modifier.width(224.dp), containerColor = com.wind.ggbond.classtime.ui.theme.wallpaperPanelColor(), tonalElevation = 0.dp) {
+            modifier = Modifier.width(224.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 0.dp, shadowElevation = 6.dp) {
             listOf("周课表", "列表", "今日课表").forEachIndexed { index, title ->
                 DropdownMenuItem(text = { Text(title) }, onClick = {
                     if (mode != index) haptic.tick() else haptic.click()
@@ -170,15 +184,25 @@ internal fun TimetableViewMenu(mode: Int, focus: Boolean, onMode: (Int) -> Unit,
                     leadingIcon = { Icon(when (index) { 0 -> Icons.Default.CalendarViewWeek; 1 -> Icons.AutoMirrored.Filled.ViewList; else -> Icons.Default.Today }, null) },
                     trailingIcon = { if (mode == index) Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary) })
             }
-            if (mode == 0) {
+            if (mode != 2) {
                 HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
-                Row(Modifier.fillMaxWidth().toggleable(focus, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = {
+                if (mode == 0) {
+                    Row(Modifier.fillMaxWidth().toggleable(focus, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = {
+                        haptic.tick()
+                        onFocus(it)
+                    })
+                        .padding(horizontal = 16.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("课程聚焦", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        Switch(focus, onCheckedChange = null)
+                    }
+                }
+                Row(Modifier.fillMaxWidth().toggleable(showWeekend, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = {
                     haptic.tick()
-                    onFocus(it)
+                    onShowWeekend(it)
                 })
                     .padding(horizontal = 16.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("课程聚焦", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                    Switch(focus, onCheckedChange = null)
+                    Text("显示周末", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                    Switch(showWeekend, onCheckedChange = null)
                 }
             }
         }

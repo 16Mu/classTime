@@ -1,11 +1,14 @@
 package com.wind.ggbond.classtime.ui.screen.settings
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.edit
 import androidx.lifecycle.viewModelScope
+import com.wind.ggbond.classtime.data.datastore.DataStoreManager
 import com.wind.ggbond.classtime.data.model.CourseCardMode
 import com.wind.ggbond.classtime.data.model.CourseCardStyle
 import com.wind.ggbond.classtime.data.model.CourseCardWidth
 import com.wind.ggbond.classtime.data.model.TimetableCardStyles
+import com.wind.ggbond.classtime.data.repository.AppearanceTarget
 import com.wind.ggbond.classtime.data.repository.CourseCardStyleRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -34,6 +37,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -60,6 +64,8 @@ class CourseCardStyleViewModelTest {
         coEvery { repository.saveAll(any()) } coAnswers {
             stored.emit(firstArg())
         }
+        coEvery { repository.setCompactModeEnabled(any()) } returns Unit
+        coEvery { repository.setDisplayModeAdaptive(any()) } returns Unit
     }
 
     @After
@@ -267,29 +273,90 @@ class CourseCardStyleViewModelTest {
     @Test
     fun `锁定提示准确识别课程聚焦与底层总览滚动模式`() {
         assertEquals(
-            "当前处于课程聚焦（总览）模式，无法调整「侧边栏宽度」，如需调整请关闭课程聚焦",
+            "当前处于课程聚焦（总览）模式，无法调整「侧边栏宽度」。点右侧按钮可立即关闭，或前往「我的 › 课表设置」调整",
             lockedSettingMessage(CourseCardMode.FOCUS, overview = true, "侧边栏宽度", SettingRequirement.NON_FOCUS_GRID),
         )
         assertEquals(
-            "当前处于课程聚焦（总览）模式，无法调整「格子高度」，如需调整请关闭课程聚焦并切换到滚动模式",
+            LockedSettingAction.DISABLE_FOCUS,
+            lockedSettingAction(CourseCardMode.FOCUS, overview = true, SettingRequirement.NON_FOCUS_GRID),
+        )
+        assertEquals(
+            "当前处于课程聚焦（总览）模式，无法调整「格子高度」。点右侧按钮可立即关闭并切到滚动模式，或前往「我的 › 课表设置」调整",
             lockedSettingMessage(CourseCardMode.FOCUS, overview = true, "格子高度", SettingRequirement.SCROLLING_GRID_ONLY),
         )
         assertEquals(
-            "当前处于课程聚焦（滚动）模式，无法调整「格子高度」，如需调整请关闭课程聚焦",
+            LockedSettingAction.DISABLE_FOCUS_AND_SWITCH_TO_SCROLL,
+            lockedSettingAction(CourseCardMode.FOCUS, overview = true, SettingRequirement.SCROLLING_GRID_ONLY),
+        )
+        assertEquals(
+            "当前处于课程聚焦（滚动）模式，无法调整「格子高度」。点右侧按钮可立即关闭，或前往「我的 › 课表设置」调整",
             lockedSettingMessage(CourseCardMode.FOCUS, overview = false, "格子高度", SettingRequirement.SCROLLING_GRID_ONLY),
         )
         assertEquals(
-            "当前处于总览模式，无法调整「24 小时时间轴」，如需调整请切换到滚动模式",
+            LockedSettingAction.DISABLE_FOCUS,
+            lockedSettingAction(CourseCardMode.FOCUS, overview = false, SettingRequirement.SCROLLING_GRID_ONLY),
+        )
+        assertEquals(
+            "当前处于总览模式，无法调整「24 小时时间轴」。点右侧按钮可立即切到滚动模式，或前往「我的 › 课表设置」调整",
             lockedSettingMessage(CourseCardMode.GRID, overview = true, "24 小时时间轴", SettingRequirement.SCROLLING_GRID_ONLY),
         )
         assertEquals(
-            "当前已开启 24 小时时间轴，无法调整「自动适配高度」，如需调整请关闭 24 小时时间轴",
-            lockedSettingMessage(CourseCardMode.GRID_SCROLL, overview = false, "自动适配高度", SettingRequirement.TIMELINE_OFF),
+            LockedSettingAction.SWITCH_TO_SCROLL,
+            lockedSettingAction(CourseCardMode.GRID, overview = true, SettingRequirement.SCROLLING_GRID_ONLY),
         )
         assertEquals(
-            "当前已开启自动适配高度，无法调整「格子高度」，如需调整请关闭自动适配高度",
+            "当前已开启 24 小时时间轴，无法调整「自动适配高度」，请先关闭上方「24 小时时间轴」",
+            lockedSettingMessage(CourseCardMode.GRID_SCROLL, overview = false, "自动适配高度", SettingRequirement.TIMELINE_OFF),
+        )
+        assertNull(lockedSettingAction(CourseCardMode.GRID_SCROLL, overview = false, SettingRequirement.TIMELINE_OFF))
+        assertEquals(
+            "当前已开启自动适配高度，无法调整「格子高度」，请先关闭上方「自动适配高度」",
             lockedSettingMessage(CourseCardMode.GRID_SCROLL, overview = false, "格子高度", SettingRequirement.AUTO_HEIGHT_OFF),
         )
+        assertNull(lockedSettingAction(CourseCardMode.GRID_SCROLL, overview = false, SettingRequirement.AUTO_HEIGHT_OFF))
+    }
+
+    @Test
+    fun `一键关闭聚焦或切换滚动模式会先落盘再更新目标模式`() = runTest(dispatcher) {
+        val file = File(temporaryFolder.root, "unlock-modes.preferences_pb")
+        val storeJob = SupervisorJob(backgroundScope.coroutineContext[Job])
+        val store = PreferenceDataStoreFactory.create(
+            scope = CoroutineScope(dispatcher + storeJob),
+            produceFile = { file },
+        )
+        store.edit {
+            it[DataStoreManager.ClassTimeKeys.VIEW_MODE_KEY] = 0
+            it[DataStoreManager.ClassTimeKeys.DISPLAY_MODE_KEY] = true
+            it[DataStoreManager.SettingsKeys.COMPACT_MODE_ENABLED_KEY] = true
+        }
+        val realRepository = CourseCardStyleRepository.withDataStore(store)
+        val viewModel = createViewModel(realRepository)
+        viewModel.isLoaded.first { it }
+        assertEquals(AppearanceTarget(CourseCardMode.FOCUS, overview = true), viewModel.target.first())
+
+        val editedFocus = TimetableCardStyles.Default.focus.copy(hideDates = true)
+        viewModel.setStyle(CourseCardMode.FOCUS, editedFocus, save = false)
+        viewModel.disableFocusMode()
+        advanceUntilIdle()
+        assertEquals(AppearanceTarget(CourseCardMode.GRID, overview = true), viewModel.target.first())
+        assertEquals(editedFocus, realRepository.styles.first().focus)
+
+        viewModel.switchToScrollMode()
+        advanceUntilIdle()
+        assertEquals(AppearanceTarget(CourseCardMode.GRID_SCROLL, overview = false), viewModel.target.first())
+
+        store.edit {
+            it[DataStoreManager.ClassTimeKeys.DISPLAY_MODE_KEY] = true
+            it[DataStoreManager.SettingsKeys.COMPACT_MODE_ENABLED_KEY] = true
+        }
+        assertEquals(AppearanceTarget(CourseCardMode.FOCUS, overview = true), viewModel.target.first())
+
+        viewModel.disableFocusAndSwitchToScroll()
+        advanceUntilIdle()
+        assertEquals(AppearanceTarget(CourseCardMode.GRID_SCROLL, overview = false), viewModel.target.first())
+
+        viewModel.viewModelScope.cancel()
+        storeJob.cancelAndJoin()
     }
 
     private fun createViewModel(source: CourseCardStyleRepository = repository) =

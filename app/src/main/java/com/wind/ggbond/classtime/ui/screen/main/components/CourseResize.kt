@@ -148,14 +148,21 @@ internal fun CourseResizeHandles(
                 current.startSection < it.startSection + it.sectionCount
         }
         val color = if (conflict != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+        val handleSize = 36.dp
+        val handleOutset = 6.dp
         CourseResizeCorner.values().forEach { corner ->
             var handleCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
-            val center = Offset(if (corner.left) localBounds.left else localBounds.right,
+            val cornerPoint = Offset(if (corner.left) localBounds.left else localBounds.right,
                 if (corner.top) localBounds.top else localBounds.bottom)
             Box(Modifier.offset {
-                val radius = with(density) { 24.dp.toPx() }
-                IntOffset((center.x - radius).roundToInt(), (center.y - radius).roundToInt())
-            }.requiredSize(48.dp).testTag("course-resize-${corner.name}")
+                val handleSizePx = with(density) { handleSize.roundToPx() }
+                val outsetPx = with(density) { handleOutset.roundToPx() }
+                val x = if (corner.left) cornerPoint.x.roundToInt() - outsetPx
+                    else cornerPoint.x.roundToInt() + outsetPx - handleSizePx
+                val y = if (corner.top) cornerPoint.y.roundToInt() - outsetPx
+                    else cornerPoint.y.roundToInt() + outsetPx - handleSizePx
+                IntOffset(x, y)
+            }.requiredSize(handleSize).testTag("course-resize-${corner.name}")
                 .onGloballyPositioned { handleCoordinates = it }
                 .semantics {
                     contentDescription = "调整${corner.label}"
@@ -180,7 +187,7 @@ internal fun CourseResizeHandles(
                         // 控制点会跟随预览移动，因此用窗口坐标计算总位移。
                         val origin = handleCoordinates?.takeIf { it.isAttached }?.localToRoot(down.position) ?: return@awaitEachGesture
                         val gridOrigin = grid.coordinates?.takeIf { it.isAttached }?.localToRoot(Offset.Zero) ?: return@awaitEachGesture
-                        // 窄卡片的 48dp 触控区会重叠，按实际按下位置选择最近的角。
+                        // 窄卡片的触控区可能重叠，按实际按下位置选择最近的角。
                         val activeCorner = CourseResizeCorner.values().minBy { candidate ->
                             (origin - Offset(if (candidate.left) bounds.left else bounds.right,
                                 if (candidate.top) bounds.top else bounds.bottom)).getDistanceSquared()
@@ -219,10 +226,15 @@ internal fun CourseResizeHandles(
                 val active = state.resize?.corner == corner
                 val lift by animateFloatAsState(if (active) 1f else 0f, label = "拖动挂耳")
                 val halo = MaterialTheme.colorScheme.surface
-                Canvas(Modifier.requiredSize(48.dp)) {
+                Canvas(Modifier.requiredSize(handleSize)) {
                     val radius = cornerRadiusDp.dp.toPx().coerceIn(6.dp.toPx(), 14.dp.toPx())
                     val outer = radius + (3f + 2f * lift).dp.toPx()
-                    val pivot = this.center + Offset(if (corner.left) radius else -radius, if (corner.top) radius else -radius)
+                    val outset = handleOutset.toPx()
+                    val cornerInCanvas = Offset(
+                        if (corner.left) outset else size.width - outset,
+                        if (corner.top) outset else size.height - outset
+                    )
+                    val pivot = cornerInCanvas + Offset(if (corner.left) radius else -radius, if (corner.top) radius else -radius)
                     val start = if (corner.top) { if (corner.left) 180f else 270f } else if (corner.left) 90f else 0f
                     fun arc(ink: androidx.compose.ui.graphics.Color, thickness: Float) = drawArc(
                         ink, start, 90f, false, pivot - Offset(outer, outer), Size(outer * 2, outer * 2),

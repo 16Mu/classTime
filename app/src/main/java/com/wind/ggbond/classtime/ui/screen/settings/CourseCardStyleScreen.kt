@@ -18,7 +18,6 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import com.wind.ggbond.classtime.ui.components.rememberAppHapticFeedback
 import com.wind.ggbond.classtime.ui.navigation.Screen
@@ -59,6 +58,8 @@ import androidx.compose.material.icons.filled.ViewCompact
 import androidx.compose.material.icons.filled.ViewDay
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -71,6 +72,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -197,6 +200,10 @@ fun CourseCardStyleScreen(
                     previewContent = { m, s, modifier -> StyleSample(m, s, modifier, current.overview) },
                     chooseWallpaper = { navController.navigate(Screen.BackgroundSettings.route) },
                     overview = current.overview,
+                    onDisableFocusMode = viewModel::disableFocusMode,
+                    onSwitchToScrollMode = viewModel::switchToScrollMode,
+                    onDisableFocusAndSwitchToScroll = viewModel::disableFocusAndSwitchToScroll,
+                    onOpenTimetableSettings = { navController.navigate(Screen.SectionCountConfig.route) },
                 )
             }
         }
@@ -232,12 +239,14 @@ internal fun CourseCardStyleEditor(
     previewContent: @Composable (CourseCardMode, CourseCardStyle, Modifier) -> Unit,
     overview: Boolean = mode != CourseCardMode.GRID_SCROLL,
     chooseWallpaper: () -> Unit = {},
+    onDisableFocusMode: () -> Unit = {},
+    onSwitchToScrollMode: () -> Unit = {},
+    onDisableFocusAndSwitchToScroll: () -> Unit = {},
+    onOpenTimetableSettings: () -> Unit = {},
 ) {
     var expandedField by remember(mode) { mutableStateOf<CourseCardField?>(null) }
 
-    val context = LocalContext.current
-    val prefs = remember(context) { context.getSharedPreferences("day_widget_style", 0) }
-    var compactWidget by remember { mutableStateOf(prefs.getBoolean("compact", false)) }
+    val haptic = rememberAppHapticFeedback()
     var fraction by rememberSaveable { mutableStateOf(.43f) }
     var draggingSheet by remember { mutableStateOf(false) }
     val animatedFraction by animateFloatAsState(
@@ -250,8 +259,21 @@ internal fun CourseCardStyleEditor(
     val scope = rememberCoroutineScope()
     val explain: (String, SettingRequirement) -> Unit = { label, requirement ->
         notices.currentSnackbarData?.dismiss()
+        val action = lockedSettingAction(mode, overview, requirement)
         scope.launch {
-            notices.showSnackbar(lockedSettingMessage(mode, overview, label, requirement))
+            val result = notices.showSnackbar(
+                message = lockedSettingMessage(mode, overview, label, requirement),
+                actionLabel = action?.label,
+                duration = SnackbarDuration.Long,
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                when (action) {
+                    LockedSettingAction.DISABLE_FOCUS -> onDisableFocusMode()
+                    LockedSettingAction.DISABLE_FOCUS_AND_SWITCH_TO_SCROLL -> onDisableFocusAndSwitchToScroll()
+                    LockedSettingAction.SWITCH_TO_SCROLL -> onSwitchToScrollMode()
+                    null -> Unit
+                }
+            }
         }
     }
     BoxWithConstraints(modifier.fillMaxSize()) {
@@ -319,6 +341,12 @@ internal fun CourseCardStyleEditor(
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             if (mode == CourseCardMode.FOCUS) {
+                item {
+                    FocusModeBanner(
+                        onDisableFocusMode = onDisableFocusMode,
+                        onOpenTimetableSettings = onOpenTimetableSettings,
+                    )
+                }
                 item { EditorSectionHeader("课程信息", isFirst = true) }
                 listOf(CourseCardField.CLASSROOM, CourseCardField.TEACHER).forEach { field ->
                     item {
@@ -340,12 +368,7 @@ internal fun CourseCardStyleEditor(
                 item { GroupedRow(GroupPos.BOTTOM, muted = true) { LockedSetting("课表文字颜色", SettingRequirement.NON_FOCUS_GRID, explain) } }
 
                 item { EditorSectionHeader("其他样式") }
-                item { GroupedRow(GroupPos.TOP) { WallpaperSettingRow(chooseWallpaper) } }
-                item { GroupedRow(GroupPos.BOTTOM) { ToggleLine("日课表小工具紧凑样式", compactWidget) {
-                    compactWidget = it
-                    prefs.edit().putBoolean("compact", it).apply()
-                    com.wind.ggbond.classtime.widget.WidgetRefreshHelper.notifyDataChanged(context)
-                } } }
+                item { GroupedRow(GroupPos.SINGLE) { WallpaperSettingRow(chooseWallpaper) } }
 
                 item { EditorSectionHeader("网格尺寸", muted = true) }
                 item { GroupedRow(GroupPos.TOP, muted = true) { LockedSetting("24 小时时间轴", SettingRequirement.SCROLLING_GRID_ONLY, explain) } }
@@ -429,12 +452,7 @@ internal fun CourseCardStyleEditor(
                 item { GroupedRow(GroupPos.BOTTOM) { InkLine("课表文字颜色", style.pageInk) { onStyleChange(style.copy(pageInk = it), true) } } }
 
                 item { EditorSectionHeader("其他样式") }
-                item { GroupedRow(GroupPos.TOP) { WallpaperSettingRow(chooseWallpaper) } }
-                item { GroupedRow(GroupPos.BOTTOM) { ToggleLine("日课表小工具紧凑样式", compactWidget) {
-                    compactWidget = it
-                    prefs.edit().putBoolean("compact", it).apply()
-                    com.wind.ggbond.classtime.widget.WidgetRefreshHelper.notifyDataChanged(context)
-                } } }
+                item { GroupedRow(GroupPos.SINGLE) { WallpaperSettingRow(chooseWallpaper) } }
             }
             item { EditorSectionHeader("显示字段", isFirst = !mode.isGrid) }
 
@@ -611,6 +629,21 @@ internal fun CourseCardStyleEditor(
                 shape = RoundedCornerShape(16.dp),
                 containerColor = MaterialTheme.colorScheme.inverseSurface,
                 contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                action = data.visuals.actionLabel?.let { actionLabel ->
+                    {
+                        TextButton(
+                            onClick = {
+                                haptic.click()
+                                data.performAction()
+                            },
+                            colors = ButtonDefaults.textButtonColors(
+                                contentColor = MaterialTheme.colorScheme.inversePrimary,
+                            ),
+                        ) {
+                            Text(actionLabel, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        }
+                    }
+                },
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -697,6 +730,34 @@ internal enum class SettingRequirement {
     AUTO_HEIGHT_OFF,
 }
 
+internal enum class LockedSettingAction(val label: String) {
+    DISABLE_FOCUS("关闭聚焦"),
+    DISABLE_FOCUS_AND_SWITCH_TO_SCROLL("关闭并切滚动"),
+    SWITCH_TO_SCROLL("切到滚动"),
+}
+
+internal fun lockedSettingAction(
+    mode: CourseCardMode,
+    overview: Boolean,
+    requirement: SettingRequirement,
+): LockedSettingAction? = when (requirement) {
+    SettingRequirement.NON_FOCUS_GRID -> when (mode) {
+        CourseCardMode.FOCUS -> LockedSettingAction.DISABLE_FOCUS
+        else -> null
+    }
+    SettingRequirement.SCROLLING_GRID_ONLY -> when (mode) {
+        CourseCardMode.FOCUS -> if (overview) {
+            LockedSettingAction.DISABLE_FOCUS_AND_SWITCH_TO_SCROLL
+        } else {
+            LockedSettingAction.DISABLE_FOCUS
+        }
+        CourseCardMode.GRID -> LockedSettingAction.SWITCH_TO_SCROLL
+        else -> null
+    }
+    SettingRequirement.TIMELINE_OFF,
+    SettingRequirement.AUTO_HEIGHT_OFF -> null
+}
+
 internal fun lockedSettingMessage(
     mode: CourseCardMode,
     overview: Boolean,
@@ -706,30 +767,107 @@ internal fun lockedSettingMessage(
     SettingRequirement.NON_FOCUS_GRID -> when (mode) {
         CourseCardMode.FOCUS -> {
             val base = if (overview) "总览" else "滚动"
-            "当前处于课程聚焦（$base）模式，无法调整「$settingLabel」，如需调整请关闭课程聚焦"
+            "当前处于课程聚焦（$base）模式，无法调整「$settingLabel」。点右侧按钮可立即关闭，或前往「我的 › 课表设置」调整"
         }
         CourseCardMode.SCROLL ->
-            "当前处于列表／今日模式，无法调整「$settingLabel」，如需调整请切换到周课表模式"
+            "当前处于列表／今日模式，无法调整「$settingLabel」，请先在课表右上角切换到周课表模式"
         else ->
             "当前模式无法调整「$settingLabel」"
     }
     SettingRequirement.SCROLLING_GRID_ONLY -> when (mode) {
         CourseCardMode.FOCUS -> if (overview) {
-            "当前处于课程聚焦（总览）模式，无法调整「$settingLabel」，如需调整请关闭课程聚焦并切换到滚动模式"
+            "当前处于课程聚焦（总览）模式，无法调整「$settingLabel」。点右侧按钮可立即关闭并切到滚动模式，或前往「我的 › 课表设置」调整"
         } else {
-            "当前处于课程聚焦（滚动）模式，无法调整「$settingLabel」，如需调整请关闭课程聚焦"
+            "当前处于课程聚焦（滚动）模式，无法调整「$settingLabel」。点右侧按钮可立即关闭，或前往「我的 › 课表设置」调整"
         }
         CourseCardMode.GRID ->
-            "当前处于总览模式，无法调整「$settingLabel」，如需调整请切换到滚动模式"
+            "当前处于总览模式，无法调整「$settingLabel」。点右侧按钮可立即切到滚动模式，或前往「我的 › 课表设置」调整"
         CourseCardMode.SCROLL ->
-            "当前处于列表／今日模式，无法调整「$settingLabel」，如需调整请切换到周课表滚动模式"
+            "当前处于列表／今日模式，无法调整「$settingLabel」，请先在课表右上角切换到周课表并开启滚动模式"
         CourseCardMode.GRID_SCROLL ->
             "当前模式无法调整「$settingLabel」"
     }
     SettingRequirement.TIMELINE_OFF ->
-        "当前已开启 24 小时时间轴，无法调整「$settingLabel」，如需调整请关闭 24 小时时间轴"
+        "当前已开启 24 小时时间轴，无法调整「$settingLabel」，请先关闭上方「24 小时时间轴」"
     SettingRequirement.AUTO_HEIGHT_OFF ->
-        "当前已开启自动适配高度，无法调整「$settingLabel」，如需调整请关闭自动适配高度"
+        "当前已开启自动适配高度，无法调整「$settingLabel」，请先关闭上方「自动适配高度」"
+}
+
+@Composable
+private fun FocusModeBanner(
+    onDisableFocusMode: () -> Unit,
+    onOpenTimetableSettings: () -> Unit,
+) {
+    val haptic = rememberAppHapticFeedback()
+    val immersive = LocalWallpaperEnabled.current
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp, bottom = 8.dp)
+            .testTag("focus-mode-banner"),
+        shape = RoundedCornerShape(18.dp),
+        color = if (immersive) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.90f)
+            else MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    Icons.Default.Info,
+                    contentDescription = null,
+                    modifier = Modifier.padding(top = 2.dp).size(18.dp),
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+                Text(
+                    text = "当前处于课程聚焦模式，部分网格与卡片排版由系统自动托管",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Button(
+                    onClick = {
+                        haptic.confirm()
+                        onDisableFocusMode()
+                    },
+                    modifier = Modifier
+                        .heightIn(min = 36.dp)
+                        .testTag("focus-banner-disable"),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                ) {
+                    Text("关闭课程聚焦", style = MaterialTheme.typography.labelLarge)
+                }
+                TextButton(
+                    onClick = {
+                        haptic.click()
+                        onOpenTimetableSettings()
+                    },
+                    modifier = Modifier
+                        .heightIn(min = 36.dp)
+                        .testTag("focus-banner-settings"),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    ),
+                ) {
+                    Text("前往课表设置", style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+    }
 }
 
 @Composable

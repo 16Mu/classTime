@@ -109,9 +109,10 @@ class TimetableRefinementFlowTest {
             compose.waitUntil(5000) { compose.onAllNodesWithText("10:20-11:00").fetchSemanticsNodes().isNotEmpty() }
             assertEquals("设置页面必须读取当前课表作息", starts, database.classTimeDao().getClassTimesByConfigSync(config).map { it.startTime.toString() })
             save("app-times-morning.png")
-            compose.onNodeWithText("晚上").performClick()
-            compose.onNodeWithText("第11节").assertIsDisplayed()
-            save("app-times-evening.png")
+            assertTrue(compose.onAllNodesWithText("晚上").fetchSemanticsNodes().isEmpty())
+            compose.onNodeWithText("下午").performClick()
+            compose.onNodeWithText("第11节").performScrollTo().assertIsDisplayed()
+            save("app-times-afternoon.png")
             compose.onNodeWithText("第11节").performClick()
             save("app-time-editor.png")
             pressSystemBack()

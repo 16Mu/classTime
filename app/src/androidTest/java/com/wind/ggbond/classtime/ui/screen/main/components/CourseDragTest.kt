@@ -83,7 +83,10 @@ class CourseDragTest {
     @Before fun setUp() {
         compose.setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
-                CompositionLocalProvider(LocalScheduleColors provides DarkScheduleColors) {
+                CompositionLocalProvider(
+                    LocalScheduleColors provides DarkScheduleColors,
+                    LocalTimetableNow provides semesterStart.atStartOfDay()
+                ) {
                     drag = remember { CourseDragState() }
                     Box(Modifier.widthIn(max = viewportWidth).fillMaxSize().testTag("grid-root")
                         .onGloballyPositioned { drag.parent = it }
@@ -187,22 +190,41 @@ class CourseDragTest {
         press(650); release()
         val bounds = sourceBounds()
         val toolbar = compose.onNodeWithTag("course-action-strip").fetchSemanticsNode().boundsInRoot
-        assertTrue("工具栏应保持在课表范围内", toolbar.left >= 0f && toolbar.right <= requireNotNull(drag.parent).size.width)
+        val parentRect = compose.runOnIdle {
+            val parent = requireNotNull(drag.parent)
+            val origin = parent.positionInRoot()
+            Rect(origin.x, origin.y, origin.x + parent.size.width, origin.y + parent.size.height)
+        }
+        assertTrue("工具栏应保持在课表范围内", toolbar.left >= parentRect.left && toolbar.right <= parentRect.right &&
+            toolbar.top >= parentRect.top && toolbar.bottom <= parentRect.bottom)
+        assertTrue("工具栏不应遮挡课程卡片主体",
+            toolbar.bottom <= bounds.top || toolbar.top >= bounds.bottom ||
+                toolbar.right <= bounds.left || toolbar.left >= bounds.right)
+        val anchorGapPx = with(compose.density) { 6.dp.toPx() }
+        val verticalGap = when {
+            toolbar.bottom <= bounds.top -> bounds.top - toolbar.bottom
+            toolbar.top >= bounds.bottom -> toolbar.top - bounds.bottom
+            else -> 0f
+        }
+        assertTrue("工具栏应紧贴课程卡片边缘（约 6dp）", verticalGap <= anchorGapPx + 4f)
         compose.onNodeWithText("调课").assertHasClickAction()
         compose.onNodeWithText("复制").assertHasClickAction()
         compose.onNodeWithText("删除").assertHasClickAction()
-        val touchTargetSize = with(compose.density) { 48.dp.toPx() }
+        val handleSizePx = with(compose.density) { 36.dp.toPx() }
+        val handleOutsetPx = with(compose.density) { 6.dp.toPx() }
         for (corner in CourseResizeCorner.values()) {
             val handle = compose.onNodeWithTag("course-resize-${corner.name}").fetchSemanticsNode().boundsInRoot
-            assertEquals(touchTargetSize, handle.width, 1f)
-            assertEquals(touchTargetSize, handle.height, 1f)
-            assertEquals(if (corner.left) bounds.left else bounds.right, handle.center.x, 1f)
-            assertEquals(if (corner.top) bounds.top else bounds.bottom, handle.center.y, 1f)
+            assertEquals(handleSizePx, handle.width, 1f)
+            assertEquals(handleSizePx, handle.height, 1f)
+            val cornerPoint = Offset(if (corner.left) bounds.left else bounds.right,
+                if (corner.top) bounds.top else bounds.bottom)
+            assertTrue("控制点应覆盖对应卡片角点", handle.contains(cornerPoint))
+            val expectedLeft = if (corner.left) cornerPoint.x - handleOutsetPx else cornerPoint.x + handleOutsetPx - handleSizePx
+            val expectedTop = if (corner.top) cornerPoint.y - handleOutsetPx else cornerPoint.y + handleOutsetPx - handleSizePx
+            assertEquals(expectedLeft, handle.left, 1.5f)
+            assertEquals(expectedTop, handle.top, 1.5f)
+            assertFalse("工具栏不能与缩放手柄重叠", toolbar.overlaps(handle))
         }
-        val topHandle = compose.onNodeWithTag("course-resize-TopLeft").fetchSemanticsNode().boundsInRoot
-        val bottomHandle = compose.onNodeWithTag("course-resize-BottomLeft").fetchSemanticsNode().boundsInRoot
-        assertTrue("工具栏不能遮住拖动手柄",
-            toolbar.bottom <= topHandle.top || toolbar.top >= bottomHandle.bottom)
         saveScreen("course-action-toolbar-and-handles.png")
         compose.onNodeWithText("删除").performClick()
         assertEquals(course, deleteRequested)
@@ -262,14 +284,16 @@ class CourseDragTest {
         compose.onNodeWithContentDescription("高等数学", substring = true).performTouchInput {
             down(center); advanceEventTime(650); up()
         }
-        val left = compose.onNodeWithTag("course-resize-TopLeft").fetchSemanticsNode().boundsInRoot.center
-        val right = compose.onNodeWithTag("course-resize-TopRight").fetchSemanticsNode().boundsInRoot.center
-        val start = local(left)
-        val destination = start - Offset((right.x - left.x) * 2f / 3f, 0f)
+        val bounds = sourceBounds()
+        val left = compose.onNodeWithTag("course-resize-TopLeft").fetchSemanticsNode().boundsInRoot
+        val right = compose.onNodeWithTag("course-resize-TopRight").fetchSemanticsNode().boundsInRoot
+        val start = local(bounds.topLeft)
+        val destination = start - Offset(bounds.width * 2f / 3f, 0f)
         compose.onNodeWithTag("grid-root").performTouchInput { down(start); moveTo(destination, 200); up() }
         compose.waitForIdle()
         assertNull(resized)
-        assertEquals(sourceBounds().width, right.x - left.x, 2f)
+        val handleOutsetPx = with(compose.density) { 6.dp.toPx() }
+        assertEquals(bounds.width, (right.right - handleOutsetPx) - (left.left + handleOutsetPx), 2f)
     }
 
     @Test fun `长卡片底部空间不足时菜单不能挡住下角`() {

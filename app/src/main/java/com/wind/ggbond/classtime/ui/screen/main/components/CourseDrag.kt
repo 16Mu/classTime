@@ -11,6 +11,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.draw.drawWithContent
@@ -99,6 +103,14 @@ internal class CourseDragGrid {
 
     fun cardRectangle(course: Course): Rect? = rectangle(course.dayOfWeek, course.startSection, course.sectionCount)
         ?.withWidth(widths[course.id] ?: CourseCardWidth.Full)
+
+    fun findConflict(source: CourseDragSource, target: CourseDragTarget): Course? = cards.firstOrNull { existing ->
+        val isSameOccurrence = existing.id == source.course.id && target.week == source.week
+        !isSameOccurrence &&
+            existing.dayOfWeek == target.day &&
+            existing.startSection < target.startSection + source.course.sectionCount &&
+            target.startSection < existing.startSection + existing.sectionCount
+    }
 }
 
 internal fun Modifier.courseDragInput(
@@ -197,6 +209,7 @@ internal fun CourseDragOverlay(
     val parentOrigin = state.parent?.takeIf { it.isAttached }?.positionInRoot() ?: return
     val grid = state.grids[week]
     val placeholder = MaterialTheme.colorScheme.onSurface
+    val errorColor = MaterialTheme.colorScheme.error
     val density = LocalDensity.current
     val bounds = state.sourceBounds
     Box(Modifier.fillMaxSize()) {
@@ -204,13 +217,16 @@ internal fun CourseDragOverlay(
             if (!state.lifted) return@Canvas
             val target = grid?.targetAt(week, state.pointer, source.course.sectionCount, source.grabbedSection)
             val targetRect = target?.let { grid?.rectangle(it.day, it.startSection, source.course.sectionCount) }
-            if (targetRect != null) {
+            if (target != null && targetRect != null) {
+                val conflict = grid.findConflict(source, target)
                 val inset = 1.dp.toPx()
                 val rect = targetRect.deflate(inset)
                 val origin = rect.topLeft - parentOrigin
                 val radius = CornerRadius(5.dp.toPx())
-                drawRoundRect(placeholder.copy(alpha = .12f), origin, rect.size, radius)
-                drawRoundRect(placeholder.copy(alpha = .3f), origin, rect.size, radius,
+                val fill = if (conflict != null) errorColor.copy(alpha = .18f) else placeholder.copy(alpha = .12f)
+                val stroke = if (conflict != null) errorColor.copy(alpha = .75f) else placeholder.copy(alpha = .3f)
+                drawRoundRect(fill, origin, rect.size, radius)
+                drawRoundRect(stroke, origin, rect.size, radius,
                     style = Stroke(1.dp.toPx()))
             }
         }
@@ -240,9 +256,58 @@ internal fun CourseDragOverlay(
                     val pivot = Offset(if (corner.left) r else size.width - r, if (corner.top) r else size.height - r)
                     val start = if (corner.top) { if (corner.left) 180f else 270f } else if (corner.left) 90f else 0f
                     drawArc(ink, start, 90f, false, pivot - Offset(extent, extent), androidx.compose.ui.geometry.Size(extent * 2, extent * 2),
-                        style = Stroke(3.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
+                        style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
                 }
             })
+        }
+    }
+}
+
+/**
+ * 阶段一（继续按住蓄力拖动）时叠加在目标课程卡片上的柔和进度高亮描边。
+ */
+@Composable
+internal fun AwaitingDragCardHighlight(
+    anchor: Rect,
+    progress: Float,
+    cornerRadiusDp: Float = 8f
+) {
+    if (anchor.width <= 1f || anchor.height <= 1f) return
+    val primary = MaterialTheme.colorScheme.primary
+    val fullPath = remember { Path() }
+    val segmentPath = remember { Path() }
+    val pathMeasure = remember { PathMeasure() }
+    Canvas(Modifier.fillMaxSize()) {
+        val clamped = progress.coerceIn(0f, 1f)
+        val radiusPx = cornerRadiusDp.dp.toPx().coerceIn(4.dp.toPx(), 14.dp.toPx())
+        val cornerRadius = CornerRadius(radiusPx, radiusPx)
+        // 卡片内部轻柔高亮随蓄力进度渐强
+        drawRoundRect(
+            color = primary.copy(alpha = 0.06f + 0.12f * clamped),
+            topLeft = anchor.topLeft,
+            size = anchor.size,
+            cornerRadius = cornerRadius
+        )
+        // 柔和底框
+        drawRoundRect(
+            color = primary.copy(alpha = 0.28f),
+            topLeft = anchor.topLeft,
+            size = anchor.size,
+            cornerRadius = cornerRadius,
+            style = Stroke(width = 1.5.dp.toPx())
+        )
+        // 蓄力进度描边沿卡片四周推进
+        if (clamped > 0f) {
+            fullPath.reset()
+            fullPath.addRoundRect(RoundRect(anchor, cornerRadius))
+            pathMeasure.setPath(fullPath, forceClosed = false)
+            segmentPath.reset()
+            pathMeasure.getSegment(0f, pathMeasure.length * clamped, segmentPath, startWithMoveTo = true)
+            drawPath(
+                path = segmentPath,
+                color = primary.copy(alpha = 0.72f + 0.28f * clamped),
+                style = Stroke(width = (2f + 1.5f * clamped).dp.toPx(), cap = StrokeCap.Round)
+            )
         }
     }
 }

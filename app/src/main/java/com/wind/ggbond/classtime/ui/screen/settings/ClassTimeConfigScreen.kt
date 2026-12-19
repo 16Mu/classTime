@@ -72,25 +72,6 @@ fun ClassTimeConfigScreen(
     // 底部弹窗状态
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     
-    // 将课程时间按上午/下午分组（基于实际设置的节次数）
-    val morningSections = remember(classTimes, morningSectionCount) {
-        if (morningSectionCount > 0) {
-            classTimes.filter { it.sectionNumber <= morningSectionCount }.sortedBy { it.sectionNumber }
-        } else {
-            emptyList()
-        }
-    }
-    val afternoonSections = remember(classTimes, morningSectionCount, afternoonSectionCount) {
-        if (afternoonSectionCount > 0) {
-            classTimes.filter { 
-                it.sectionNumber > morningSectionCount && 
-                it.sectionNumber <= (morningSectionCount + afternoonSectionCount)
-            }.sortedBy { it.sectionNumber }
-        } else {
-            emptyList()
-        }
-    }
-    
     // 当显示对话框时，显示底部弹窗
     LaunchedEffect(showEditDialog) {
         if (showEditDialog) {
@@ -362,7 +343,11 @@ fun ClassTimeConfigScreen(
             }
             
             item {
-                ClassTimePeriodList(classTimes, onEdit = viewModel::showEditDialog)
+                ClassTimePeriodList(
+                    classTimes = classTimes,
+                    morningSectionCount = morningSectionCount,
+                    onEdit = viewModel::showEditDialog,
+                )
             }
 
         }
@@ -1682,13 +1667,18 @@ fun HorizontalNumberPicker(
 }
 
 @Composable
-internal fun ClassTimePeriodList(classTimes: List<ClassTime>, onEdit: (ClassTime) -> Unit) {
-    val groups = remember(classTimes) {
-        classTimes.sortedBy { it.sectionNumber }.groupBy { when {
-            it.startTime.hour < 12 -> "上午"
-            it.startTime.hour < 18 -> "下午"
-            else -> "晚上"
-        } }
+internal fun ClassTimePeriodList(
+    classTimes: List<ClassTime>,
+    morningSectionCount: Int,
+    onEdit: (ClassTime) -> Unit,
+) {
+    val groups = remember(classTimes, morningSectionCount) {
+        val sorted = classTimes.sortedBy { it.sectionNumber }
+        val (morning, afternoon) = sorted.partition { it.sectionNumber <= morningSectionCount }
+        linkedMapOf<String, List<ClassTime>>().apply {
+            if (morning.isNotEmpty()) put("上午", morning)
+            if (afternoon.isNotEmpty()) put("下午", afternoon)
+        }
     }
     var chosen by rememberSaveable { mutableStateOf("上午") }
     val active = chosen.takeIf { it in groups } ?: groups.keys.firstOrNull()

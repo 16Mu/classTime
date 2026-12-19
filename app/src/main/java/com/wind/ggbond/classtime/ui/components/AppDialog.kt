@@ -9,6 +9,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.wind.ggbond.classtime.ui.theme.Spacing
 
@@ -18,13 +19,14 @@ fun AppDialog(
     title: @Composable () -> Unit,
     content: @Composable () -> Unit,
     actions: @Composable (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh
 ) {
     AlertDialog(
         onDismissRequest = onDismissRequest,
         modifier = modifier,
         shape = MaterialTheme.shapes.large,
-        containerColor = com.wind.ggbond.classtime.ui.theme.wallpaperDialogColor(),
+        containerColor = containerColor,
         tonalElevation = 0.dp,
         title = title,
         text = {

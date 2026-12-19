@@ -1,6 +1,7 @@
 package com.wind.ggbond.classtime.ui.screen.scheduleimport
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -26,9 +27,11 @@ import com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors
 @Composable
 internal fun ScheduleImportScreen(nav: NavController) {
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 colors = wallpaperTopAppBarColors(),
+                windowInsets = WindowInsets(0, 0, 0, 0),
                 title = { Text("导入课表") },
                 navigationIcon = { TransferBack(nav::navigateUp) },
             )

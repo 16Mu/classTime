@@ -1,8 +1,12 @@
 package com.wind.ggbond.classtime.ui.screen.scheduleimport
 
-import android.webkit.WebChromeClient
+import android.graphics.Bitmap
 import android.webkit.CookieManager
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -40,7 +44,6 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.wind.ggbond.classtime.service.shiguang.ShiguangWebSession
-import com.wind.ggbond.classtime.service.shiguang.ShiguangPageNavigator
 import com.wind.ggbond.classtime.service.shiguang.WarehouseSchool
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
@@ -333,88 +336,135 @@ private fun SchoolAlphabetIndex(letters: Set<String>, onDismiss: () -> Unit, onS
 @Composable
 private fun SchoolBrowser(selection: ShiguangImportViewModel.Selection, vm: ShiguangImportViewModel) {
     val context = LocalContext.current
-    var view by remember(selection) { mutableStateOf<WebView?>(null) }
+    var webView by remember(selection) { mutableStateOf<WebView?>(null) }
     var ask by remember(selection) { mutableStateOf<ShiguangWebSession.Prompt?>(null) }
     var running by remember(selection) { mutableStateOf(false) }
     var loading by remember(selection) { mutableStateOf(true) }
-    var readyDocument by remember(selection) { mutableIntStateOf(0) }
     var readRequest by remember(selection) { mutableIntStateOf(0) }
-    var automaticRead by remember(selection) { mutableStateOf(true) }
-    var ready by remember(selection) { mutableStateOf(false) }
+    var handledRequest by remember(selection) { mutableIntStateOf(0) }
     var host by remember(selection) { mutableStateOf(selection.adapter.loginUrl.toHttpUrlOrNull()?.host.orEmpty()) }
     val status by vm.status.collectAsState()
     val busy by vm.busy.collectAsState()
     val script by vm.script.collectAsState()
     val session = remember(selection) {
-        ShiguangWebSession(selection.school.name, { ask = it },
+        ShiguangWebSession(
+            selection.school.name,
+            { ask = it },
             { result ->
                 CookieManager.getInstance().flush()
-                if (automaticRead && selection.binding != null) vm.syncBoundSchedule(result, view?.url.orEmpty())
-                else vm.showPreview(result, view?.url.orEmpty())
-            }, vm::message, { running = it },
-            replayAnswers = selection.binding?.promptAnswers.orEmpty(), onAnswers = vm::rememberAnswers)
-    }
-    val navigator = remember(selection, session) {
-        ShiguangPageNavigator(
-            context, selection.binding, selection.adapter.loginUrl,
-            onReady = { ready = true; readyDocument++; vm.message("") },
-            onNeedsUserAction = vm::message,
-            onFailure = { loading = false; vm.message(it.message ?: "教务页面加载失败") },
-            onNavigation = { url ->
-                ready = false
-                session.clear()
-                url?.toHttpUrlOrNull()?.let { host = it.host }
+                vm.showPreview(result, webView?.url.orEmpty())
             },
-            onLoading = { loading = it }
+            vm::message,
+            { running = it },
+            replayAnswers = selection.binding?.promptAnswers.orEmpty(),
+            onAnswers = vm::rememberAnswers
         )
     }
-    val goBack: () -> Unit = { if (view?.canGoBack() == true) { view?.goBack() } else vm.back() }
-    BackHandler(onBack = goBack)
-    LaunchedEffect(script, readyDocument, readRequest) {
-        if (automaticRead && !ready) return@LaunchedEffect
-        val source = script ?: return@LaunchedEffect
-        try { view?.let { session.run(it, source) } }
-        catch (e: Exception) { vm.message(e.message ?: "无法启动教务适配") }
-    }
-    DisposableEffect(session, navigator) { onDispose { navigator.close(); session.clear() } }
-    Scaffold(topBar = { TopAppBar(
-                colors = com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors(),title = { Column { Text(selection.school.name, style = MaterialTheme.typography.titleMedium)
-        val maintainer = selection.adapter.maintainer.trim()
-        val subtitle = listOfNotNull(
-            host.takeIf { it.isNotBlank() },
-            maintainer.takeIf { it.isNotEmpty() }?.let { "贡献者：$it" }
-        ).joinToString(" · ")
-        if (subtitle.isNotBlank()) {
-            Text(subtitle, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        } } }, navigationIcon = { TransferBack(goBack) },
-        actions = { if (running) TextButton(onClick = { session.clear() }) { Text("停止") } }) },
-        bottomBar = {
-            Surface(tonalElevation = 3.dp) {
-                Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall)
-                    Button(onClick = {
-                        vm.message("")
-                        automaticRead = false
-                        if (script == null) vm.prepare() else readRequest++
-                    }, enabled = !running && !busy && !loading && view != null,
-                        modifier = Modifier.fillMaxWidth()) { Text(if (running) "正在读取课表" else "读取课表") }
+    val client = remember(selection, session) {
+        object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
+                request.url.scheme !in setOf("http", "https")
+
+            override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+                if (webView !== view) return
+                loading = true
+                handledRequest = readRequest
+                session.clear()
+                url?.toHttpUrlOrNull()?.host?.takeIf { it.isNotBlank() }?.let { host = it }
+            }
+
+            override fun onPageFinished(view: WebView, url: String?) {
+                if (webView !== view) return
+                loading = false
+                url?.toHttpUrlOrNull()?.host?.takeIf { it.isNotBlank() }?.let { host = it }
+            }
+
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                if (webView !== view) return
+                if (request.isForMainFrame) {
+                    loading = false
+                    vm.message("教务系统页面加载失败（${error.errorCode}）")
                 }
             }
-        }) { padding ->
+        }
+    }
+    val goBack: () -> Unit = { if (webView?.canGoBack() == true) { webView?.goBack() } else vm.back() }
+    BackHandler(onBack = goBack)
+    LaunchedEffect(script, readRequest) {
+        if (readRequest <= handledRequest) return@LaunchedEffect
+        val source = script ?: return@LaunchedEffect
+        val currentView = webView ?: return@LaunchedEffect
+        handledRequest = readRequest
+        try { session.run(currentView, source) }
+        catch (e: Exception) { vm.message(e.message ?: "无法启动教务适配") }
+    }
+    DisposableEffect(session) { onDispose { session.clear() } }
+    Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            TopAppBar(
+                colors = com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors(),
+                windowInsets = WindowInsets(0, 0, 0, 0),
+                title = {
+                    Column {
+                        Text(selection.school.name, style = MaterialTheme.typography.titleMedium)
+                        val maintainer = selection.adapter.maintainer.trim()
+                        val subtitle = listOfNotNull(
+                            host.takeIf { it.isNotBlank() },
+                            maintainer.takeIf { it.isNotEmpty() }?.let { "贡献者：$it" }
+                        ).joinToString(" · ")
+                        if (subtitle.isNotBlank()) {
+                            Text(subtitle, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                },
+                navigationIcon = { TransferBack(goBack) },
+                actions = { if (running) TextButton(onClick = { session.clear() }) { Text("停止") } }
+            )
+        },
+        bottomBar = {
+            Surface(tonalElevation = 3.dp) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall)
+                    Button(
+                        onClick = {
+                            vm.message("")
+                            readRequest++
+                            if (script == null) vm.prepare()
+                        },
+                        enabled = !running && !busy && !loading && webView != null,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(if (running) "正在读取课表" else "读取课表") }
+                }
+            }
+        }
+    ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             if (busy || loading || running) LinearProgressIndicator(Modifier.fillMaxWidth())
-            AndroidView(modifier = Modifier.fillMaxWidth().weight(1f), factory = {
-                WebView(context).apply {
-                    settings.javaScriptEnabled = true
-                    settings.domStorageEnabled = true
-                    settings.allowFileAccess = false
-                    settings.allowContentAccess = false
-                    webChromeClient = WebChromeClient()
-                    webViewClient = navigator
-                    view = this
-                    loadUrl(navigator.startUrl)
-                }
-            }, onRelease = { web -> navigator.close(); session.clear(); web.stopLoading(); web.destroy(); view = null }, update = {})
+            key(selection) {
+                AndroidView(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    factory = {
+                        WebView(context).apply {
+                            settings.javaScriptEnabled = true
+                            settings.domStorageEnabled = true
+                            settings.allowFileAccess = false
+                            settings.allowContentAccess = false
+                            webChromeClient = WebChromeClient()
+                            webViewClient = client
+                            webView = this
+                            loadUrl(selection.adapter.loginUrl)
+                        }
+                    },
+                    onRelease = { web ->
+                        if (webView === web) webView = null
+                        session.clear()
+                        web.stopLoading()
+                        web.destroy()
+                    },
+                    update = {}
+                )
+            }
         }
     }
     ask?.let { prompt ->

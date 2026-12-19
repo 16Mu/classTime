@@ -93,7 +93,7 @@ internal fun WeekViewContainer(
     val direction by remember(drag, edge) {
         derivedStateOf {
             val parent = drag.parent
-            if (!drag.moved || parent == null || !parent.isAttached) 0 else {
+            if (!drag.lifted || !drag.moved || parent == null || !parent.isAttached) 0 else {
                 val x = drag.pointer.x - parent.positionInRoot().x
                 when { x <= edge -> -1; x >= parent.size.width - edge -> 1; else -> 0 }
             }
@@ -263,6 +263,112 @@ internal fun WeekViewContainer(
                 )
             }
         }
+        val activeWeek = page + 1
+        val activeGrid = drag.grids[activeWeek]
+        val dragTarget = if (drag.lifted && source != null) {
+            activeGrid?.targetAt(activeWeek, drag.pointer, source.course.sectionCount, source.grabbedSection)
+        } else null
+        val dragConflict = if (drag.lifted && source != null && dragTarget != null) {
+            activeGrid?.findConflict(source, dragTarget)
+        } else null
+        AnimatedVisibility(
+            visible = drag.lifted && source != null,
+            enter = fadeIn(tween(120)) + scaleIn(initialScale = 0.94f, animationSpec = tween(120)),
+            exit = fadeOut(tween(100)),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = (gridStyle.headerDp + 8).dp, start = 12.dp, end = 12.dp)
+        ) {
+            val isConflict = dragConflict != null
+            val bannerText = when {
+                dragConflict != null -> "与「${dragConflict.courseName}」时间冲突"
+                dragTarget != null && source != null -> {
+                    val dayText = dragDayLabel(dragTarget.day)
+                    val sectionText = dragSectionRangeLabel(dragTarget.startSection, source.course.sectionCount)
+                    if (dragTarget.week != source.week) {
+                        "拖动到第${dragTarget.week}周 $dayText ${sectionText}松手 · 靠边缘换周"
+                    } else {
+                        "拖动到$dayText ${sectionText}松手 · 靠边缘换周"
+                    }
+                }
+                else -> "拖动到目标节次松手 · 靠边缘换周"
+            }
+            val colors = MaterialTheme.colorScheme
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = if (isConflict) colors.errorContainer else colors.inverseSurface,
+                contentColor = if (isConflict) colors.onErrorContainer else colors.inverseOnSurface,
+                shadowElevation = 4.dp,
+                border = if (isConflict) androidx.compose.foundation.BorderStroke(1.dp, colors.error.copy(alpha = 0.6f)) else null
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = if (isConflict) Icons.Default.Warning else Icons.Default.OpenWith,
+                        contentDescription = null,
+                        tint = if (isConflict) colors.error else colors.inverseOnSurface,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = bannerText,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (isConflict) colors.onErrorContainer else colors.inverseOnSurface,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+        AnimatedVisibility(
+            visible = drag.lifted && source != null && direction < 0 && page > 0,
+            enter = fadeIn(tween(120)) + slideInHorizontally(initialOffsetX = { -it / 2 }),
+            exit = fadeOut(tween(100)),
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .padding(start = 8.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f),
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                shadowElevation = 4.dp,
+                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+            ) {
+                Text(
+                    text = "← 上一周",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    maxLines = 1
+                )
+            }
+        }
+        AnimatedVisibility(
+            visible = drag.lifted && source != null && direction > 0 && page < totalWeeks - 1,
+            enter = fadeIn(tween(120)) + slideInHorizontally(initialOffsetX = { it / 2 }),
+            exit = fadeOut(tween(100)),
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .padding(end = 8.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f),
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                shadowElevation = 4.dp,
+                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+            ) {
+                Text(
+                    text = "下一周 →",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    maxLines = 1
+                )
+            }
+        }
         CourseDragActions(drag,
             onAdjust = { onAdjustmentRequest(it.id) },
             onCopy = { course, week ->
@@ -301,17 +407,27 @@ internal fun WeekViewContainer(
                     }
                 },
                 shape = RoundedCornerShape(24.dp),
-                color = com.wind.ggbond.classtime.ui.theme.wallpaperActionColor(),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                shadowElevation = 4.dp,
                 border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                contentColor = com.wind.ggbond.classtime.ui.theme.wallpaperActionContentColor(),
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Default.Today, contentDescription = "回到本周", modifier = Modifier.size(18.dp))
+                    Icon(
+                        Icons.Default.Today,
+                        contentDescription = "回到本周",
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(18.dp)
+                    )
                     Spacer(Modifier.width(6.dp))
-                    Text("回到第${actualWeekNumber}周", style = MaterialTheme.typography.labelLarge, color = com.wind.ggbond.classtime.ui.theme.wallpaperActionContentColor())
+                    Text(
+                        "回到第${actualWeekNumber}周",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
                 }
             }
         }
@@ -337,3 +453,18 @@ internal fun WeekViewContainer(
             dismissButton = { TextButton(enabled = !deleting, onClick = { deletingCourse = null }) { Text("取消") } })
     }
 }
+
+private fun dragDayLabel(dayOfWeek: Int): String = when (dayOfWeek) {
+    1 -> "周一"
+    2 -> "周二"
+    3 -> "周三"
+    4 -> "周四"
+    5 -> "周五"
+    6 -> "周六"
+    7 -> "周日"
+    else -> "周$dayOfWeek"
+}
+
+private fun dragSectionRangeLabel(startSection: Int, sectionCount: Int): String =
+    if (sectionCount <= 1) "第${startSection}节"
+    else "第${startSection}–${startSection + sectionCount - 1}节"

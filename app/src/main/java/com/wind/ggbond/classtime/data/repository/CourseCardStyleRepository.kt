@@ -106,6 +106,18 @@ class CourseCardStyleRepository private constructor(
         }
     }
 
+    suspend fun setCompactModeEnabled(enabled: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[DataStoreManager.SettingsKeys.COMPACT_MODE_ENABLED_KEY] = enabled
+        }
+    }
+
+    suspend fun setDisplayModeAdaptive(adaptive: Boolean) {
+        timeStore.edit { preferences ->
+            preferences[DataStoreManager.ClassTimeKeys.DISPLAY_MODE_KEY] = adaptive
+        }
+    }
+
     companion object {
         private val gson = Gson()
         private val widthsKey = stringPreferencesKey("timetable_course_card_widths")

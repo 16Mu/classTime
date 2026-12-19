@@ -30,7 +30,6 @@ import com.wind.ggbond.classtime.data.model.CourseCardField
 import com.wind.ggbond.classtime.data.model.CourseCardFontFamily
 import com.wind.ggbond.classtime.data.model.CourseCardMode
 import com.wind.ggbond.classtime.data.model.CourseCardStyle
-import com.wind.ggbond.classtime.ui.theme.contentColorForBackground
 import com.wind.ggbond.classtime.data.model.CourseCardHorizontalAlignment
 
 @Composable
@@ -52,8 +51,10 @@ internal fun CourseCardFields(
             fields.forEach { add(CourseCardFieldLine(listOf(it))) }
         }
     }
-    val locationBackground = lerp(background, color, 0.10f)
-    val locationColor = contentColorForBackground(locationBackground)
+    val inkBase = color.copy(alpha = 1f)
+    val basePillAlpha = if (inkBase.luminance() > 0.5f) 0.16f else 0.13f
+    val locationBackground = inkBase.copy(alpha = (basePillAlpha * color.alpha).coerceIn(0.03f, 0.18f))
+    val locationColor = color
     val secondary = if (gridPresentation) gridSecondaryColor(color, background) else color
     val locationShape = RoundedCornerShape(minOf(8f, style.cornerRadiusDp).dp)
     val fontFamily = style.fontFamily.toComposeFontFamily()
