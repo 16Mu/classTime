@@ -2,9 +2,10 @@ package com.wind.ggbond.classtime.service.shiguang
 
 import android.app.Activity
 import android.content.Intent
-import android.webkit.CookieManager
+import android.view.ViewGroup
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceError
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.wind.ggbond.classtime.service.shiguang.ShiguangBackgroundSessionRunner
@@ -12,6 +13,7 @@ import com.wind.ggbond.classtime.service.shiguang.ShiguangSessionBinding
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.Closeable
@@ -66,35 +68,41 @@ class WebViewCookieReuseTest {
             ?: error("无法启动测试宿主")
         activity = instrumentation.startActivitySync(launchIntent)
         instrumentation.runOnMainSync {
-            CookieManager.getInstance().setAcceptCookie(true)
             webView = WebView(activity).apply {
-                settings.javaScriptEnabled = true
-                webViewClient = object : WebViewClient() {
-                    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = false
+                ShiguangWebSessionIsolation.attachAndPrepare(
+                    webView = this,
+                    schoolId = "test-school",
+                    adapterId = "test-adapter",
+                    onConfigured = {
+                        ShiguangWebViewConfig.configure(this, interactive = true)
+                        webViewClient = object : WebViewClient() {
+                            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = false
 
-                    override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
-                        pageStarted.set(url ?: "空 URL")
-                    }
+                            override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                                pageStarted.set(url ?: "空 URL")
+                            }
 
-                    override fun onPageFinished(view: WebView, url: String?) {
-                        lastPage.set(url ?: "空 URL")
-                        when (url) {
-                            loginUrl -> loginLoaded.countDown()
-                            "${portal.origin}/home" -> loginCompleted.countDown()
-                            timetableUrl -> scheduleLoaded.countDown()
+                            override fun onPageFinished(view: WebView, url: String?) {
+                                lastPage.set(url ?: "空 URL")
+                                when (url) {
+                                    loginUrl -> loginLoaded.countDown()
+                                    "${portal.origin}/home" -> loginCompleted.countDown()
+                                    timetableUrl -> scheduleLoaded.countDown()
+                                }
+                            }
+
+                            override fun onReceivedError(
+                                view: WebView,
+                                request: WebResourceRequest,
+                                error: WebResourceError
+                            ) {
+                                if (request.isForMainFrame) webError.set("${request.url}: ${error.errorCode} ${error.description}")
+                            }
                         }
-                    }
-
-                    override fun onReceivedError(
-                        view: WebView,
-                        request: WebResourceRequest,
-                        error: WebResourceError
-                    ) {
-                        if (request.isForMainFrame) webError.set("${request.url}: ${error.errorCode} ${error.description}")
-                    }
-                }
-                activity.setContentView(this)
-                loadUrl(loginUrl)
+                        activity.setContentView(this)
+                    },
+                    onReadyToLoad = { loadUrl(loginUrl) }
+                )
             }
         }
 
@@ -118,7 +126,7 @@ class WebViewCookieReuseTest {
             assertEquals("WebView 会话 Cookie 应能读取课表", "课表读取成功", portal.timetableResult.get())
 
             instrumentation.runOnMainSync {
-                CookieManager.getInstance().flush()
+                ShiguangWebSessionIsolation.flushCookies(webView)
                 webView.stopLoading()
                 webView.destroy()
                 activity.finish()
@@ -162,11 +170,14 @@ class WebViewCookieReuseTest {
         } finally {
             instrumentation.runOnMainSync {
                 runCatching { webView.stopLoading(); webView.destroy() }
-                CookieManager.getInstance().setCookie(
-                    portal.origin,
-                    "$sessionName=; Path=/; Max-Age=0"
-                )
-                CookieManager.getInstance().flush()
+                ShiguangWebSessionIsolation.cookieManagerForSession(
+                    instrumentation.targetContext,
+                    "test-school",
+                    "test-adapter"
+                ).apply {
+                    setCookie(portal.origin, "$sessionName=; Path=/; Max-Age=0")
+                    flush()
+                }
             }
             instrumentation.runOnMainSync { activity.finish() }
             portal.close()
@@ -390,10 +401,16 @@ class WebViewCookieReuseTest {
                     onNeedsUserAction = { error.set(it); ready.countDown() },
                     onFailure = { error.set(it.message); ready.countDown() })
                 view = WebView(instrumentation.targetContext).apply {
-                    settings.javaScriptEnabled = true
-                    settings.domStorageEnabled = true
-                    webViewClient = navigator
-                    loadUrl(navigator.startUrl)
+                    ShiguangWebSessionIsolation.attachAndPrepare(
+                        webView = this,
+                        schoolId = binding.schoolId,
+                        adapterId = binding.adapterId,
+                        onConfigured = {
+                            ShiguangWebViewConfig.configure(this, interactive = true)
+                            webViewClient = navigator
+                        },
+                        onReadyToLoad = { loadUrl(navigator.startUrl) }
+                    )
                 }
             }
             try {
@@ -430,12 +447,147 @@ class WebViewCookieReuseTest {
         }
     }
 
-    private fun seedAuthentication(portal: LocalPortal) {
+    @Test
+    fun 切换学校后Cookie完全隔离且不串用登录态() = runBlocking {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext.applicationContext
+        val schoolA = "isolation-school-a-${UUID.randomUUID().toString().take(8)}"
+        val schoolB = "isolation-school-b-${UUID.randomUUID().toString().take(8)}"
+        LocalPortal(autoLoginOnVisit = true).use { portal ->
+            try {
+                fun loadPageText(schoolId: String, adapterId: String, targetUrl: String): String {
+                    val done = CountDownLatch(1)
+                    val bodyRef = AtomicReference("")
+                    lateinit var view: WebView
+                    instrumentation.runOnMainSync {
+                        view = WebView(context)
+                        ShiguangWebSessionIsolation.attachAndPrepare(
+                            webView = view,
+                            schoolId = schoolId,
+                            adapterId = adapterId,
+                            onConfigured = {
+                                ShiguangWebViewConfig.configure(view, interactive = false)
+                                view.webViewClient = object : WebViewClient() {
+                                    override fun onPageFinished(v: WebView, url: String?) {
+                                        if (url == targetUrl) {
+                                            ShiguangWebSessionIsolation.flushCookies(v)
+                                            v.evaluateJavascript("document.body.innerText.trim()") { raw ->
+                                                bodyRef.set(raw?.removeSurrounding("\"").orEmpty())
+                                                done.countDown()
+                                            }
+                                        }
+                                    }
+                                }
+                            },
+                            onReadyToLoad = { view.loadUrl(targetUrl) }
+                        )
+                    }
+                    try {
+                        assertTrue("页面 $targetUrl 应在超时前完成加载", done.await(15, TimeUnit.SECONDS))
+                        return bodyRef.get()
+                    } finally {
+                        instrumentation.runOnMainSync {
+                            runCatching { view.stopLoading(); view.destroy() }
+                        }
+                    }
+                }
+
+                // 学校 A 访问登录入口后写入认证 Cookie
+                loadPageText(schoolA, "adapter-a", "${portal.origin}/login")
+                assertEquals("学校 A 应持有自身登录 Cookie", "authorized", loadPageText(schoolA, "adapter-a", "${portal.origin}/whoami"))
+                assertEquals("切换到学校 B 时绝对不得携带学校 A 的 Cookie", "unauthorized", loadPageText(schoolB, "adapter-b", "${portal.origin}/whoami"))
+                if (ShiguangWebSessionIsolation.isMultiProfileSupported()) {
+                    assertEquals(
+                        "支持 Multi-Profile 时切回学校 A 仍应保留独立登录态",
+                        "authorized",
+                        loadPageText(schoolA, "adapter-a", "${portal.origin}/whoami")
+                    )
+                }
+            } finally {
+                ShiguangWebSessionIsolation.clearSession(context, schoolA, "adapter-a")
+                ShiguangWebSessionIsolation.clearSession(context, schoolB, "adapter-b")
+            }
+        }
+    }
+
+    @Test
+    fun 教务导入WebView启用宽视口自适应缩放多窗口和全屏布局() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val popupRedirected = CountDownLatch(1)
+        val loadedUrl = AtomicReference("")
+        lateinit var view: WebView
+        lateinit var chromeClient: ShiguangWebViewConfig.InteractiveChromeClient
+
+        LocalPortal(autoLoginOnVisit = false).use { portal ->
+            instrumentation.runOnMainSync {
+                chromeClient = ShiguangWebViewConfig.InteractiveChromeClient()
+                view = WebView(context).apply {
+                    ShiguangWebViewConfig.configure(this, interactive = true)
+                    webChromeClient = chromeClient
+                    webViewClient = object : WebViewClient() {
+                        override fun onPageFinished(v: WebView, url: String?) {
+                            if (url == "${portal.origin}/home") {
+                                loadedUrl.set(url)
+                                popupRedirected.countDown()
+                            } else if (url == "${portal.origin}/login") {
+                                v.evaluateJavascript("window.open('${portal.origin}/home', '_blank');", null)
+                            }
+                        }
+                    }
+                }
+                assertEquals(ViewGroup.LayoutParams.MATCH_PARENT, view.layoutParams.width)
+                assertEquals(ViewGroup.LayoutParams.MATCH_PARENT, view.layoutParams.height)
+                assertTrue(view.settings.useWideViewPort)
+                assertTrue(view.settings.loadWithOverviewMode)
+                assertTrue(view.settings.supportZoom())
+                assertTrue(view.settings.builtInZoomControls)
+                assertFalse(view.settings.displayZoomControls)
+                assertTrue(view.settings.supportMultipleWindows())
+                assertEquals(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE, view.settings.mixedContentMode)
+                assertFalse(view.settings.allowFileAccess)
+                assertFalse(view.settings.allowContentAccess)
+
+                ShiguangWebViewConfig.applyUserAgent(view, desktopMode = true)
+                assertTrue(view.settings.userAgentString.contains("Windows NT"))
+                ShiguangWebViewConfig.applyUserAgent(view, desktopMode = false)
+                assertFalse(view.settings.userAgentString.contains("Windows NT"))
+
+                view.loadUrl("${portal.origin}/login")
+            }
+            try {
+                assertTrue("window.open 弹窗链接应转发回当前 WebView 打开", popupRedirected.await(15, TimeUnit.SECONDS))
+                assertEquals("${portal.origin}/home", loadedUrl.get())
+            } finally {
+                instrumentation.runOnMainSync {
+                    chromeClient.close()
+                    view.stopLoading()
+                    view.destroy()
+                }
+            }
+        }
+    }
+
+    private fun seedAuthentication(
+        portal: LocalPortal,
+        schoolId: String = "test-school",
+        adapterId: String = "test-adapter"
+    ) {
         val ready = CountDownLatch(1)
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            CookieManager.getInstance().setAcceptCookie(true)
-            CookieManager.getInstance().setCookie(portal.authenticationOrigin,
-                "${portal.sessionName}=${portal.sessionValue}; Path=/; HttpOnly; SameSite=Lax") { ready.countDown() }
+            val cookieManager = ShiguangWebSessionIsolation.cookieManagerForSession(
+                InstrumentationRegistry.getInstrumentation().targetContext,
+                schoolId,
+                adapterId
+            )
+            cookieManager.setAcceptCookie(true)
+            cookieManager.setCookie(
+                portal.authenticationOrigin,
+                "${portal.sessionName}=${portal.sessionValue}; Path=/; HttpOnly; SameSite=Lax"
+            ) {
+                cookieManager.flush()
+                ready.countDown()
+            }
         }
         assertTrue("模拟认证会话应保存成功", ready.await(5, TimeUnit.SECONDS))
     }

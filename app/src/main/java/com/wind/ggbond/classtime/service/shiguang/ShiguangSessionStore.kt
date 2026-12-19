@@ -43,6 +43,7 @@ internal data class ShiguangLoginCredentials(val username: String, val password:
 internal class ShiguangSessionStore @Inject constructor(
     @ApplicationContext context: Context
 ) {
+    private val appContext = context.applicationContext
     private val file = AtomicFile(File(context.noBackupFilesDir, FILE_NAME))
     private val mutex = Mutex()
     private val gson = Gson()
@@ -107,6 +108,11 @@ internal class ShiguangSessionStore @Inject constructor(
             KeyStore.getInstance(ANDROID_KEY_STORE).apply { load(null); deleteEntry(KEY_ALIAS) }
             _binding.value = null
         }
+    }
+
+    /** 清理指定学校/适配器在 WebView 中独立隔离的 Cookie 与本地存储。 */
+    suspend fun clearWebSession(binding: ShiguangSessionBinding) {
+        ShiguangWebSessionIsolation.clearSession(appContext, binding.schoolId, binding.adapterId)
     }
 
     private fun readBinding(): ShiguangSessionBinding? {

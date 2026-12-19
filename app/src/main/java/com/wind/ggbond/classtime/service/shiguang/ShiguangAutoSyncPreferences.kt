@@ -12,12 +12,25 @@ import javax.inject.Singleton
 
 internal data class ShiguangAutoSyncSettings(
     val enabled: Boolean = false,
-    val intervalHours: Int = 6,
+    val intervalHours: Int = ShiguangAutoSyncPreferences.DEFAULT_INTERVAL_HOURS,
     val notifyChanges: Boolean = false,
     val requiresUserAction: Boolean = false,
     val lastSyncAt: Long = 0,
-    val lastStatus: String = ""
-)
+    val lastStatus: String = "",
+    val lastAttemptAt: Long = 0
+) {
+    /**
+     * 冷启动时是否应当触发自动同步：
+     * 仅在已开启自动同步、未等待人工登录，且距上次同步/冷启动尝试不少于 15 分钟时返回 true。
+     */
+    fun shouldTriggerStartupSync(now: Long = System.currentTimeMillis()): Boolean {
+        if (!enabled || requiresUserAction) return false
+        val latest = maxOf(lastSyncAt, lastAttemptAt)
+        if (latest <= 0L) return true
+        val elapsed = now - latest
+        return elapsed < 0L || elapsed >= ShiguangAutoSyncPreferences.STARTUP_COOLDOWN_MILLIS
+    }
+}
 
 internal const val SHIGUANG_AUTO_SYNC_PREFERENCES = "shiguang_auto_sync"
 
@@ -55,12 +68,24 @@ internal class ShiguangAutoSyncPreferences @Inject constructor(
                     enabled = false,
                     requiresUserAction = false,
                     lastSyncAt = 0,
+                    lastAttemptAt = 0,
                     lastStatus = "未找到本机教务绑定，已关闭自动同步"
                 ))
                 true
             }
         }
     }
+
+    /** 原子校验冷启动冷却窗口并记录尝试时间，避免并发或短时间内重复入队。 */
+    suspend fun recordStartupAttempt(at: Long = System.currentTimeMillis()): Boolean =
+        withContext(Dispatchers.IO) {
+            synchronized(lock) {
+                val latest = current()
+                if (!latest.shouldTriggerStartupSync(at)) return@synchronized false
+                persist(latest.copy(lastAttemptAt = at))
+                true
+            }
+        }
 
     suspend fun recordSync(
         status: String,
@@ -89,6 +114,7 @@ internal class ShiguangAutoSyncPreferences @Inject constructor(
             .putBoolean(KEY_NOTIFY_CHANGES, settings.notifyChanges)
             .putBoolean(KEY_REQUIRES_USER_ACTION, settings.requiresUserAction)
             .putLong(KEY_LAST_SYNC_AT, settings.lastSyncAt)
+            .putLong(KEY_LAST_ATTEMPT_AT, settings.lastAttemptAt)
             .putString(KEY_LAST_STATUS, settings.lastStatus)
             .commit()
         if (!saved) throw IOException("无法保存教务同步设置")
@@ -97,21 +123,27 @@ internal class ShiguangAutoSyncPreferences @Inject constructor(
 
     private fun read() = ShiguangAutoSyncSettings(
         enabled = preferences.getBoolean(KEY_ENABLED, false),
-        intervalHours = preferences.getInt(KEY_INTERVAL_HOURS, 6).takeIf { it in SUPPORTED_INTERVALS_HOURS } ?: 6,
+        intervalHours = preferences.getInt(KEY_INTERVAL_HOURS, DEFAULT_INTERVAL_HOURS)
+            .takeIf { it in SUPPORTED_INTERVALS_HOURS } ?: DEFAULT_INTERVAL_HOURS,
         notifyChanges = preferences.getBoolean(KEY_NOTIFY_CHANGES, false),
         requiresUserAction = preferences.getBoolean(KEY_REQUIRES_USER_ACTION, false),
         lastSyncAt = preferences.getLong(KEY_LAST_SYNC_AT, 0),
-        lastStatus = preferences.getString(KEY_LAST_STATUS, "").orEmpty()
+        lastStatus = preferences.getString(KEY_LAST_STATUS, "").orEmpty(),
+        lastAttemptAt = preferences.getLong(KEY_LAST_ATTEMPT_AT, 0)
     )
 
-    private companion object {
-        const val KEY_ENABLED = "enabled"
-        const val KEY_INTERVAL_HOURS = "interval_hours"
-        const val KEY_NOTIFY_CHANGES = "notify_changes"
-        const val KEY_REQUIRES_USER_ACTION = "requires_user_action"
-        const val KEY_LAST_SYNC_AT = "last_sync_at"
-        const val KEY_LAST_STATUS = "last_status"
-        const val MAX_STATUS_LENGTH = 240
-        val SUPPORTED_INTERVALS_HOURS = setOf(1, 3, 6, 12, 24)
+    companion object {
+        private const val KEY_ENABLED = "enabled"
+        private const val KEY_INTERVAL_HOURS = "interval_hours"
+        private const val KEY_NOTIFY_CHANGES = "notify_changes"
+        private const val KEY_REQUIRES_USER_ACTION = "requires_user_action"
+        private const val KEY_LAST_SYNC_AT = "last_sync_at"
+        private const val KEY_LAST_ATTEMPT_AT = "last_attempt_at"
+        private const val KEY_LAST_STATUS = "last_status"
+        private const val MAX_STATUS_LENGTH = 240
+        const val DEFAULT_INTERVAL_HOURS = 24
+        const val STARTUP_COOLDOWN_MILLIS = 15L * 60L * 1000L
+        val UI_INTERVALS_HOURS = listOf(6, 12, 24, 48, 72)
+        val SUPPORTED_INTERVALS_HOURS = setOf(1, 3, 6, 12, 24, 48, 72)
     }
 }

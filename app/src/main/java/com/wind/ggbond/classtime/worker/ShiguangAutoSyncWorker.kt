@@ -38,6 +38,7 @@ internal class ShiguangAutoSyncWorker @AssistedInject constructor(
 
     private suspend fun doWorkLocked(): Result {
         val manualRun = inputData.getBoolean(KEY_MANUAL_RUN, false)
+        val startupRun = inputData.getBoolean(KEY_STARTUP_RUN, false)
         val settings = preferences.current()
         if (!manualRun && (!settings.enabled || settings.requiresUserAction)) return Result.success()
 
@@ -81,7 +82,8 @@ internal class ShiguangAutoSyncWorker @AssistedInject constructor(
             scheduler.refresh()
             Result.success()
         } catch (error: Exception) {
-            if (runAttemptCount < MAX_RETRIES) return Result.retry()
+            val maxRetries = if (startupRun) MAX_STARTUP_RETRIES else MAX_RETRIES
+            if (runAttemptCount < maxRetries) return Result.retry()
             preferences.recordSync(error.message?.take(MAX_STATUS_LENGTH) ?: "同步失败，请稍后重试")
             Result.failure()
         }
@@ -89,7 +91,9 @@ internal class ShiguangAutoSyncWorker @AssistedInject constructor(
 
     private companion object {
         const val KEY_MANUAL_RUN = "manual_run"
+        const val KEY_STARTUP_RUN = "startup_run"
         const val MAX_RETRIES = 2
+        const val MAX_STARTUP_RETRIES = 1
         const val MAX_STATUS_LENGTH = 240
     }
 }

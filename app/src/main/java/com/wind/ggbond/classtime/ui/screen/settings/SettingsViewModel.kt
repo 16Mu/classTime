@@ -208,9 +208,9 @@ class SettingsViewModel @Inject internal constructor(
                 context.getSharedPreferences("widget_clock", Context.MODE_PRIVATE).edit().clear().apply()
                 runCatching { com.wind.ggbond.classtime.widget.preferences.WidgetPreferencesManager.clear(context) }
                     .onFailure { AppLogger.w(TAG, "清除小组件偏好失败：${it.message}") }
-                // WebView 登录态保存在系统 Cookie 库中，不清除会让用户以为已退出而实际仍登录。
-                runCatching { android.webkit.CookieManager.getInstance().removeAllCookies(null) }
-                    .onFailure { AppLogger.w(TAG, "清除 WebView Cookie 失败：${it.message}") }
+                // WebView 登录态保存在系统默认库及各学校独立 Profile 中，一并清理避免残留登录状态。
+                runCatching { com.wind.ggbond.classtime.service.shiguang.ShiguangWebSessionIsolation.clearAll(context) }
+                    .onFailure { AppLogger.w(TAG, "清除 WebView 会话数据失败：${it.message}") }
 
                 reminderEnabled.value = false
                 defaultReminderMinutes.value = 10

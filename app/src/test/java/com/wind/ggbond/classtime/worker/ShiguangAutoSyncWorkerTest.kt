@@ -182,6 +182,54 @@ class ShiguangAutoSyncWorkerTest {
         coVerify(exactly = 2) { preferences.recordSync("新增 0 门，更新 1 门", any(), false) }
     }
 
+    @Test
+    fun `冷启动同步遵守开关与暂停守卫且失败最多重试一次`() = runTest {
+        val preferences = mockk<ShiguangAutoSyncPreferences>()
+        val sessions = mockk<ShiguangSessionStore>()
+        val scheduler = mockk<ShiguangAutoSyncScheduler>(relaxed = true)
+        every { preferences.current() } returns ShiguangAutoSyncSettings(enabled = false)
+
+        val disabledWorker = startupWorker(attempt = 0, preferences = preferences, sessions = sessions, scheduler = scheduler)
+        assertEquals(ListenableWorker.Result.success(), disabledWorker.doWork())
+        coVerify(exactly = 0) { sessions.load() }
+
+        every { preferences.current() } returns ShiguangAutoSyncSettings(enabled = true, requiresUserAction = false)
+        coEvery { sessions.load() } throws IOException("网络暂时不可用")
+        coEvery { preferences.recordSync(any(), any(), any()) } returns Unit
+
+        val firstAttempt = startupWorker(attempt = 0, preferences = preferences, sessions = sessions, scheduler = scheduler)
+        assertEquals(ListenableWorker.Result.retry(), firstAttempt.doWork())
+        coVerify(exactly = 0) { preferences.recordSync(any(), any(), any()) }
+
+        val secondAttempt = startupWorker(attempt = 1, preferences = preferences, sessions = sessions, scheduler = scheduler)
+        assertEquals(ListenableWorker.Result.failure(), secondAttempt.doWork())
+        coVerify(exactly = 1) { preferences.recordSync("网络暂时不可用", any(), null) }
+    }
+
+    private fun startupWorker(
+        attempt: Int,
+        preferences: ShiguangAutoSyncPreferences,
+        sessions: ShiguangSessionStore,
+        scheduler: ShiguangAutoSyncScheduler
+    ): ShiguangAutoSyncWorker {
+        val context = mockk<Context>(relaxed = true)
+        val parameters = mockk<WorkerParameters>(relaxed = true)
+        every { parameters.inputData } returns Data.Builder().putBoolean("startup_run", true).build()
+        every { parameters.runAttemptCount } returns attempt
+        return ShiguangAutoSyncWorker(
+            context,
+            parameters,
+            mockk<ShiguangWarehouse>(),
+            sessions,
+            mockk<ShiguangBackgroundSessionRunner>(),
+            mockk<TimetableTransferStore>(),
+            preferences,
+            scheduler,
+            mockk<ShiguangSyncNotifications>(relaxed = true),
+            ShiguangAutoSyncRunCoordinator()
+        )
+    }
+
     private fun missingBindingWorker(
         manual: Boolean,
         preferences: ShiguangAutoSyncPreferences,

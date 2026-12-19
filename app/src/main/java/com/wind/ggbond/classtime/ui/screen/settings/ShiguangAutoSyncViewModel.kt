@@ -75,9 +75,11 @@ internal class ShiguangAutoSyncViewModel @Inject constructor(
 
     fun unbind() = viewModelScope.launch {
         runCatching {
+            val previous = binding.value ?: sessions.load()
             preferences.setEnabled(false)
             scheduler.cancelAll()
             sessions.clear()
+            previous?.let { runCatching { sessions.clearWebSession(it) } }
             preferences.recordSync("已解除绑定", requiresUserAction = false)
         }.onFailure { _error.value = it.message ?: "解除绑定失败" }
     }

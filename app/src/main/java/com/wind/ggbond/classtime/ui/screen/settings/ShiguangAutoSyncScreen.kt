@@ -75,6 +75,7 @@ import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.wind.ggbond.classtime.ui.navigation.Screen
+import com.wind.ggbond.classtime.service.shiguang.ShiguangAutoSyncPreferences
 import com.wind.ggbond.classtime.service.shiguang.ShiguangLoginCredentials
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.time.Instant
@@ -116,7 +117,7 @@ internal fun ShiguangAutoSyncScreen(
         AlertDialog(
             onDismissRequest = { confirmUnbind = false },
             title = { Text("解除教务绑定") },
-            text = { Text("将停止自动同步并解除本地绑定；教务登录态仍保留在 WebView 中，已导入的课表不会删除。") },
+            text = { Text("将停止自动同步并解除本地绑定，同时清除该校的教务登录态与已保存账号；已导入的课表不会删除。") },
             confirmButton = {
                 TextButton(onClick = { viewModel.unbind(); confirmUnbind = false }) {
                     Text("解除绑定", color = MaterialTheme.colorScheme.error)
@@ -238,7 +239,7 @@ internal fun ShiguangAutoSyncScreen(
                 ListItem(
                     leadingContent = { Icon(Icons.Default.Sync, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
                     headlineContent = { Text("自动同步") },
-                    supportingContent = { Text(if (settings.requiresUserAction) "等待完成教务登录" else "按设定间隔检查课表变化") },
+                    supportingContent = { Text(if (settings.requiresUserAction) "等待完成教务登录" else "启动课表时自动更新，并按设定间隔后台检查") },
                     trailingContent = {
                         Switch(
                             checked = settings.enabled,
@@ -254,16 +255,16 @@ internal fun ShiguangAutoSyncScreen(
                 ListItem(
                     leadingContent = { Icon(Icons.Default.Schedule, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
                     headlineContent = { Text("同步间隔") },
-                    supportingContent = { Text("系统可能因省电策略延后执行") },
+                    supportingContent = { Text("冷启动自动检查（15 分钟内不重复），后台按此间隔兜底") },
                     trailingContent = {
                         androidx.compose.foundation.layout.Box {
                             TextButton(onClick = { intervalExpanded = true }, enabled = binding != null) {
-                                Text("每 ${settings.intervalHours} 小时")
+                                Text(formatSyncInterval(settings.intervalHours))
                             }
                             DropdownMenu(expanded = intervalExpanded, onDismissRequest = { intervalExpanded = false }) {
-                                listOf(1, 3, 6, 12, 24).forEach { hours ->
+                                ShiguangAutoSyncPreferences.UI_INTERVALS_HOURS.forEach { hours ->
                                     DropdownMenuItem(
-                                        text = { Text("每 $hours 小时") },
+                                        text = { Text(formatSyncIntervalOption(hours)) },
                                         onClick = { intervalExpanded = false; viewModel.setInterval(hours) },
                                     )
                                 }
@@ -353,6 +354,18 @@ internal fun ShiguangAutoSyncScreen(
 }
 
 private val SYNC_TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy年M月d日 HH:mm")
+
+private fun formatSyncInterval(hours: Int): String = when (hours) {
+    24 -> "每天"
+    48 -> "每 2 天"
+    72 -> "每 3 天"
+    else -> "每 $hours 小时"
+}
+
+private fun formatSyncIntervalOption(hours: Int): String = when (hours) {
+    24 -> "每天（推荐）"
+    else -> formatSyncInterval(hours)
+}
 
 @Composable
 private fun LoginCredentialsDialog(

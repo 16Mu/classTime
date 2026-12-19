@@ -28,6 +28,7 @@ class CourseScheduleApp : Application(), Configuration.Provider {
         timetableChanges.start()
         ShiguangUpdateWorker.enqueue(this)
         shiguangAutoSyncScheduler.refresh()
+        shiguangAutoSyncScheduler.triggerStartupSyncIfNeeded()
         StartupTracker.markAppCreateEnd()
         AppLogger.d(TAG, "Application 已启动，WorkManager 配置已就绪")
     }

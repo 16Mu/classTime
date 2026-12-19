@@ -32,6 +32,7 @@ internal class ShiguangAutoSyncScheduler @Inject constructor(
 ) {
     private val refreshScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var pendingRefresh: Job? = null
+    private var pendingStartup: Job? = null
 
     @Synchronized
     fun refresh() {
@@ -62,6 +63,7 @@ internal class ShiguangAutoSyncScheduler @Inject constructor(
         val work = WorkManager.getInstance(context)
         if (!config.enabled || config.requiresUserAction) {
             work.cancelUniqueWork(PERIODIC_WORK_NAME)
+            work.cancelUniqueWork(STARTUP_WORK_NAME)
             return
         }
         val request = PeriodicWorkRequestBuilder<ShiguangAutoSyncWorker>(config.intervalHours.toLong(), TimeUnit.HOURS)
@@ -69,6 +71,36 @@ internal class ShiguangAutoSyncScheduler @Inject constructor(
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.MINUTES)
             .build()
         work.enqueueUniquePeriodicWork(PERIODIC_WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
+    }
+
+    /**
+     * 冷启动时检查是否需要静默同步：满足已开启自动同步、未暂停、存在有效绑定且超过 15 分钟防抖冷却时入队一次。
+     */
+    @Synchronized
+    fun triggerStartupSyncIfNeeded(now: Long = System.currentTimeMillis()) {
+        if (!preferences.current().shouldTriggerStartupSync(now)) return
+        pendingStartup?.cancel()
+        pendingStartup = refreshScope.launch {
+            try {
+                val bound = sessions.binding.value ?: sessions.load()
+                if (bound == null) {
+                    if (preferences.disableIfStillUnbound(sessions)) refresh()
+                    return@launch
+                }
+                if (!preferences.recordStartupAttempt(now)) return@launch
+                ensureActive()
+                val request = OneTimeWorkRequestBuilder<ShiguangAutoSyncWorker>()
+                    .setInputData(Data.Builder().putBoolean(KEY_STARTUP_RUN, true).build())
+                    .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                    .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+                    .build()
+                WorkManager.getInstance(context).enqueueUniqueWork(STARTUP_WORK_NAME, ExistingWorkPolicy.KEEP, request)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                AppLogger.w("ShiguangAutoSync", "冷启动检查教务同步失败，将在下次启动或周期任务重试")
+            }
+        }
     }
 
     fun syncNow() {
@@ -83,15 +115,19 @@ internal class ShiguangAutoSyncScheduler @Inject constructor(
     @Synchronized
     fun cancelAll() {
         pendingRefresh?.cancel()
+        pendingStartup?.cancel()
         WorkManager.getInstance(context).apply {
             cancelUniqueWork(PERIODIC_WORK_NAME)
+            cancelUniqueWork(STARTUP_WORK_NAME)
             cancelUniqueWork(MANUAL_WORK_NAME)
         }
     }
 
     private companion object {
         const val PERIODIC_WORK_NAME = "shiguang-course-auto-sync"
+        const val STARTUP_WORK_NAME = "shiguang-course-startup-sync"
         const val MANUAL_WORK_NAME = "shiguang-course-sync-now"
         const val KEY_MANUAL_RUN = "manual_run"
+        const val KEY_STARTUP_RUN = "startup_run"
     }
 }

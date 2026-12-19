@@ -4,9 +4,9 @@ import android.content.Context
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
-import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebView
+import android.webkit.WebViewClient
 import com.wind.ggbond.classtime.domain.transfer.TimetableTransfer
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -61,7 +61,7 @@ internal class ShiguangBackgroundSessionRunner @Inject constructor(
 
                 fun succeed(transfer: TimetableTransfer) {
                     if (finished) return
-                    CookieManager.getInstance().flush()
+                    ShiguangWebSessionIsolation.flushCookies(webView)
                     finished = true
                     val currentUrl = webView?.url ?: binding.pageUrl
                     cleanup()
@@ -74,6 +74,9 @@ internal class ShiguangBackgroundSessionRunner @Inject constructor(
                     navigator?.close()
                     session?.clear()
                     webView?.let { view ->
+                        ShiguangWebSessionIsolation.flushCookies(view)
+                        runCatching { view.webChromeClient = null }
+                        runCatching { view.webViewClient = WebViewClient() }
                         runCatching { view.stopLoading() }
                         runCatching { view.destroy() }
                     }
@@ -116,18 +119,26 @@ internal class ShiguangBackgroundSessionRunner @Inject constructor(
                         onFailure = ::fail,
                         onNavigation = { started = false; session?.clear() }
                     )
-                    webView = WebView(context).apply {
-                        settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = true
-                        settings.allowFileAccess = false
-                        settings.allowContentAccess = false
-                        webChromeClient = WebChromeClient()
-                        webViewClient = requireNotNull(navigator)
-                    }
+                    val createdView = WebView(context)
+                    webView = createdView
                     continuation.invokeOnCancellation { handler.post { if (!finished) { finished = true; cleanup() } } }
                     handler.postDelayed(timeout, TIMEOUT_MILLIS)
-                    CookieManager.getInstance().flush()
-                    webView?.loadUrl(requireNotNull(navigator).startUrl)
+                    ShiguangWebSessionIsolation.attachAndPrepare(
+                        webView = createdView,
+                        schoolId = binding.schoolId,
+                        adapterId = binding.adapterId,
+                        onConfigured = {
+                            ShiguangWebViewConfig.configure(createdView, interactive = false)
+                            createdView.webChromeClient = WebChromeClient()
+                            createdView.webViewClient = requireNotNull(navigator)
+                        },
+                        onReadyToLoad = {
+                            if (!finished && webView === createdView) {
+                                ShiguangWebSessionIsolation.flushCookies(createdView)
+                                createdView.loadUrl(requireNotNull(navigator).startUrl)
+                            }
+                        }
+                    )
                 } catch (error: Exception) {
                     fail(error)
                 }

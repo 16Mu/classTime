@@ -105,6 +105,54 @@ class ShiguangAutoSyncScreenTest {
     }
 
     @Test
+    fun startupSyncEnqueuesOnceAndRespectsCooldown() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val sessions = emptySessionStore(context)
+        val preferences = ShiguangAutoSyncPreferences(context)
+        val scheduler = ShiguangAutoSyncScheduler(context, preferences, sessions)
+        val before = preferences.current()
+        val workManager = WorkManager.getInstance(context)
+
+        try {
+            scheduler.cancelAll()
+            sessions.save(sampleBinding)
+            preferences.setEnabled(true)
+            preferences.recordSync("尚未同步", at = 0L, requiresUserAction = false)
+
+            val launchTime = System.currentTimeMillis()
+            scheduler.triggerStartupSyncIfNeeded(launchTime)
+
+            val deadline = System.currentTimeMillis() + 10_000
+            var enqueued = false
+            while (System.currentTimeMillis() < deadline) {
+                val infos = workManager.getWorkInfosForUniqueWork("shiguang-course-startup-sync")
+                    .get(5, TimeUnit.SECONDS)
+                if (infos.any { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.RUNNING }) {
+                    enqueued = true
+                    break
+                }
+                Thread.sleep(100)
+            }
+            assertTrue("冷启动应入队一次性教务同步任务", enqueued)
+            assertTrue("应记录本次冷启动尝试时间", preferences.current().lastAttemptAt == launchTime)
+            assertTrue(
+                "15 分钟冷却期内不得再次触发冷启动同步",
+                !preferences.current().shouldTriggerStartupSync(launchTime + 5 * 60 * 1000L)
+            )
+            assertTrue(
+                "超过 15 分钟冷却期后应允许再次冷启动同步",
+                preferences.current().shouldTriggerStartupSync(launchTime + 15 * 60 * 1000L)
+            )
+        } finally {
+            scheduler.cancelAll()
+            if (sessions.binding.value != null) sessions.clear()
+            preferences.recordSync(before.lastStatus, before.lastSyncAt, before.requiresUserAction)
+            preferences.setEnabled(before.enabled)
+            scheduler.refresh()
+        }
+    }
+
+    @Test
     fun unboundStateShowsTheImportActionAndDisabledSyncControls() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val preferences = ShiguangAutoSyncPreferences(context)

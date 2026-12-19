@@ -1,8 +1,6 @@
 package com.wind.ggbond.classtime.ui.screen.scheduleimport
 
 import android.graphics.Bitmap
-import android.webkit.CookieManager
-import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -22,6 +20,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.DesktopWindows
+import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.*
@@ -44,6 +44,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.wind.ggbond.classtime.service.shiguang.ShiguangWebSession
+import com.wind.ggbond.classtime.service.shiguang.ShiguangWebSessionIsolation
+import com.wind.ggbond.classtime.service.shiguang.ShiguangWebViewConfig
 import com.wind.ggbond.classtime.service.shiguang.WarehouseSchool
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
@@ -62,7 +64,9 @@ internal fun ShiguangImportScreen(nav: NavController, vm: ShiguangImportViewMode
     var selectSchool by remember { mutableStateOf<WarehouseSchool?>(null) }
     val selected = selection
     if (selected != null) {
-        SchoolBrowser(selected, vm)
+        key(selected.school.id, selected.adapter.id) {
+            SchoolBrowser(selected, vm)
+        }
     } else {
         SchoolDirectory(
             schools = catalog?.index?.schools,
@@ -338,6 +342,8 @@ private fun SchoolBrowser(selection: ShiguangImportViewModel.Selection, vm: Shig
     val context = LocalContext.current
     var webView by remember(selection) { mutableStateOf<WebView?>(null) }
     var ask by remember(selection) { mutableStateOf<ShiguangWebSession.Prompt?>(null) }
+    var jsDialog by remember(selection) { mutableStateOf<ShiguangWebViewConfig.JsDialogRequest?>(null) }
+    var desktopMode by remember(selection) { mutableStateOf(false) }
     var running by remember(selection) { mutableStateOf(false) }
     var loading by remember(selection) { mutableStateOf(true) }
     var readRequest by remember(selection) { mutableIntStateOf(0) }
@@ -346,18 +352,32 @@ private fun SchoolBrowser(selection: ShiguangImportViewModel.Selection, vm: Shig
     val status by vm.status.collectAsState()
     val busy by vm.busy.collectAsState()
     val script by vm.script.collectAsState()
+    val dismissJsDialog: () -> Unit = {
+        jsDialog?.let { pending ->
+            runCatching { pending.result.cancel() }
+        }
+        jsDialog = null
+    }
     val session = remember(selection) {
         ShiguangWebSession(
             selection.school.name,
             { ask = it },
             { result ->
-                CookieManager.getInstance().flush()
+                ShiguangWebSessionIsolation.flushCookies(webView)
                 vm.showPreview(result, webView?.url.orEmpty())
             },
             vm::message,
             { running = it },
             replayAnswers = selection.binding?.promptAnswers.orEmpty(),
             onAnswers = vm::rememberAnswers
+        )
+    }
+    val chromeClient = remember(selection) {
+        ShiguangWebViewConfig.InteractiveChromeClient(
+            onJsDialog = { request ->
+                jsDialog?.let { pending -> runCatching { pending.result.cancel() } }
+                jsDialog = request
+            }
         )
     }
     val client = remember(selection, session) {
@@ -369,6 +389,7 @@ private fun SchoolBrowser(selection: ShiguangImportViewModel.Selection, vm: Shig
                 if (webView !== view) return
                 loading = true
                 handledRequest = readRequest
+                dismissJsDialog()
                 session.clear()
                 url?.toHttpUrlOrNull()?.host?.takeIf { it.isNotBlank() }?.let { host = it }
             }
@@ -376,6 +397,7 @@ private fun SchoolBrowser(selection: ShiguangImportViewModel.Selection, vm: Shig
             override fun onPageFinished(view: WebView, url: String?) {
                 if (webView !== view) return
                 loading = false
+                ShiguangWebSessionIsolation.flushCookies(view)
                 url?.toHttpUrlOrNull()?.host?.takeIf { it.isNotBlank() }?.let { host = it }
             }
 
@@ -398,7 +420,13 @@ private fun SchoolBrowser(selection: ShiguangImportViewModel.Selection, vm: Shig
         try { session.run(currentView, source) }
         catch (e: Exception) { vm.message(e.message ?: "无法启动教务适配") }
     }
-    DisposableEffect(session) { onDispose { session.clear() } }
+    DisposableEffect(session, chromeClient) {
+        onDispose {
+            dismissJsDialog()
+            chromeClient.close()
+            session.clear()
+        }
+    }
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
@@ -419,7 +447,35 @@ private fun SchoolBrowser(selection: ShiguangImportViewModel.Selection, vm: Shig
                     }
                 },
                 navigationIcon = { TransferBack(goBack) },
-                actions = { if (running) TextButton(onClick = { session.clear() }) { Text("停止") } }
+                actions = {
+                    if (running) {
+                        TextButton(onClick = { session.clear() }) { Text("停止") }
+                    } else {
+                        IconButton(
+                            onClick = {
+                                val nextMode = !desktopMode
+                                desktopMode = nextMode
+                                webView?.let { view ->
+                                    ShiguangWebViewConfig.applyUserAgent(view, nextMode)
+                                    view.reload()
+                                }
+                                vm.message(if (nextMode) "已切换为桌面版视图" else "已切换为移动版视图")
+                            },
+                            enabled = webView != null
+                        ) {
+                            Icon(
+                                imageVector = if (desktopMode) Icons.Outlined.PhoneAndroid else Icons.Outlined.DesktopWindows,
+                                contentDescription = if (desktopMode) "切换移动版页面" else "切换桌面版页面"
+                            )
+                        }
+                        IconButton(
+                            onClick = { webView?.reload() },
+                            enabled = webView != null
+                        ) {
+                            Icon(Icons.Outlined.Refresh, contentDescription = "刷新页面")
+                        }
+                    }
+                }
             )
         },
         bottomBar = {
@@ -441,30 +497,73 @@ private fun SchoolBrowser(selection: ShiguangImportViewModel.Selection, vm: Shig
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             if (busy || loading || running) LinearProgressIndicator(Modifier.fillMaxWidth())
-            key(selection) {
-                AndroidView(
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                    factory = {
-                        WebView(context).apply {
-                            settings.javaScriptEnabled = true
-                            settings.domStorageEnabled = true
-                            settings.allowFileAccess = false
-                            settings.allowContentAccess = false
-                            webChromeClient = WebChromeClient()
-                            webViewClient = client
-                            webView = this
-                            loadUrl(selection.adapter.loginUrl)
-                        }
-                    },
-                    onRelease = { web ->
-                        if (webView === web) webView = null
-                        session.clear()
-                        web.stopLoading()
-                        web.destroy()
-                    },
-                    update = {}
-                )
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+                key(selection.school.id, selection.adapter.id) {
+                    var released by remember { mutableStateOf(false) }
+                    AndroidView(
+                        modifier = Modifier.fillMaxSize(),
+                        factory = {
+                            WebView(context).apply {
+                                ShiguangWebSessionIsolation.attachAndPrepare(
+                                    webView = this,
+                                    schoolId = selection.school.id,
+                                    adapterId = selection.adapter.id,
+                                    onConfigured = {
+                                        ShiguangWebViewConfig.configure(this, interactive = true, desktopMode = desktopMode)
+                                        webChromeClient = chromeClient
+                                        webViewClient = client
+                                        webView = this
+                                    },
+                                    onReadyToLoad = {
+                                        if (!released && webView === this) {
+                                            loadUrl(selection.adapter.loginUrl)
+                                        }
+                                    }
+                                )
+                            }
+                        },
+                        onRelease = { web ->
+                            released = true
+                            dismissJsDialog()
+                            chromeClient.close()
+                            if (webView === web) webView = null
+                            session.clear()
+                            ShiguangWebSessionIsolation.flushCookies(web)
+                            web.webChromeClient = null
+                            web.webViewClient = WebViewClient()
+                            web.stopLoading()
+                            web.destroy()
+                        },
+                        update = {}
+                    )
+                }
             }
+        }
+    }
+    jsDialog?.let { dialog ->
+        key(dialog.id) {
+            AlertDialog(
+                onDismissRequest = {
+                    runCatching { dialog.result.cancel() }
+                    if (jsDialog?.id == dialog.id) jsDialog = null
+                },
+                title = { Text(if (dialog.isConfirm) "页面确认" else "页面提示") },
+                text = { Text(dialog.message) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        runCatching { dialog.result.confirm() }
+                        if (jsDialog?.id == dialog.id) jsDialog = null
+                    }) { Text("确定") }
+                },
+                dismissButton = if (dialog.isConfirm) {
+                    {
+                        TextButton(onClick = {
+                            runCatching { dialog.result.cancel() }
+                            if (jsDialog?.id == dialog.id) jsDialog = null
+                        }) { Text("取消") }
+                    }
+                } else null
+            )
         }
     }
     ask?.let { prompt ->
