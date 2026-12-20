@@ -28,6 +28,7 @@ import androidx.navigation.NavController
 import com.wind.ggbond.classtime.domain.transfer.TimetableJson
 import com.wind.ggbond.classtime.domain.transfer.TimetableTransfer
 import com.wind.ggbond.classtime.domain.transfer.TimetableTransferStore
+import com.wind.ggbond.classtime.util.CourseDisplayFormatter
 import com.wind.ggbond.classtime.util.DateUtils
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -147,9 +148,17 @@ internal fun TransferPreviewDialog(
                 LazyColumn(Modifier.fillMaxWidth().height(180.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     items(timetable.courses) { course ->
                         val slot = course.slot
-                        val time = slot.startTime?.let { "$it–${slot.endTime}" } ?: "第 ${slot.startSection}–${slot.endSection} 节"
+                        val time = slot.startTime?.let { "$it–${slot.endTime}" }
+                            ?: slot.startSection?.let { start ->
+                                CourseDisplayFormatter.formatSectionSpan(start, slot.endSection ?: start)
+                            }.orEmpty()
+                        val weeksText = CourseDisplayFormatter.formatCourseWeeks(course.weeks)
                         Text(course.name, style = MaterialTheme.typography.titleSmall)
-                        Text(listOfNotNull("${DateUtils.getDayOfWeekName(slot.day)} $time", course.details?.location).joinToString(" · "),
+                        Text(listOfNotNull(
+                            "${DateUtils.getDayOfWeekName(slot.day)} $time".trim(),
+                            weeksText.takeIf(String::isNotBlank),
+                            course.details?.location
+                        ).joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall)
                     }
                 }

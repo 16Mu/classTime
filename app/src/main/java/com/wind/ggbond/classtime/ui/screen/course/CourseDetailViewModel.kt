@@ -342,8 +342,9 @@ class CourseDetailViewModel @Inject constructor(
             AppLogger.w(TAG, "⚠️ 持续节数必须大于等于1")
             return false
         }
-        if (startSection > 14 || (startSection + sectionCount - 1) > 14) {
-            AppLogger.w(TAG, "⚠️ 节次范围超出限制（最大14节）")
+        val maxSec = com.wind.ggbond.classtime.util.Constants.Course.MAX_SECTION_NUMBER
+        if (startSection > maxSec || (startSection + sectionCount - 1) > maxSec) {
+            AppLogger.w(TAG, "⚠️ 节次范围超出限制（最大${maxSec}节）")
             return false
         }
         if (weeks.isEmpty()) {
@@ -351,6 +352,11 @@ class CourseDetailViewModel @Inject constructor(
             return false
         }
         
+        // 修改节次/星期时清空旧自定义时钟，避免换节后残留错位的上下课时间
+        val timingChanged = currentCourse.dayOfWeek != dayOfWeek ||
+            currentCourse.startSection != startSection ||
+            currentCourse.sectionCount != sectionCount
+
         // 创建更新后的课程对象（全字段）
         val updatedCourse = currentCourse.copy(
             courseName = courseName,
@@ -367,6 +373,8 @@ class CourseDetailViewModel @Inject constructor(
             courseCode = courseCode,
             reminderEnabled = reminderEnabled,
             reminderMinutes = reminderMinutes,
+            customStartTime = if (timingChanged) null else currentCourse.customStartTime,
+            customEndTime = if (timingChanged) null else currentCourse.customEndTime,
             updatedAt = System.currentTimeMillis()
         )
         

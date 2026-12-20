@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import com.wind.ggbond.classtime.util.AppLogger
+import com.wind.ggbond.classtime.util.CourseDisplayFormatter
+import com.wind.ggbond.classtime.util.DateUtils
 
 data class CourseColorItem(
     val courseName: String,
@@ -52,11 +54,10 @@ class ManualColorAdjustmentViewModel @Inject constructor(
                     combine(courseRepository.getAllCoursesBySchedule(schedule.id), themes.observeCourseTheme(schedule.id)) { rows, theme ->
                         rows to com.wind.ggbond.classtime.ui.theme.WallpaperCoursePalette.colors(rows, theme)
                     }.collect { (list, colors) ->
-                        val dayNames = mapOf(1 to "周一", 2 to "周二", 3 to "周三", 4 to "周四", 5 to "周五", 6 to "周六", 7 to "周日")
                         val grouped = list.groupBy { it.courseName }
                         _courseItems.value = grouped.map { (name, courses) ->
                             val timeInfos = courses.map { course ->
-                                "${dayNames[course.dayOfWeek] ?: "周${course.dayOfWeek}"} ${course.startSection}-${course.startSection + course.sectionCount - 1}节"
+                                "${DateUtils.getDayOfWeekName(course.dayOfWeek)} ${CourseDisplayFormatter.formatSectionRange(course.startSection, course.sectionCount)}"
                             }.distinct().sorted().joinToString("、")
                             CourseColorItem(
                                 courseName = name,

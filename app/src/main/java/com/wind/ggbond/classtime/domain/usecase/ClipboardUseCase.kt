@@ -5,6 +5,7 @@ import com.wind.ggbond.classtime.data.repository.CourseRepository
 import com.wind.ggbond.classtime.data.repository.CourseAdjustmentRepository
 import com.wind.ggbond.classtime.util.CourseColorPalette
 import com.wind.ggbond.classtime.util.TextCourseParser
+import com.wind.ggbond.classtime.util.WeekParser
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -129,6 +130,7 @@ class ClipboardUseCase @Inject constructor(
                     startSection = targetStartSection,
                     sectionCount = sectionCount,
                     weeks = weeks,
+                    weekExpression = WeekParser.formatWeekList(weeks),
                     color = CourseColorPalette.getColorForCourse(parsed.courseName, emptyList()),
                     credit = parsed.credit,
                     createdAt = System.currentTimeMillis(),

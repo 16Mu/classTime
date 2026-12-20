@@ -551,7 +551,7 @@ private fun TimelineItem(
             Spacer(modifier = Modifier.height(2.dp))
             
             Text(
-                text = "第${weekNumber}周 ${DateUtils.getDayOfWeekName(dayOfWeek)} 第${startSection}-${startSection + sectionCount - 1}节",
+                text = "第${weekNumber}周 ${DateUtils.getDayOfWeekName(dayOfWeek)} ${com.wind.ggbond.classtime.util.CourseDisplayFormatter.formatSectionRange(startSection, sectionCount)}",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -597,17 +597,30 @@ private fun AdjustmentFooterTip() {
 private fun formatBriefChange(adjustment: CourseAdjustment): String {
     val originalDay = DateUtils.getDayOfWeekName(adjustment.originalDayOfWeek)
     val newDay = DateUtils.getDayOfWeekName(adjustment.newDayOfWeek)
-    
-    val timeChange = if (adjustment.originalWeekNumber == adjustment.newWeekNumber) {
-        "第${adjustment.originalWeekNumber}周 $originalDay → $newDay"
-    } else {
-        "第${adjustment.originalWeekNumber}周 → 第${adjustment.newWeekNumber}周"
+    val originalSections = com.wind.ggbond.classtime.util.CourseDisplayFormatter.formatSectionRange(
+        adjustment.originalStartSection,
+        adjustment.originalSectionCount
+    )
+    val newSections = com.wind.ggbond.classtime.util.CourseDisplayFormatter.formatSectionRange(
+        adjustment.newStartSection,
+        adjustment.newSectionCount
+    )
+
+    val timeChange = when {
+        adjustment.originalWeekNumber != adjustment.newWeekNumber ->
+            "第${adjustment.originalWeekNumber}周 → 第${adjustment.newWeekNumber}周"
+        adjustment.originalDayOfWeek != adjustment.newDayOfWeek ->
+            "第${adjustment.originalWeekNumber}周 $originalDay → $newDay"
+        originalSections != newSections ->
+            "第${adjustment.originalWeekNumber}周 $originalDay $originalSections → $newSections"
+        else ->
+            "第${adjustment.originalWeekNumber}周 $originalDay $originalSections"
     }
-    
+
     val classroomChange = if (adjustment.newClassroom.isNotEmpty()) " 📍${
         adjustment.newClassroom
     }" else ""
-    
+
     return timeChange + classroomChange
 }
 
@@ -637,9 +650,9 @@ fun formatAdjustmentChange(
 ): String {
     return if (originalWeek == newWeek) {
         // 同周：显示节次变化
-        val originalEnd = originalStart + originalCount - 1
-        val newEnd = newStart + newCount - 1
-        "$courseName: 第${originalStart}-${originalEnd}节 → 第${newStart}-${newEnd}节"
+        val originalSections = com.wind.ggbond.classtime.util.CourseDisplayFormatter.formatSectionRange(originalStart, originalCount)
+        val newSections = com.wind.ggbond.classtime.util.CourseDisplayFormatter.formatSectionRange(newStart, newCount)
+        "$courseName: $originalSections → $newSections"
     } else {
         // 跨周：显示周次变化
         "$courseName: 第${originalWeek}周 → 第${newWeek}周"

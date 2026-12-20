@@ -491,7 +491,7 @@ internal class TimetableTransferStore @Inject constructor(
         val end = slot.endClock()
         return Course(courseName = name, teacher = details?.teacher.orEmpty(), classroom = details?.location.orEmpty(),
             dayOfWeek = slot.day, startSection = from, sectionCount = sections.count, weeks = weeks,
-            weekExpression = "${weeks.joinToString(",")}周", scheduleId = scheduleId,
+            weekExpression = WeekParser.formatWeekList(weeks), scheduleId = scheduleId,
             credit = details?.credit ?: 0f, courseType = details?.type, creditProvided = details?.credit?.let { true },
             courseCode = extras?.courseCode.orEmpty(), note = extras?.note.orEmpty(),
             color = color ?: "#42A5F5", importedColor = color, customStartTime = start, customEndTime = end,

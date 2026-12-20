@@ -150,7 +150,7 @@ class ImportParserTest {
         for (until in listOf("20240930", "20240930T080000")) {
             val result = parseIcs(series("FREQ=WEEKLY;INTERVAL=2;\r\n UNTIL=$until", extra = "DESCRIPTION:周次：1-16周"))
             assertEquals(listOf(1, 3, 5), result.courses.single().weeks)
-            assertEquals("1,3,5周", result.courses.single().weekExpression)
+            assertEquals("1-5(单)周", result.courses.single().weekExpression)
         }
     }
 

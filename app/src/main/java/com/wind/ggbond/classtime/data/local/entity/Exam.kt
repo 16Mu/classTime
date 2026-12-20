@@ -76,7 +76,10 @@ data class Exam(
     fun getTimeDescription(): String {
         return when {
             examTime.isNotEmpty() -> examTime
-            isPreciseMode() -> "第${startSection}-${getEndSection()}节"
+            isPreciseMode() -> com.wind.ggbond.classtime.util.CourseDisplayFormatter.formatSectionRange(
+                startSection!!,
+                sectionCount
+            )
             else -> "第${weekNumber}周"
         }
     }

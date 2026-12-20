@@ -42,7 +42,7 @@ internal fun rememberPreviewPalette(grid: Boolean, count: Int): PreviewPalette {
             Course(id = i + 1L, courseName = name, classroom = listOf("A203", "语音室", "B406", "操场", "C305")[index],
                 teacher = listOf("陈老师", "李老师", "周老师", "吴老师", "黄老师")[index], dayOfWeek = index + 1,
                 startSection = if (index == 1 || index == 3) 2 else 1, sectionCount = if (index == 2) 3 else 2,
-                weeks = listOf(1), credit = 2f, courseCode = "KC10$i", note = "带教材", weekExpression = "1–16周")
+                weeks = (1..16).toList(), credit = 2f, courseCode = "KC10$i", note = "带教材", weekExpression = "1-16周")
         }
         val palette = theme.copy(manualColors = actual.filterKeys { it in names })
         val colors = when {

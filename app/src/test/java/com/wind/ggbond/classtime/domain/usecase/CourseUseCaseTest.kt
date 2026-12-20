@@ -285,7 +285,7 @@ class CourseUseCaseTest {
         assertEquals(3, result.weekNumber)
         coVerify {
             courseRepository.updateCourseAndRemoveWeekAdjustments(match { course ->
-                course.weeks == listOf(1, 2, 4, 5)
+                course.weeks == listOf(1, 2, 4, 5) && course.weekExpression == "1-2,4-5周"
             }, 3)
         }
     }
@@ -340,7 +340,9 @@ class CourseUseCaseTest {
 
         coVerify {
             courseRepository.updateCourse(match { course ->
-                3 in course.weeks && course.weeks.containsAll(listOf(1, 2, 3, 4, 5))
+                3 in course.weeks &&
+                    course.weeks.containsAll(listOf(1, 2, 3, 4, 5)) &&
+                    course.weekExpression == "1-5周"
             })
         }
     }

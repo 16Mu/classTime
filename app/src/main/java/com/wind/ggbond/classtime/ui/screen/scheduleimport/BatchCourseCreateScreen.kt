@@ -1,61 +1,119 @@
-@file:OptIn(ExperimentalLayoutApi::class)
-
 package com.wind.ggbond.classtime.ui.screen.scheduleimport
 
-import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.*
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.NavController
-import com.wind.ggbond.classtime.ui.navigation.BottomNavItem
-import com.wind.ggbond.classtime.ui.screen.course.components.WeekSelectorDialog
-import com.wind.ggbond.classtime.ui.components.ScheduleSelectionState
-import com.wind.ggbond.classtime.ui.components.ScheduleExpiredDialog
 import com.wind.ggbond.classtime.ui.components.CreateScheduleDialog
+import com.wind.ggbond.classtime.ui.components.ScheduleExpiredDialog
+import com.wind.ggbond.classtime.ui.components.ScheduleSelectionState
+import com.wind.ggbond.classtime.ui.components.rememberAppHapticFeedback
+import com.wind.ggbond.classtime.ui.navigation.BottomNavItem
+import com.wind.ggbond.classtime.ui.theme.LocalWallpaperEnabled
+import com.wind.ggbond.classtime.ui.theme.wallpaperDialogColor
+import com.wind.ggbond.classtime.ui.theme.wallpaperPanelColor
+import com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors
+import com.wind.ggbond.classtime.util.CourseDisplayFormatter
 import com.wind.ggbond.classtime.util.DateUtils
-import com.wind.ggbond.classtime.util.WeekParser
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
-enum class BatchPhase(val label: String) {
-    BASIC_INFO("基础信息"),
-    DETAILED_CONFIG("上课安排"),
-    PREVIEW("核对课程")
-}
+private data class TimeSlotEditorTarget(
+    val courseId: Long,
+    val editingSlot: TimeSlot?
+)
 
-enum class ConfigStep(val step: Int) {
-    TIME_SCHEDULE(1),
-    WEEK_SELECTION(2),
-    REMINDER_AND_NOTES(3)
-}
-
+/**
+ * 批量添加课程页面（单页聚合卡片流）
+ *
+ * 交互流程：
+ * 1. 空态引导点击「添加第一门课程」→ 轻量弹窗填基础信息 → 卡片插入顶部自动展开，引导点击「添加时间段」；
+ * 2. 点击「添加时间段」→ ModalBottomSheet 配置星期、节次/自定义时间、周次与教室 → 带动画插入当前课程；
+ * 3. 完成一门课程后引导点击底部「添加课程」→ 编排三段联动动画：
+ *    (a) 已展开卡片弹簧收缩
+ *    (b) 新卡片从顶部插入并将下方卡片平滑向下挤压（LazyColumn animateItem）
+ *    (c) 列表平滑滚动跟随回顶并实时自动展开新课程卡片
+ * 4. 所有改动实时持久化草稿，保存时若当前课表已有课程，引导选择「新建课表」或「添加到当前课表」。
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BatchCourseCreateScreen(
@@ -64,34 +122,71 @@ fun BatchCourseCreateScreen(
 ) {
     val courseItems by viewModel.courseItems.collectAsState()
     val saveState by viewModel.saveState.collectAsState()
-    val showWeekSelectorState by viewModel.showWeekSelector.collectAsState()
-    val showClipboardImport by viewModel.showClipboardImport.collectAsState()
+    val draftStatus by viewModel.draftStatus.collectAsState()
     val scheduleState by viewModel.scheduleState.collectAsState()
+    val currentSchedule by viewModel.currentSchedule.collectAsState()
+    val existingCourseCount by viewModel.existingCourseCount.collectAsState()
+    val totalWeeks by viewModel.totalWeeks.collectAsState()
+    val classTimes by viewModel.classTimes.collectAsState()
+    val maxSectionCount by viewModel.maxSectionCount.collectAsState()
+    val courseColorPreviewMap by viewModel.courseColorPreviewMap.collectAsState()
+    val slotConflicts by viewModel.slotConflicts.collectAsState()
+    val animatingCourseId by viewModel.animatingCourseId.collectAsState()
+    val animatingSlotId by viewModel.animatingSlotId.collectAsState()
+    val showClipboardImport by viewModel.showClipboardImport.collectAsState()
 
-    var currentPhase by rememberSaveable { mutableStateOf(BatchPhase.BASIC_INFO) }
-    var currentCourseIndex by rememberSaveable { mutableIntStateOf(0) }
-    var currentConfigStep by rememberSaveable { mutableIntStateOf(1) }
-    var editingPreviewSchedule by rememberSaveable { mutableStateOf(false) }
-    var snackbarMessage by remember { mutableStateOf<String?>(null) }
+    val classTimeMap = remember(classTimes) { classTimes.associateBy { it.sectionNumber } }
+    val batchConflicts = remember(slotConflicts) {
+        slotConflicts.filterValues { it.conflictType.isBatchInternal }
+    }
+    val scheduleConflicts = remember(slotConflicts) {
+        slotConflicts.filterValues { it.conflictType == ConflictType.SCHEDULE_CONFLICT }
+    }
 
+    val haptic = rememberAppHapticFeedback()
+    val focusManager = LocalFocusManager.current
     val snackbarHostState = remember { SnackbarHostState() }
-    val haptic = LocalHapticFeedback.current
+    val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val immersive = LocalWallpaperEnabled.current
+    val colors = MaterialTheme.colorScheme
 
-    LaunchedEffect(snackbarMessage) {
-        snackbarMessage?.let { msg ->
-            snackbarHostState.showSnackbar(msg, duration = SnackbarDuration.Short)
-            snackbarMessage = null
+    var showCourseDialog by remember { mutableStateOf(false) }
+    var editingCourse by remember { mutableStateOf<BatchCourseItem?>(null) }
+    var timeSlotTarget by remember { mutableStateOf<TimeSlotEditorTarget?>(null) }
+    var pendingDeleteCourse by remember { mutableStateOf<BatchCourseItem?>(null) }
+    var pendingDeleteSlot by remember { mutableStateOf<Pair<Long, TimeSlot>?>(null) }
+    var showClearDraftDialog by remember { mutableStateOf(false) }
+    var showSaveConfirmDialog by remember { mutableStateOf(false) }
+    var addAnimationJob by remember { mutableStateOf<Job?>(null) }
+
+    // 退后台或离开页面时立即落盘当前草稿，确保实时保存不丢最后一次操作
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                viewModel.flushDraftNow()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            viewModel.flushDraftNow()
         }
     }
 
     when (val state = scheduleState) {
         is ScheduleSelectionState.Loading -> {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
             return
         }
         is ScheduleSelectionState.NeedCreate -> {
             CreateScheduleDialog(
-                onConfirm = { name, startDate, totalWeeks -> viewModel.createSchedule(name, startDate, totalWeeks) },
+                onConfirm = { name, startDate, weeks ->
+                    viewModel.createSchedule(name, startDate, weeks)
+                },
                 onDismiss = { navController.navigateUp() }
             )
             return
@@ -105,178 +200,835 @@ fun BatchCourseCreateScreen(
             )
             return
         }
-        is ScheduleSelectionState.Ready -> {}
+        is ScheduleSelectionState.Ready -> Unit
     }
 
     LaunchedEffect(saveState) {
         when (val state = saveState) {
             is BatchSaveState.Success -> {
-                snackbarHostState.showSnackbar(
-                    "成功创建 ${state.courseCount} 门课程（${state.recordCount} 条记录）",
-                    duration = SnackbarDuration.Short
-                )
-                kotlinx.coroutines.delay(800)
-                // 直接导航到课表标签页，不使用 Screen.Main.createRoute
+                haptic.confirm()
+                val msg = if (!state.createdScheduleName.isNullOrBlank()) {
+                    "已新建「${state.createdScheduleName}」并保存 ${state.courseCount} 门课程（${state.recordCount} 个时段）"
+                } else {
+                    "成功保存 ${state.courseCount} 门课程（${state.recordCount} 个时间段）"
+                }
+                snackbarHostState.showSnackbar(message = msg, duration = SnackbarDuration.Short)
+                delay(550)
                 navController.navigate(BottomNavItem.Schedule.route) {
-                    // 清空到根路由
-                    popUpTo(navController.graph.startDestinationId) {
-                        inclusive = false
-                    }
-                    // 避免重复导航
+                    popUpTo(navController.graph.startDestinationId) { inclusive = false }
                     launchSingleTop = true
-                    // 恢复状态
                     restoreState = true
                 }
             }
             is BatchSaveState.Error -> {
+                haptic.reject()
                 snackbarHostState.showSnackbar(state.message, duration = SnackbarDuration.Long)
                 viewModel.resetSaveState()
             }
-            else -> {}
+            else -> Unit
         }
     }
 
-    val canNavigateBack = saveState !is BatchSaveState.Saving && saveState !is BatchSaveState.Success
-    val focusManager = LocalFocusManager.current
-    val goBack: () -> Unit = {
-        focusManager.clearFocus()
-        when (currentPhase) {
-            BatchPhase.BASIC_INFO -> navController.navigateUp()
-            BatchPhase.DETAILED_CONFIG -> {
-                currentPhase = if (editingPreviewSchedule) BatchPhase.PREVIEW else BatchPhase.BASIC_INFO
-                editingPreviewSchedule = false
+    fun startAddCourseChoreography(
+        courseName: String,
+        teacher: String,
+        defaultClassroom: String,
+        credit: Float?,
+        courseType: String?,
+        note: String
+    ) {
+        val hadExisting = courseItems.isNotEmpty()
+        val hadExpanded = courseItems.any { it.isExpanded }
+        addAnimationJob?.cancel()
+        addAnimationJob = coroutineScope.launch {
+            if (hadExisting) {
+                // 阶段 (a)：先前已创建的课程时间安排播放弹簧收缩动画
+                viewModel.collapseAllCourses()
+                // 阶段 (b)：新课程从顶部插入，LazyColumn animateItem 将下方卡片平滑向下挤压
+                val newId = viewModel.addCourseCollapsed(
+                    courseName = courseName,
+                    teacher = teacher,
+                    defaultClassroom = defaultClassroom,
+                    credit = credit,
+                    courseType = courseType,
+                    note = note
+                )
+                // 阶段 (c-1)：列表平滑滚动跟随顶部插入点
+                delay(50)
+                listState.animateScrollToItem(index = 0)
+                // 阶段 (c-2)：与收缩/挤压尾段衔接，实时自动展开新课程卡片
+                delay(if (hadExpanded) 150 else 90)
+                viewModel.expandCourse(newId)
+            } else {
+                // 添加首门课程：插入顶部并平滑自动展开，引导添加时间段
+                val newId = viewModel.addCourseCollapsed(
+                    courseName = courseName,
+                    teacher = teacher,
+                    defaultClassroom = defaultClassroom,
+                    credit = credit,
+                    courseType = courseType,
+                    note = note
+                )
+                delay(60)
+                viewModel.expandCourse(newId)
             }
-            BatchPhase.PREVIEW -> currentPhase = BatchPhase.DETAILED_CONFIG
         }
     }
-    BackHandler(enabled = currentPhase != BatchPhase.BASIC_INFO) {
-        if (canNavigateBack) goBack()
+
+    fun focusAndScrollToCourse(courseId: Long) {
+        addAnimationJob?.cancel()
+        viewModel.focusCourse(courseId)
+        val idx = courseItems.indexOfFirst { it.id == courseId }
+        if (idx >= 0) {
+            coroutineScope.launch {
+                listState.animateScrollToItem(idx)
+            }
+        }
     }
+
+    fun requestSaveAll() {
+        focusManager.clearFocus()
+        // 仅校验基础完整性与批次内部冲突；与现有课表的重叠放行至弹窗，让用户选择「新建课表」或调整后合并
+        val failure = viewModel.validateForSave(includeScheduleConflicts = false)
+        if (failure != null) {
+            haptic.reject()
+            failure.targetCourseId?.let { focusAndScrollToCourse(it) }
+            coroutineScope.launch {
+                snackbarHostState.showSnackbar(failure.message, duration = SnackbarDuration.Short)
+            }
+        } else {
+            haptic.click()
+            showSaveConfirmDialog = true
+        }
+    }
+
+    val isSaving = saveState is BatchSaveState.Saving
+    val isSaveComplete = saveState is BatchSaveState.Success
+    val canInteract = !isSaving && !isSaveComplete
+    val totalSlotsCount = courseItems.sumOf { it.timeSlots.size }
+    val expandedCourse = courseItems.firstOrNull { it.isExpanded }
+    val incompleteCourses = courseItems.filter { it.timeSlots.isEmpty() }
+    val shouldHighlightAddCourse = courseItems.isNotEmpty() &&
+        (expandedCourse == null || expandedCourse.timeSlots.isNotEmpty())
 
     Scaffold(
-        // 外层导航容器已经留出了系统导航栏空间。
-        modifier = Modifier.consumeWindowInsets(WindowInsets.navigationBars).imePadding(),
+        modifier = Modifier
+            .consumeWindowInsets(WindowInsets.navigationBars)
+            .imePadding(),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = if (immersive) Color.Transparent else colors.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 windowInsets = WindowInsets(0, 0, 0, 0),
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-                title = { Text("批量添加课程") },
+                colors = wallpaperTopAppBarColors(),
+                title = {
+                    if (courseItems.isEmpty()) {
+                        Text("批量添加课程")
+                    } else {
+                        val shortDraftStatus = when (draftStatus) {
+                            is BatchDraftStatus.Saving -> "保存中…"
+                            is BatchDraftStatus.Saved -> "已保存"
+                            is BatchDraftStatus.Restored -> "已恢复"
+                            BatchDraftStatus.Idle -> "自动保存"
+                        }
+                        Column {
+                            Text(
+                                text = "批量添加课程",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "${courseItems.size} 门 · ${totalSlotsCount} 时段 · $shortDraftStatus",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                },
                 navigationIcon = {
-                    IconButton(onClick = goBack, enabled = canNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回")
+                    IconButton(
+                        onClick = {
+                            focusManager.clearFocus()
+                            haptic.click()
+                            viewModel.flushDraftNow()
+                            navController.navigateUp()
+                        },
+                        enabled = canInteract
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                     }
                 },
                 actions = {
-                    if (currentPhase == BatchPhase.BASIC_INFO) {
-                        IconButton(onClick = {
+                    IconButton(
+                        onClick = {
                             focusManager.clearFocus()
-                            viewModel.showClipboardImport(courseItems.firstOrNull()?.id ?: 0L)
-                        }) {
-                            Icon(Icons.Default.ContentPasteGo, "从剪贴板导入")
+                            haptic.click()
+                            viewModel.openClipboardImport()
+                        },
+                        enabled = canInteract
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.ContentPaste,
+                            contentDescription = "从剪贴板导入",
+                            tint = colors.onSurfaceVariant
+                        )
+                    }
+                    if (courseItems.isNotEmpty()) {
+                        IconButton(
+                            onClick = {
+                                focusManager.clearFocus()
+                                haptic.tick()
+                                showClearDraftDialog = true
+                            },
+                            enabled = canInteract
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.DeleteSweep,
+                                contentDescription = "清空草稿",
+                                tint = colors.onSurfaceVariant
+                            )
                         }
                     }
                 }
             )
+        },
+        bottomBar = {
+            if (courseItems.isNotEmpty()) {
+                BatchBottomBar(
+                    courseCount = courseItems.size,
+                    emphasizeAddCourse = shouldHighlightAddCourse,
+                    isSaving = isSaving,
+                    isSaveComplete = isSaveComplete,
+                    onAddCourse = {
+                        focusManager.clearFocus()
+                        haptic.click()
+                        editingCourse = null
+                        showCourseDialog = true
+                    },
+                    onSaveAll = ::requestSaveAll
+                )
+            }
         }
     ) { paddingValues ->
-        Column(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
-            BatchPhaseHeader(currentPhase)
-            when (currentPhase) {
-                BatchPhase.BASIC_INFO -> BasicInfoPhase(
-                    courseItems = courseItems,
-                    viewModel = viewModel,
-                    onNext = {
-                        focusManager.clearFocus()
-                        currentCourseIndex = 0
-                        currentConfigStep = 1
-                        currentPhase = BatchPhase.DETAILED_CONFIG
+        if (courseItems.isEmpty()) {
+            EmptyBatchGuide(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues),
+                onAddFirstCourse = {
+                    haptic.click()
+                    editingCourse = null
+                    showCourseDialog = true
+                },
+                onImportClipboard = {
+                    haptic.click()
+                    viewModel.openClipboardImport()
+                }
+            )
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues)
+            ) {
+                BatchFlowStatusStrip(
+                    expandedCourse = expandedCourse,
+                    incompleteCourses = incompleteCourses,
+                    batchConflictCount = batchConflicts.size,
+                    scheduleOverlapCount = scheduleConflicts.size,
+                    onJumpToIncomplete = { targetId ->
+                        haptic.click()
+                        focusAndScrollToCourse(targetId)
                     }
                 )
 
-                BatchPhase.DETAILED_CONFIG -> DetailedConfigPhase(
-                    courseItems = courseItems,
-                    currentIndex = currentCourseIndex,
-                    currentStep = currentConfigStep,
-                    editingPreviewSchedule = editingPreviewSchedule,
-                    viewModel = viewModel,
-                    onNextCourse = {
-                        if (currentCourseIndex < courseItems.size - 1) {
-                            currentCourseIndex++
-                            currentConfigStep = 1
-                        }
-                    },
-                    onStepChange = { currentConfigStep = it },
-                    onComplete = {
-                        val incompleteIndex = courseItems.indexOfFirst { !it.hasCompleteSchedule() }
-                        if (incompleteIndex >= 0) {
-                            currentCourseIndex = incompleteIndex
-                            currentConfigStep = if (courseItems[incompleteIndex].hasValidTimeSlots()) 2 else 1
-                        } else {
-                            currentPhase = BatchPhase.PREVIEW
-                            editingPreviewSchedule = false
-                        }
-                    },
-                    onCourseClick = { index ->
-                        focusManager.clearFocus()
-                        currentCourseIndex = index
-                        currentConfigStep = 1
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(
+                        items = courseItems,
+                        key = { it.id }
+                    ) { course ->
+                        BatchCourseCard(
+                            course = course,
+                            courseColorHex = courseColorPreviewMap[course.courseName],
+                            classTimeMap = classTimeMap,
+                            slotConflicts = slotConflicts,
+                            isJustInserted = course.id == animatingCourseId,
+                            animatingSlotId = animatingSlotId,
+                            haptic = haptic,
+                            onToggleExpanded = {
+                                addAnimationJob?.cancel()
+                                viewModel.toggleCourseExpanded(course.id)
+                            },
+                            onEditCourse = {
+                                editingCourse = course
+                                showCourseDialog = true
+                            },
+                            onDeleteCourse = { pendingDeleteCourse = course },
+                            onAddTimeSlot = {
+                                timeSlotTarget = TimeSlotEditorTarget(
+                                    courseId = course.id,
+                                    editingSlot = null
+                                )
+                            },
+                            onEditTimeSlot = { slot ->
+                                timeSlotTarget = TimeSlotEditorTarget(
+                                    courseId = course.id,
+                                    editingSlot = slot
+                                )
+                            },
+                            onDeleteTimeSlot = { slot ->
+                                pendingDeleteSlot = course.id to slot
+                            },
+                            onCourseEntranceFinished = {
+                                viewModel.clearAnimatingCourseId(course.id)
+                            },
+                            onSlotEntranceFinished = { slotId ->
+                                viewModel.clearAnimatingSlotId(slotId)
+                            },
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = spring(stiffness = 260f),
+                                placementSpec = spring(
+                                    dampingRatio = 0.85f,
+                                    stiffness = 190f
+                                ),
+                                fadeOutSpec = tween(durationMillis = 180)
+                            )
+                        )
                     }
-                )
-
-                BatchPhase.PREVIEW -> PreviewPhase(
-                    courseItems = courseItems,
-                    onEdit = { index ->
-                        editingPreviewSchedule = true
-                        currentCourseIndex = index
-                        currentConfigStep = 1
-                        currentPhase = BatchPhase.DETAILED_CONFIG
-                    },
-                    onSaveAll = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        viewModel.saveAll()
-                    },
-                    viewModel = viewModel,
-                    isSaving = saveState is BatchSaveState.Saving,
-                    isSaveComplete = saveState is BatchSaveState.Success
-                )
+                }
             }
         }
     }
 
-    (saveState as? BatchSaveState.Saving)?.let { state ->
-        BatchSaveProgressDialog(message = state.message)
-    }
-
-    if (showWeekSelectorState != null) {
-        WeekSelectorDialog(
-            selectedWeeks = viewModel.getCurrentEditingWeeks(),
+    // 1. 课程基础信息轻量弹窗（新增 / 编辑）
+    if (showCourseDialog) {
+        val currentEditing = editingCourse
+        CourseBasicInfoDialog(
+            initialCourse = currentEditing,
+            haptic = haptic,
             onDismiss = {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                viewModel.hideWeekSelector()
+                showCourseDialog = false
+                editingCourse = null
             },
-            onConfirm = { weeks ->
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                viewModel.confirmWeekSelection(weeks)
+            onConfirm = { name, teacher, defaultRoom, credit, courseType, note ->
+                showCourseDialog = false
+                editingCourse = null
+                if (currentEditing == null) {
+                    startAddCourseChoreography(
+                        courseName = name,
+                        teacher = teacher,
+                        defaultClassroom = defaultRoom,
+                        credit = credit,
+                        courseType = courseType,
+                        note = note
+                    )
+                } else {
+                    viewModel.updateCourseBasicInfo(
+                        courseId = currentEditing.id,
+                        courseName = name,
+                        teacher = teacher,
+                        defaultClassroom = defaultRoom,
+                        credit = credit,
+                        courseType = courseType,
+                        note = note
+                    )
+                }
             }
         )
     }
 
-    showClipboardImport?.let { importTarget ->
-        ClipboardImportDialog(
+    // 2. 添加/编辑时间段底部半屏弹窗
+    timeSlotTarget?.let { target ->
+        val course = courseItems.find { it.id == target.courseId }
+        if (course != null) {
+            TimeSlotEditorBottomSheet(
+                courseName = course.courseName,
+                defaultClassroom = course.defaultClassroom,
+                initialSlot = target.editingSlot,
+                defaultWeeks = viewModel.defaultWeeksForNewSlot(course.id),
+                totalWeeks = totalWeeks,
+                maxSectionCount = maxSectionCount,
+                classTimeMap = classTimeMap,
+                haptic = haptic,
+                onCheckConflict = { candidate ->
+                    viewModel.checkTimeSlotConflictSync(
+                        courseId = course.id,
+                        excludeSlotId = target.editingSlot?.id,
+                        candidate = candidate
+                    )
+                },
+                onDismiss = { timeSlotTarget = null },
+                onConfirm = { savedSlot ->
+                    if (target.editingSlot == null) {
+                        viewModel.addTimeSlot(course.id, savedSlot)
+                    } else {
+                        viewModel.updateTimeSlot(course.id, savedSlot)
+                    }
+                    timeSlotTarget = null
+                }
+            )
+        } else {
+            timeSlotTarget = null
+        }
+    }
+
+    // 3. 删除课程确认弹窗
+    pendingDeleteCourse?.let { course ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteCourse = null },
+            containerColor = wallpaperDialogColor(),
+            tonalElevation = 0.dp,
+            shape = MaterialTheme.shapes.large,
+            title = { Text("移除课程？") },
+            text = {
+                Text("将移除「${course.courseName.ifBlank { "未命名课程" }}」及其已添加的 ${course.timeSlots.size} 个时间段。")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        haptic.reject()
+                        viewModel.removeCourseItem(course.id)
+                        pendingDeleteCourse = null
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.error)
+                ) {
+                    Text("移除")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { pendingDeleteCourse = null },
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.onSurfaceVariant)
+                ) {
+                    Text("取消")
+                }
+            }
+        )
+    }
+
+    // 4. 删除时间段确认弹窗
+    pendingDeleteSlot?.let { (courseId, slot) ->
+        val label = "${DateUtils.getDayOfWeekName(slot.dayOfWeek)} ${CourseDisplayFormatter.formatSectionRange(slot.startSection, slot.sectionCount)}"
+        AlertDialog(
+            onDismissRequest = { pendingDeleteSlot = null },
+            containerColor = wallpaperDialogColor(),
+            tonalElevation = 0.dp,
+            shape = MaterialTheme.shapes.large,
+            title = { Text("移除时间段？") },
+            text = { Text("将移除 $label 的上课安排。") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        haptic.reject()
+                        viewModel.removeTimeSlot(courseId, slot.id)
+                        pendingDeleteSlot = null
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.error)
+                ) {
+                    Text("移除")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { pendingDeleteSlot = null },
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.onSurfaceVariant)
+                ) {
+                    Text("取消")
+                }
+            }
+        )
+    }
+
+    // 5. 清空草稿确认弹窗
+    if (showClearDraftDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearDraftDialog = false },
+            containerColor = wallpaperDialogColor(),
+            tonalElevation = 0.dp,
+            shape = MaterialTheme.shapes.large,
+            title = { Text("清空当前草稿？") },
+            text = { Text("将清除本页尚未保存到课表的 ${courseItems.size} 门课程记录，已保存在课表中的课程不受影响。") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        haptic.reject()
+                        addAnimationJob?.cancel()
+                        viewModel.clearDraft()
+                        showClearDraftDialog = false
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.error)
+                ) {
+                    Text("清空")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showClearDraftDialog = false },
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.onSurfaceVariant)
+                ) {
+                    Text("取消")
+                }
+            }
+        )
+    }
+
+    // 6. 批量保存与目标课表选择弹窗（已有课程时询问新建课表或添加到当前课表）
+    if (showSaveConfirmDialog) {
+        BatchSaveConfirmDialog(
+            courses = courseItems,
+            currentSchedule = currentSchedule,
+            existingCourseCount = existingCourseCount,
+            scheduleConflicts = scheduleConflicts,
+            haptic = haptic,
+            onLocateConflict = { courseId ->
+                showSaveConfirmDialog = false
+                focusAndScrollToCourse(courseId)
+            },
+            onDismiss = { showSaveConfirmDialog = false },
+            onConfirm = { target ->
+                showSaveConfirmDialog = false
+                haptic.confirm()
+                viewModel.saveAll(target)
+            }
+        )
+    }
+
+    // 7. 剪贴板导入弹窗
+    if (showClipboardImport) {
+        BatchClipboardImportDialog(
+            clipboardManager = LocalClipboardManager.current,
             onDismiss = {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                haptic.click()
                 viewModel.hideClipboardImport()
             },
             onConfirm = { text ->
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                snackbarMessage = viewModel.applyFromClipboard(importTarget, text)
+                haptic.confirm()
+                val result = viewModel.importFromClipboard(text)
                 viewModel.hideClipboardImport()
-            },
-            clipboardManager = LocalClipboardManager.current
+                coroutineScope.launch {
+                    if (result.importedCount > 0) {
+                        delay(50)
+                        listState.animateScrollToItem(0)
+                    }
+                    snackbarHostState.showSnackbar(result.message, duration = SnackbarDuration.Short)
+                }
+            }
         )
+    }
+
+    // 8. 保存进度弹窗
+    (saveState as? BatchSaveState.Saving)?.let { state ->
+        BatchSaveProgressDialog(message = state.message)
+    }
+}
+
+@Composable
+private fun EmptyBatchGuide(
+    modifier: Modifier = Modifier,
+    onAddFirstCourse: () -> Unit,
+    onImportClipboard: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val immersive = LocalWallpaperEnabled.current
+
+    Box(
+        modifier = modifier.padding(horizontal = 24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier.widthIn(max = 360.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Surface(
+                modifier = Modifier.size(56.dp),
+                shape = RoundedCornerShape(16.dp),
+                color = colors.secondaryContainer.copy(alpha = if (immersive) 0.88f else 1f)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.PlaylistAdd,
+                        contentDescription = null,
+                        modifier = Modifier.size(28.dp),
+                        tint = colors.onSecondaryContainer
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(2.dp))
+
+            Text(
+                text = "批量添加课程",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.onSurface
+            )
+
+            Text(
+                text = "逐门录入课程与上课时间段，所有更改实时保存草稿，随时退出都不丢失。",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Button(
+                onClick = onAddFirstCourse,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("添加第一门课程", fontWeight = FontWeight.Medium)
+            }
+
+            FilledTonalButton(
+                onClick = onImportClipboard,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = colors.secondaryContainer.copy(alpha = if (immersive) 0.88f else 1f),
+                    contentColor = colors.onSecondaryContainer
+                )
+            ) {
+                Icon(Icons.Outlined.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("从剪贴板导入")
+            }
+        }
+    }
+}
+
+private enum class StatusStripTier { QUIET, SOFT_NOTICE, ERROR }
+
+private data class StatusStripModel(
+    val tier: StatusStripTier,
+    val text: String,
+    val actionLabel: String? = null,
+    val targetCourseId: Long? = null
+)
+
+/**
+ * 与全应用克制信息密度一致的状态提示条：
+ * - 常规流程提示采用无底盒的轻文字行 + 细分割线；
+ * - 仅在存在真实冲突/缺失时段/旧课表重叠提示时展示柔和胶囊。
+ */
+@Composable
+private fun BatchFlowStatusStrip(
+    expandedCourse: BatchCourseItem?,
+    incompleteCourses: List<BatchCourseItem>,
+    batchConflictCount: Int,
+    scheduleOverlapCount: Int,
+    onJumpToIncomplete: (Long) -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val immersive = LocalWallpaperEnabled.current
+
+    val model = when {
+        batchConflictCount > 0 -> StatusStripModel(
+            tier = StatusStripTier.ERROR,
+            text = "检测到 $batchConflictCount 处待添加课程间冲突，请先调整"
+        )
+        expandedCourse != null && expandedCourse.timeSlots.isEmpty() -> StatusStripModel(
+            tier = StatusStripTier.QUIET,
+            text = "为「${expandedCourse.courseName}」添加至少一个上课时间段"
+        )
+        incompleteCourses.isNotEmpty() -> {
+            val firstMissing = incompleteCourses.first()
+            StatusStripModel(
+                tier = StatusStripTier.SOFT_NOTICE,
+                text = "还有 ${incompleteCourses.size} 门课程尚未添加时间段",
+                actionLabel = "去设置",
+                targetCourseId = firstMissing.id
+            )
+        }
+        scheduleOverlapCount > 0 -> StatusStripModel(
+            tier = StatusStripTier.SOFT_NOTICE,
+            text = "有 $scheduleOverlapCount 个时段与当前课表重叠，保存时可选择新建课表"
+        )
+        expandedCourse != null -> StatusStripModel(
+            tier = StatusStripTier.QUIET,
+            text = "「${expandedCourse.courseName}」已设 ${expandedCourse.timeSlots.size} 个时段，可继续添加课程或保存"
+        )
+        else -> StatusStripModel(
+            tier = StatusStripTier.QUIET,
+            text = "所有课程时间段已就绪，可继续添加课程或保存到课表"
+        )
+    }
+
+    AnimatedContent(
+        targetState = model,
+        transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+        label = "batchStatusStrip"
+    ) { strip ->
+        when (strip.tier) {
+            StatusStripTier.QUIET -> {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = strip.text,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 6.dp)
+                    )
+                    HorizontalDivider(
+                        thickness = 0.5.dp,
+                        color = colors.outlineVariant.copy(alpha = 0.45f)
+                    )
+                }
+            }
+            StatusStripTier.SOFT_NOTICE, StatusStripTier.ERROR -> {
+                val bg = if (strip.tier == StatusStripTier.ERROR) {
+                    colors.errorContainer.copy(alpha = if (immersive) 0.92f else 1f)
+                } else {
+                    colors.tertiaryContainer.copy(alpha = if (immersive) 0.92f else 1f)
+                }
+                val fg = if (strip.tier == StatusStripTier.ERROR) {
+                    colors.onErrorContainer
+                } else {
+                    colors.onTertiaryContainer
+                }
+                val icon = if (strip.tier == StatusStripTier.ERROR) {
+                    Icons.Outlined.WarningAmber
+                } else {
+                    Icons.Outlined.Info
+                }
+
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                        .then(
+                            if (strip.targetCourseId != null) {
+                                Modifier.clickable { onJumpToIncomplete(strip.targetCourseId) }
+                            } else Modifier
+                        ),
+                    shape = RoundedCornerShape(12.dp),
+                    color = bg
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = fg,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = strip.text,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = fg,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        strip.actionLabel?.let { label ->
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = fg
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BatchBottomBar(
+    courseCount: Int,
+    emphasizeAddCourse: Boolean,
+    isSaving: Boolean,
+    isSaveComplete: Boolean,
+    onAddCourse: () -> Unit,
+    onSaveAll: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val immersive = LocalWallpaperEnabled.current
+    val addBorderColor by animateColorAsState(
+        targetValue = if (emphasizeAddCourse) colors.onSurfaceVariant.copy(alpha = 0.4f) else Color.Transparent,
+        animationSpec = tween(220),
+        label = "batchAddBorderColor"
+    )
+
+    Surface(
+        color = if (immersive) wallpaperPanelColor() else colors.surface,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = colors.outlineVariant.copy(alpha = 0.6f)
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FilledTonalButton(
+                    onClick = onAddCourse,
+                    enabled = !isSaving && !isSaveComplete,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    border = if (addBorderColor.alpha > 0.01f) BorderStroke(1.dp, addBorderColor) else null,
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = colors.secondaryContainer,
+                        contentColor = colors.onSecondaryContainer
+                    )
+                ) {
+                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("添加课程", fontWeight = FontWeight.Medium, maxLines = 1)
+                }
+
+                Button(
+                    onClick = onSaveAll,
+                    enabled = !isSaving && !isSaveComplete && courseCount > 0,
+                    modifier = Modifier
+                        .weight(1.15f)
+                        .heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    val label = when {
+                        isSaving -> "正在保存…"
+                        isSaveComplete -> "保存完成"
+                        else -> "保存到课表 ($courseCount)"
+                    }
+                    Text(label, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
     }
 }
 
@@ -290,19 +1042,21 @@ private fun BatchSaveProgressDialog(message: String) {
         )
     ) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp
+            shape = MaterialTheme.shapes.large,
+            color = wallpaperDialogColor(),
+            tonalElevation = 0.dp
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(24.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(20.dp)
             ) {
                 CircularProgressIndicator()
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        text = "正在创建课程",
+                        text = "正在保存课程",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -315,1223 +1069,4 @@ private fun BatchSaveProgressDialog(message: String) {
             }
         }
     }
-}
-
-@Composable
-private fun ClipboardImportDialog(
-    onDismiss: () -> Unit,
-    onConfirm: (String) -> Unit,
-    clipboardManager: androidx.compose.ui.platform.ClipboardManager
-) {
-    var text by remember { mutableStateOf("") }
-
-    LaunchedEffect(Unit) {
-        clipboardManager.getText()?.let { text = it.toString() }
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("从剪贴板导入") },
-        text = {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                label = { Text("粘贴课程信息") },
-                placeholder = { Text("在此粘贴从其他应用复制的课程信息...") },
-                modifier = Modifier.fillMaxWidth(),
-                minLines = 4,
-                maxLines = 8,
-                shape = RoundedCornerShape(12.dp)
-            )
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { if (text.isNotBlank()) onConfirm(text) },
-                enabled = text.isNotBlank()
-            ) { Text("导入") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
-        }
-    )
-}
-
-@Composable
-private fun BatchPhaseHeader(phase: BatchPhase) {
-    val colors = MaterialTheme.colorScheme
-    val position = phase.ordinal + 1
-    val total = BatchPhase.entries.size
-    val progressDescription = "$position / $total"
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(phase.label, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-            Text(progressDescription, style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
-        }
-        LinearProgressIndicator(
-            progress = { position.toFloat() / total },
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            color = colors.primary,
-            trackColor = colors.surfaceContainerHighest
-        )
-    }
-}
-
-@Composable
-private fun BatchFooter(
-    action: String,
-    onAction: () -> Unit,
-    enabled: Boolean = true,
-    secondaryAction: String? = null,
-    onSecondaryAction: () -> Unit = {},
-    message: String? = null
-) {
-    val colors = MaterialTheme.colorScheme
-    Surface(color = colors.surfaceContainerLow) {
-        Column(Modifier.fillMaxWidth()) {
-            HorizontalDivider(color = colors.outlineVariant)
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                message?.let {
-                    Text(it, style = MaterialTheme.typography.bodySmall, color = colors.error)
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    if (secondaryAction != null) {
-                        TextButton(
-                            onClick = onSecondaryAction,
-                            modifier = Modifier.heightIn(min = 48.dp),
-                            colors = ButtonDefaults.textButtonColors(contentColor = colors.onSurface)
-                        ) { Text(secondaryAction) }
-                    }
-                    FilledTonalButton(
-                        onClick = onAction,
-                        enabled = enabled,
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = colors.secondaryContainer,
-                            contentColor = colors.onSecondaryContainer
-                        )
-                    ) { Text(action) }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun BasicInfoPhase(
-    courseItems: List<BatchCourseItem>,
-    viewModel: BatchCourseCreateViewModel,
-    onNext: () -> Unit
-) {
-    val listState = rememberLazyListState()
-    var expandedId by rememberSaveable { mutableStateOf(courseItems.firstOrNull()?.id) }
-    var scrollTarget by remember { mutableStateOf<Long?>(null) }
-    var showNameErrors by rememberSaveable { mutableStateOf(false) }
-    var pendingRemoval by remember { mutableStateOf<BatchCourseItem?>(null) }
-    val focusManager = LocalFocusManager.current
-    val colors = MaterialTheme.colorScheme
-    val targetIndex = courseItems.indexOfFirst { it.id == scrollTarget }
-
-    LaunchedEffect(targetIndex) {
-        if (targetIndex >= 0) {
-            listState.scrollToItem(targetIndex)
-            scrollTarget = null
-        }
-    }
-
-    fun openCourse(id: Long) {
-        expandedId = id
-        scrollTarget = id
-    }
-
-    fun addCourse() {
-        focusManager.clearFocus()
-        showNameErrors = false
-        openCourse(viewModel.addCourseItemCollapsed())
-    }
-
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(
-                "${courseItems.size} 门课程",
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.labelLarge,
-                color = colors.onSurfaceVariant
-            )
-            Button(
-                onClick = ::addCourse,
-                modifier = Modifier.heightIn(min = 48.dp),
-                shape = RoundedCornerShape(12.dp),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
-            ) {
-                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("添加课程")
-            }
-        }
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            itemsIndexed(courseItems, key = { _, course -> course.id }) { index, course ->
-                val isExpanded = expandedId == course.id
-                val missingName = showNameErrors && course.courseName.isBlank()
-                Surface(shape = RoundedCornerShape(16.dp), color = colors.surfaceContainerLow) {
-                    Column(Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth()
-                                .clickable(onClickLabel = if (isExpanded) "收起课程" else "编辑课程") {
-                                    focusManager.clearFocus()
-                                    if (isExpanded) expandedId = null else openCourse(course.id)
-                                }
-                                .heightIn(min = 56.dp)
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            if (course.courseName.isNotBlank()) {
-                                Text("${index + 1}", style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
-                            }
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    course.courseName.ifBlank { "课程 ${index + 1}" },
-                                    style = MaterialTheme.typography.titleMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                val details = listOf(course.teacher, course.defaultClassroom)
-                                    .filter { it.isNotBlank() }.joinToString(" · ")
-                                if (!isExpanded && (missingName || details.isNotEmpty())) {
-                                    Text(
-                                        text = if (missingName) "请填写课程名称" else details,
-                                        color = if (missingName) colors.error else colors.onSurfaceVariant,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                            Icon(if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
-                        }
-                        if (isExpanded) {
-                            BasicInfoFields(
-                                course = course,
-                                nameError = missingName,
-                                canDelete = courseItems.size > 1,
-                                viewModel = viewModel,
-                                onDelete = { pendingRemoval = course }
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        BatchFooter(
-            action = "设置上课安排",
-            enabled = courseItems.isNotEmpty(),
-            onAction = {
-                val invalid = courseItems.firstOrNull { it.courseName.isBlank() }
-                if (invalid == null) onNext()
-                else {
-                    showNameErrors = true
-                    openCourse(invalid.id)
-                }
-            }
-        )
-    }
-
-    pendingRemoval?.let { course ->
-        AlertDialog(
-            onDismissRequest = { pendingRemoval = null },
-            title = { Text("移除课程？") },
-            text = { Text("将移除「${course.courseName.ifBlank { "未命名课程" }}」和已填写的上课安排。") },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.removeCourseItem(course.id)
-                    pendingRemoval = null
-                    courseItems.firstOrNull { it.id != course.id }?.let { openCourse(it.id) }
-                }, colors = ButtonDefaults.textButtonColors(contentColor = colors.error)) { Text("移除") }
-            },
-            dismissButton = { TextButton(onClick = { pendingRemoval = null }) { Text("取消") } }
-        )
-    }
-}
-
-@Composable
-private fun batchFieldColors(): TextFieldColors {
-    val colors = MaterialTheme.colorScheme
-    return OutlinedTextFieldDefaults.colors(
-        focusedBorderColor = colors.onSurfaceVariant,
-        unfocusedBorderColor = colors.onSurfaceVariant.copy(alpha = 0.78f),
-        focusedLabelColor = colors.onSurfaceVariant,
-        cursorColor = colors.onSurfaceVariant,
-        errorLabelColor = colors.onErrorContainer,
-        errorSupportingTextColor = colors.onErrorContainer
-    )
-}
-
-@Composable
-private fun BasicInfoFields(
-    course: BatchCourseItem,
-    nameError: Boolean,
-    canDelete: Boolean,
-    viewModel: BatchCourseCreateViewModel,
-    onDelete: () -> Unit
-) {
-    var showDetails by rememberSaveable(course.id) { mutableStateOf(false) }
-    var credit by rememberSaveable(course.id) { mutableStateOf(course.credit?.toString().orEmpty()) }
-    LaunchedEffect(course.credit) {
-        if (credit.toFloatOrNull() != course.credit) credit = course.credit?.toString().orEmpty()
-    }
-    val colors = MaterialTheme.colorScheme
-    val fieldShape = RoundedCornerShape(12.dp)
-    val fieldColors = batchFieldColors()
-    val nextKeyboard = KeyboardOptions(imeAction = ImeAction.Next)
-
-    Column(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        OutlinedTextField(
-            value = course.courseName,
-            onValueChange = { viewModel.updateCourseName(course.id, it) },
-            label = { Text("课程名称（必填）") },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            isError = nameError,
-            supportingText = if (nameError) ({ Text("请填写课程名称") }) else null,
-            keyboardOptions = nextKeyboard,
-            shape = fieldShape,
-            colors = fieldColors
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                value = course.teacher,
-                onValueChange = { viewModel.updateTeacher(course.id, it) },
-                label = { Text("教师") },
-                modifier = Modifier.weight(1f),
-                singleLine = true,
-                keyboardOptions = nextKeyboard,
-                shape = fieldShape,
-                colors = fieldColors
-            )
-            OutlinedTextField(
-                value = course.defaultClassroom,
-                onValueChange = { viewModel.updateDefaultClassroom(course.id, it) },
-                label = { Text("教室") },
-                modifier = Modifier.weight(1f),
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = if (showDetails) ImeAction.Next else ImeAction.Done),
-                shape = fieldShape,
-                colors = fieldColors
-            )
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            TextButton(
-                onClick = { showDetails = !showDetails },
-                modifier = Modifier.heightIn(min = 48.dp),
-                contentPadding = PaddingValues(horizontal = 4.dp),
-                colors = ButtonDefaults.textButtonColors(contentColor = colors.onSurfaceVariant)
-            ) {
-                Text("学分与课程类型")
-                Spacer(Modifier.width(4.dp))
-                Icon(if (showDetails) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
-            }
-            if (canDelete) {
-                IconButton(onClick = onDelete) {
-                    Icon(Icons.Default.DeleteOutline, "移除课程", tint = colors.onSurfaceVariant)
-                }
-            }
-        }
-        if (showDetails) {
-            OutlinedTextField(
-                value = credit,
-                onValueChange = { next ->
-                    if (next.matches(Regex("[0-9]{0,5}(\\.[0-9]{0,2})?"))) {
-                        credit = next
-                        viewModel.updateCredit(course.id, next.toFloatOrNull())
-                    }
-                },
-                label = { Text("学分") },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
-                shape = fieldShape,
-                colors = fieldColors
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("必修", "选修").forEach { type ->
-                    FilterChip(
-                        selected = course.courseType == type,
-                        onClick = { viewModel.updateCourseType(course.id, type.takeUnless { it == course.courseType }) },
-                        label = { Text(type) }
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DetailedConfigPhase(
-    courseItems: List<BatchCourseItem>,
-    currentIndex: Int,
-    currentStep: Int,
-    editingPreviewSchedule: Boolean,
-    viewModel: BatchCourseCreateViewModel,
-    onNextCourse: () -> Unit,
-    onStepChange: (Int) -> Unit,
-    onComplete: () -> Unit,
-    onCourseClick: (Int) -> Unit
-) {
-    val course = courseItems.getOrNull(currentIndex) ?: return
-    val focusManager = LocalFocusManager.current
-    val colors = MaterialTheme.colorScheme
-    val timeValid = course.hasValidTimeSlots()
-    val weeksValid = course.timeSlots.all { it.customWeeks.isNotEmpty() }
-    val validationMessage = when {
-        currentStep == 1 && !timeValid -> "请完善时间段配置"
-        currentStep == 2 && !weeksValid -> "请为所有时间段选择周次"
-        else -> null
-    }
-    val hasNextCourse = !editingPreviewSchedule && currentIndex < courseItems.lastIndex
-
-    Column(Modifier.fillMaxSize()) {
-        if (courseItems.size > 1) {
-            CourseProgressIndicator(courseItems, currentIndex, onCourseClick)
-        } else {
-            Text(
-                course.courseName,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            listOf("时间", "周次", "提醒与备注").forEachIndexed { index, label ->
-                val step = index + 1
-                val selected = step == currentStep
-                Surface(
-                    modifier = Modifier.weight(if (index == 2) 1.45f else 1f),
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (selected) colors.secondaryContainer else colors.background,
-                    contentColor = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant
-                ) {
-                    Box(
-                        Modifier.selectable(
-                            selected = selected,
-                            enabled = step <= currentStep,
-                            role = Role.Tab,
-                            onClick = { focusManager.clearFocus(); onStepChange(step) }
-                        ).heightIn(min = 48.dp).padding(horizontal = 4.dp),
-                        contentAlignment = Alignment.Center
-                    ) { Text(label, style = MaterialTheme.typography.labelLarge) }
-                }
-            }
-        }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            key(course.id, currentStep) {
-                when (currentStep) {
-                    1 -> TimeScheduleStep(course, course.id, viewModel)
-                    2 -> WeekSelectionStep(course, course.id, viewModel)
-                    3 -> ReminderAndNotesStep(course, viewModel)
-                }
-            }
-        }
-        BatchFooter(
-            action = when {
-                currentStep == 1 -> "设置周次"
-                currentStep == 2 -> "设置提醒与备注"
-                hasNextCourse -> "下一门课程"
-                editingPreviewSchedule -> "返回核对"
-                else -> "核对课程"
-            },
-            onAction = {
-                focusManager.clearFocus()
-                when {
-                    currentStep < 3 -> onStepChange(currentStep + 1)
-                    hasNextCourse -> onNextCourse()
-                    else -> onComplete()
-                }
-            },
-            enabled = validationMessage == null,
-            secondaryAction = "上一步".takeIf { currentStep > 1 },
-            onSecondaryAction = { focusManager.clearFocus(); onStepChange(currentStep - 1) },
-            message = validationMessage
-        )
-    }
-}
-
-private fun BatchCourseItem.hasValidTimeSlots(): Boolean = timeSlots.isNotEmpty() && timeSlots.all { slot ->
-    slot.dayOfWeek in 1..7 && slot.startSection >= 1 && slot.sectionCount >= 1
-}
-
-private fun BatchCourseItem.hasCompleteSchedule(): Boolean =
-    hasValidTimeSlots() && timeSlots.all { it.customWeeks.isNotEmpty() }
-
-@Composable
-private fun CourseProgressIndicator(
-    courses: List<BatchCourseItem>,
-    currentIndex: Int,
-    onCourseClick: (Int) -> Unit
-) {
-    val state = rememberLazyListState()
-    val colors = MaterialTheme.colorScheme
-    LaunchedEffect(currentIndex) {
-        if (state.layoutInfo.visibleItemsInfo.none { it.index == currentIndex }) {
-            state.scrollToItem(currentIndex)
-        }
-    }
-    LazyRow(
-        state = state,
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(horizontal = 16.dp)
-    ) {
-        itemsIndexed(courses, key = { _, item -> item.id }) { index, course ->
-            val selected = index == currentIndex
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = if (selected) colors.secondaryContainer else colors.surfaceContainerLow,
-                contentColor = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant
-            ) {
-                Box(
-                    Modifier.selectable(selected = selected, role = Role.Tab) {
-                        if (!selected) onCourseClick(index)
-                    }.widthIn(max = 188.dp).heightIn(min = 48.dp).padding(horizontal = 12.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        "${index + 1}. ${course.courseName}",
-                        style = MaterialTheme.typography.labelLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TimeScheduleStep(course: BatchCourseItem, courseId: Long, viewModel: BatchCourseCreateViewModel) {
-    val listState = rememberLazyListState()
-    val focusManager = LocalFocusManager.current
-    val colors = MaterialTheme.colorScheme
-    val newestId = latestTimeSlotId(course.timeSlots)
-    var expandedId by rememberSaveable { mutableStateOf(newestId) }
-    var pendingRemoval by remember { mutableStateOf<TimeSlot?>(null) }
-    LaunchedEffect(newestId) {
-        expandedId = newestId
-        listState.scrollToItem(0)
-    }
-
-    LazyColumn(
-        state = listState,
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        item(key = "add_slot") {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(
-                    onClick = { focusManager.clearFocus(); viewModel.addTimeSlot(courseId) },
-                    modifier = Modifier.heightIn(min = 48.dp),
-                    colors = ButtonDefaults.textButtonColors(contentColor = colors.onSurface)
-                ) {
-                    Icon(Icons.Default.Add, null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("添加时间段")
-                }
-            }
-        }
-        itemsIndexed(course.timeSlots, key = { _, slot -> slot.id }) { index, slot ->
-            if (expandedId == slot.id) {
-                TimeSlotEditRowExpanded(
-                    slotIndex = course.timeSlots.size - index,
-                    slot = slot,
-                    canDelete = course.timeSlots.size > 1,
-                    onDelete = { pendingRemoval = slot },
-                    onUpdate = { day, start, duration, room ->
-                        if (day != slot.dayOfWeek) viewModel.updateSlotDayOfWeek(courseId, slot.id, day)
-                        if (start != slot.startSection) viewModel.updateSlotStartSection(courseId, slot.id, start)
-                        if (duration != slot.sectionCount) viewModel.updateSlotEndSection(courseId, slot.id, duration)
-                        if (room != slot.classroom) viewModel.updateSlotClassroom(courseId, slot.id, room)
-                    },
-                    defaultClassroom = course.defaultClassroom,
-                    viewModel = viewModel
-                )
-            } else {
-                Surface(
-                    onClick = { focusManager.clearFocus(); expandedId = slot.id },
-                    shape = RoundedCornerShape(12.dp),
-                    color = colors.surfaceContainerLow
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(slotTimeLabel(slot), style = MaterialTheme.typography.titleSmall)
-                            val room = slot.classroom.ifBlank { course.defaultClassroom }
-                            if (room.isNotBlank()) Text(room, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                        }
-                        Icon(Icons.Default.ExpandMore, null)
-                    }
-                }
-            }
-        }
-    }
-    pendingRemoval?.let { slot ->
-        AlertDialog(
-            onDismissRequest = { pendingRemoval = null },
-            title = { Text("移除时间段？") },
-            text = { Text("将移除 ${slotTimeLabel(slot)} 的上课安排和周次。") },
-            confirmButton = {
-                TextButton(onClick = {
-                    focusManager.clearFocus()
-                    viewModel.removeTimeSlot(courseId, slot.id)
-                    expandedId = latestTimeSlotId(course.timeSlots.filter { it.id != slot.id })
-                    pendingRemoval = null
-                }, colors = ButtonDefaults.textButtonColors(contentColor = colors.error)) { Text("移除") }
-            },
-            dismissButton = { TextButton(onClick = { pendingRemoval = null }) { Text("取消") } }
-        )
-    }
-}
-
-@Composable
-private fun WeekSelectionStep(course: BatchCourseItem, courseId: Long, viewModel: BatchCourseCreateViewModel) {
-    val colors = MaterialTheme.colorScheme
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        items(course.timeSlots, key = { it.id }) { slot ->
-            Surface(
-                onClick = { viewModel.showWeekSelector(courseId, slot.id) },
-                shape = RoundedCornerShape(12.dp),
-                color = colors.surfaceContainerLow
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(slotTimeLabel(slot), style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            if (slot.customWeeks.isEmpty()) "选择周次" else WeekParser.formatWeekList(slot.customWeeks),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant
-                        )
-                    }
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = colors.onSurfaceVariant)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ReminderAndNotesStep(course: BatchCourseItem, viewModel: BatchCourseCreateViewModel) {
-    var reminderEnabled by remember(course.id) { mutableStateOf(course.reminderEnabled) }
-    var reminderMinutes by remember(course.id) { mutableIntStateOf(course.reminderMinutes) }
-    var notes by remember(course.id) { mutableStateOf(course.note) }
-
-    LaunchedEffect(course.id, course.reminderEnabled) {
-        if (reminderEnabled != course.reminderEnabled) {
-            reminderEnabled = course.reminderEnabled
-        }
-    }
-    LaunchedEffect(course.id, course.reminderMinutes) {
-        if (reminderMinutes != course.reminderMinutes) {
-            reminderMinutes = course.reminderMinutes
-        }
-    }
-    LaunchedEffect(course.id, course.note) {
-        if (notes != course.note) {
-            notes = course.note
-        }
-    }
-    val haptic = LocalHapticFeedback.current
-    val colors = MaterialTheme.colorScheme
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        item {
-            Surface(shape = RoundedCornerShape(16.dp), color = colors.surfaceContainerLow) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("课前提醒", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                        Switch(
-                            checked = reminderEnabled,
-                            onCheckedChange = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                reminderEnabled = it
-                                viewModel.updateReminderEnabled(course.id, it)
-                            }
-                        )
-                    }
-
-                    if (reminderEnabled) {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
-
-                        Text(
-                            text = "提前提醒时间",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Medium
-                        )
-
-                        val options = listOf(
-                            5 to "5分钟",
-                            10 to "10分钟",
-                            15 to "15分钟",
-                            30 to "30分钟",
-                            60 to "1小时"
-                        )
-                        var showCustomInput by remember { mutableStateOf(false) }
-                        var customMinutes by remember { mutableStateOf("") }
-                        
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            options.forEach { (minutes, label) ->
-                                val isSelected = reminderMinutes == minutes && !showCustomInput
-                                Surface(
-                                    shape = MaterialTheme.shapes.large,
-                                    color = if (isSelected) colors.secondaryContainer else colors.surfaceContainerHighest,
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        reminderMinutes = minutes
-                                        viewModel.updateReminderMinutes(course.id, minutes)
-                                        showCustomInput = false
-                                        customMinutes = ""
-                                    }
-                                ) {
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                        color = if (isSelected) colors.onSecondaryContainer else colors.onSurfaceVariant,
-                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                                    )
-                                }
-                            }
-                            
-                            // 自定义选项
-                            Surface(
-                                shape = MaterialTheme.shapes.large,
-                                color = if (showCustomInput) colors.secondaryContainer else colors.surfaceContainerHighest,
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    showCustomInput = true
-                                    customMinutes = if (reminderMinutes !in options.map { it.first }) {
-                                        reminderMinutes.toString()
-                                    } else {
-                                        ""
-                                    }
-                                }
-                            ) {
-                                Text(
-                                    text = "自定义",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = if (showCustomInput) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (showCustomInput) colors.onSecondaryContainer else colors.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                                )
-                            }
-                        }
-                        
-                        // 自定义输入框
-                        if (showCustomInput) {
-                            Spacer(Modifier.height(8.dp))
-                            OutlinedTextField(
-                                value = customMinutes,
-                                onValueChange = { newValue ->
-                                    customMinutes = newValue
-                                    newValue.toIntOrNull()?.let { minutes ->
-                                        if (minutes in 1..120) {
-                                            reminderMinutes = minutes
-                                            viewModel.updateReminderMinutes(course.id, minutes)
-                                        }
-                                    }
-                                },
-                                label = { Text("自定义分钟数") },
-                                placeholder = { Text("输入1-120之间的数字") },
-                                modifier = Modifier.fillMaxWidth(),
-                                singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
-                                isError = customMinutes.toIntOrNull()?.let { it !in 1..120 } ?: (customMinutes.isNotBlank()),
-                                supportingText = {
-                                    if (customMinutes.isNotBlank()) {
-                                        val value = customMinutes.toIntOrNull()
-                                        if (value == null) {
-                                            Text("请输入有效数字", color = MaterialTheme.colorScheme.error)
-                                        } else if (value !in 1..120) {
-                                            Text("范围应为1-120分钟", color = MaterialTheme.colorScheme.error)
-                                        }
-                                    }
-                                }
-                            )
-                        }
-
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
-
-                        Text(
-                            text = "提醒预览",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Medium
-                        )
-
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerHigh)
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp)) {
-                                        Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.NotificationsActive, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(16.dp)) }
-                                    }
-                                    Text(text = "课程提醒", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                                }
-
-                                Text(text = course.courseName.ifBlank { "未命名课程" }, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-
-                                buildString {
-                                    append("")
-                                    val locations = course.timeSlots.mapNotNull { slot ->
-                                        slot.classroom.ifBlank { course.defaultClassroom.ifBlank { null } }
-                                    }.distinct()
-                                    if (locations.isNotEmpty()) {
-                                        append(locations.joinToString(" / "))
-                                    } else {
-                                        append("未设置教室")
-                                    }
-                                }.also {
-                                    Text(text = it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-
-                                buildString {
-                                    append("")
-                                    val timeInfos = course.timeSlots.map { slot ->
-                                        "${DateUtils.getDayOfWeekName(slot.dayOfWeek)} 第${slot.startSection}-${slot.startSection + slot.sectionCount - 1}节"
-                                    }
-                                    append(timeInfos.joinToString("、"))
-                                }.also {
-                                    Text(text = it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-
-                                if (course.teacher.isNotBlank()) {
-                                    Text(text = "${course.teacher}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f),
-                                    modifier = Modifier.padding(top = 2.dp)
-                                ) {
-                                    Text(
-                                        text = "提前 $reminderMinutes 分钟提醒",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        item {
-            Surface(shape = RoundedCornerShape(16.dp), color = colors.surfaceContainerLow) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text(
-                        text = "课程备注（可选）",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    OutlinedTextField(
-                        value = notes,
-                        onValueChange = {
-                            notes = it
-                            viewModel.updateNote(course.id, it)
-                        },
-                        label = { Text("备注") },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp),
-                        minLines = 3,
-                        maxLines = 6,
-                        shape = RoundedCornerShape(12.dp)
-                    )
-
-                    val templates = listOf(
-                        "期中考试占比30%",
-                        "需要携带绘图工具",
-                        "实验课注意安全",
-                        "需要自带电脑"
-                    )
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        templates.forEach { template ->
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                onClick = {
-                                    notes = if (notes.isBlank()) template else "$notes; $template"
-                                    viewModel.updateNote(course.id, notes)
-                                }
-                            ) {
-                                Text(
-                                    text = template,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PreviewPhase(
-    courseItems: List<BatchCourseItem>,
-    onEdit: (Int) -> Unit,
-    onSaveAll: () -> Unit,
-    viewModel: BatchCourseCreateViewModel,
-    isSaving: Boolean,
-    isSaveComplete: Boolean
-) {
-    var editingCourse by remember { mutableStateOf<BatchCourseItem?>(null) }
-
-    Column(Modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            itemsIndexed(courseItems, key = { _, course -> course.id }) { index, course ->
-                PreviewCard(
-                    course = course,
-                    onEdit = { editingCourse = course },
-                    onEditSchedule = { onEdit(index) }
-                )
-            }
-        }
-        BatchFooter(
-            action = when {
-                isSaving -> "正在创建…"
-                isSaveComplete -> "创建完成"
-                else -> "创建 ${courseItems.size} 门课程"
-            },
-            enabled = !isSaving && !isSaveComplete,
-            onAction = onSaveAll
-        )
-    }
-
-    editingCourse?.let { course ->
-        QuickEditDialog(
-            courseItem = course,
-            onDismiss = { editingCourse = null },
-            onConfirm = { updatedCourse ->
-                viewModel.updateCourseItem(updatedCourse)
-                editingCourse = null
-            }
-        )
-    }
-}
-
-@Composable
-private fun PreviewCard(course: BatchCourseItem, onEdit: () -> Unit, onEditSchedule: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Surface(shape = RoundedCornerShape(16.dp), color = colors.surfaceContainerLow) {
-        Column(
-            Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
-                    Text(course.courseName, style = MaterialTheme.typography.titleMedium)
-                    val details = listOf(course.teacher, course.defaultClassroom).filter { it.isNotBlank() }.joinToString(" · ")
-                    if (details.isNotEmpty()) {
-                        Text(details, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                    }
-                }
-                IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, "编辑课程信息") }
-            }
-            HorizontalDivider(color = colors.outlineVariant)
-            Column(
-                Modifier.fillMaxWidth().clickable(onClickLabel = "编辑上课安排", onClick = onEditSchedule)
-                    .heightIn(min = 48.dp).padding(vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                course.timeSlots.forEach { slot ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(slotTimeLabel(slot), style = MaterialTheme.typography.bodyMedium)
-                            val details = listOf(
-                                if (slot.customWeeks.isEmpty()) "未设置周次" else WeekParser.formatWeekList(slot.customWeeks),
-                                slot.classroom.takeIf { it != course.defaultClassroom }.orEmpty()
-                            ).filter { it.isNotBlank() }.joinToString(" · ")
-                            Text(
-                                details,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (slot.customWeeks.isEmpty()) colors.error else colors.onSurfaceVariant
-                            )
-                        }
-                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = colors.onSurfaceVariant)
-                    }
-                }
-                if (course.timeSlots.isEmpty()) {
-                    Text("未设置上课时间", style = MaterialTheme.typography.bodyMedium, color = colors.error)
-                }
-            }
-        }
-    }
-}
-
-private fun slotTimeLabel(slot: TimeSlot): String {
-    val end = slot.startSection + slot.sectionCount - 1
-    val sections = if (slot.startSection == end) "第${end}节" else "第${slot.startSection}–${end}节"
-    return "${DateUtils.getDayOfWeekName(slot.dayOfWeek)} · $sections"
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun TimeSlotEditRowExpanded(
-    slotIndex: Int,
-    slot: TimeSlot,
-    canDelete: Boolean,
-    onDelete: () -> Unit,
-    onUpdate: (Int, Int, Int, String) -> Unit,
-    defaultClassroom: String,
-    viewModel: BatchCourseCreateViewModel
-) {
-    val haptic = LocalHapticFeedback.current
-    val maxSectionCount by viewModel.maxSectionCount.collectAsState()
-    val fieldColors = batchFieldColors()
-
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("时间段 $slotIndex", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                if (canDelete) {
-                    IconButton(onClick = onDelete) {
-                        Icon(Icons.Default.DeleteOutline, "移除时间段", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-
-            var expandedDay by remember { mutableStateOf(false) }
-            ExposedDropdownMenuBox(expanded = expandedDay, onExpandedChange = { expandedDay = it }) {
-                OutlinedTextField(
-                    value = DateUtils.getDayOfWeekName(slot.dayOfWeek),
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("星期") },
-                    modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable),
-                    singleLine = true,
-                    shape = RoundedCornerShape(10.dp),
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedDay) },
-                    colors = fieldColors
-                )
-                ExposedDropdownMenu(expanded = expandedDay, onDismissRequest = { expandedDay = false }) {
-                    (1..7).forEach { day -> DropdownMenuItem(text = { Text(DateUtils.getDayOfWeekName(day)) }, onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onUpdate(day, slot.startSection, slot.sectionCount, slot.classroom); expandedDay = false }) }
-                }
-            }
-
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                var startText by rememberSaveable(slot.startSection) { mutableStateOf(slot.startSection.toString()) }
-                var endText by rememberSaveable(slot.startSection, slot.sectionCount) { mutableStateOf((slot.startSection + slot.sectionCount - 1).toString()) }
-                var startError by remember { mutableStateOf<String?>(null) }
-                var endError by remember { mutableStateOf<String?>(null) }
-                
-                OutlinedTextField(
-                    value = startText,
-                    onValueChange = { newValue ->
-                        startText = newValue
-                        newValue.toIntOrNull()?.let { newStart ->
-                            if (newStart < 1 || newStart > maxSectionCount) {
-                                startError = "节次范围应为1-$maxSectionCount"
-                            } else {
-                                startError = null
-                                // 自动设置结束节次为起始+1，默认持续2节
-                                val newEnd = (newStart + 1).coerceAtMost(maxSectionCount)
-                                endText = newEnd.toString()
-                                endError = null
-                                onUpdate(slot.dayOfWeek, newStart, newEnd - newStart + 1, slot.classroom)
-                            }
-                        } ?: run {
-                            startError = "请输入有效数字"
-                        }
-                    },
-                    label = { Text("起始节次") },
-                    modifier = Modifier.weight(1f),
-                    singleLine = true,
-                    shape = RoundedCornerShape(10.dp),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
-                    colors = fieldColors,
-                    isError = startError != null,
-                    supportingText = startError?.let { { Text(it, style = MaterialTheme.typography.labelSmall) } }
-                )
-                Text(text = "~", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterVertically))
-                OutlinedTextField(
-                    value = endText,
-                    onValueChange = { newValue ->
-                        endText = newValue
-                        newValue.toIntOrNull()?.let { newEnd ->
-                            if (newEnd < 1 || newEnd > maxSectionCount) {
-                                endError = "节次范围应为1-$maxSectionCount"
-                            } else if (newEnd < slot.startSection) {
-                                endError = "结束节次不能小于起始节次"
-                            } else {
-                                endError = null
-                                // 计算持续节次（结束-起始+1）
-                                val sectionCount = newEnd - slot.startSection + 1
-                                onUpdate(slot.dayOfWeek, slot.startSection, sectionCount, slot.classroom)
-                            }
-                        } ?: run {
-                            endError = "请输入有效数字"
-                        }
-                    },
-                    label = { Text("结束节次") },
-                    modifier = Modifier.weight(1f),
-                    singleLine = true,
-                    shape = RoundedCornerShape(10.dp),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
-                    colors = fieldColors,
-                    isError = endError != null,
-                    supportingText = endError?.let { { Text(it, style = MaterialTheme.typography.labelSmall) } }
-                )
-            }
-
-            OutlinedTextField(
-                value = slot.classroom,
-                onValueChange = { onUpdate(slot.dayOfWeek, slot.startSection, slot.sectionCount, it) },
-                label = { Text("教室（可选）") },
-                placeholder = { if (defaultClassroom.isNotBlank()) Text(defaultClassroom) },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                shape = RoundedCornerShape(10.dp),
-                colors = fieldColors
-            )
-        }
-    }
-}
-
-@Composable
-private fun QuickEditDialog(
-    courseItem: BatchCourseItem,
-    onDismiss: () -> Unit,
-    onConfirm: (BatchCourseItem) -> Unit
-) {
-    var name by remember(courseItem.id) { mutableStateOf(courseItem.courseName) }
-    var teacher by remember(courseItem.id) { mutableStateOf(courseItem.teacher) }
-    var classroom by remember(courseItem.id) { mutableStateOf(courseItem.defaultClassroom) }
-    
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("快速编辑") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("课程名称") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    shape = RoundedCornerShape(10.dp)
-                )
-                OutlinedTextField(
-                    value = teacher,
-                    onValueChange = { teacher = it },
-                    label = { Text("教师") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    shape = RoundedCornerShape(10.dp)
-                )
-                OutlinedTextField(
-                    value = classroom,
-                    onValueChange = { classroom = it },
-                    label = { Text("教室") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    shape = RoundedCornerShape(10.dp)
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = name.isNotBlank(),
-                onClick = {
-                    onConfirm(
-                        courseItem.copy(
-                            courseName = name,
-                            teacher = teacher,
-                            defaultClassroom = classroom
-                        )
-                    )
-                }
-            ) {
-                Text("确认")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("取消")
-            }
-        }
-    )
 }

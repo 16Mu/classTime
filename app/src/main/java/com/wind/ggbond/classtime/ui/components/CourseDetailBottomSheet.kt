@@ -59,6 +59,8 @@ import com.wind.ggbond.classtime.ui.theme.glass.glassDialogContainerColor
 import com.wind.ggbond.classtime.ui.theme.glass.rememberCrossWindowBlurSupported
 import com.wind.ggbond.classtime.ui.theme.topGradientOverlayAlpha
 import com.wind.ggbond.classtime.ui.theme.wallpaperAwareBackground
+import com.wind.ggbond.classtime.util.Constants
+import com.wind.ggbond.classtime.util.CourseDisplayFormatter
 import com.wind.ggbond.classtime.util.DateUtils
 import com.wind.ggbond.classtime.util.WeekParser
 import kotlinx.coroutines.launch
@@ -384,13 +386,14 @@ fun CourseDetailBottomSheet(
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         
                         // 1. 全字段验证
+                        val maxSec = Constants.Course.MAX_SECTION_NUMBER
                         validationError = when {
                             editedCourseName.isBlank() -> "课程名称不能为空"
                             editedDayOfWeek !in 1..7 -> "星期必须在1-7之间"
                             editedStartSection < 1 -> "开始节次必须大于等于1"
                             editedSectionCount < 1 -> "持续节数必须大于等于1"
-                            editedStartSection > 14 -> "开始节次不能超过14"
-                            (editedStartSection + editedSectionCount - 1) > 14 -> "结束节次不能超过14"
+                            editedStartSection > maxSec -> "开始节次不能超过$maxSec"
+                            (editedStartSection + editedSectionCount - 1) > maxSec -> "结束节次不能超过$maxSec"
                             editedWeeks.isEmpty() -> "周次不能为空"
                             else -> null
                         }
@@ -480,7 +483,7 @@ fun CourseDetailBottomSheet(
                                 CourseInfoRow(
                                     icon = Icons.Default.Star,
                                     label = "学分",
-                                    value = if (c.credit > 0) "${c.credit}" else "未设置"
+                                    value = CourseDisplayFormatter.formatCredit(c.credit).ifEmpty { "未设置" }
                                 )
                                 // 课程代码（有值时显示）
                                 if (c.courseCode.isNotEmpty()) {
@@ -507,6 +510,7 @@ fun CourseDetailBottomSheet(
                                 startSection = editedStartSection,
                                 sectionCount = editedSectionCount,
                                 weeks = editedWeeks,
+                                maxWeeks = currentSchedule?.totalWeeks?.coerceAtLeast(1) ?: 20,
                                 onDayOfWeekChange = { editedDayOfWeek = it },
                                 onStartSectionChange = { editedStartSection = it },
                                 onSectionCountChange = { editedSectionCount = it },
@@ -523,16 +527,19 @@ fun CourseDetailBottomSheet(
                                 CourseInfoRow(
                                     icon = Icons.Default.Timer,
                                     label = "节次",
-                                    value = "第${c.startSection}节 (共${c.sectionCount}节)"
+                                    value = CourseDisplayFormatter.formatSectionRange(c.startSection, c.sectionCount)
                                 )
+                                CourseDisplayFormatter.formatClockRange(c.customStartTime, c.customEndTime)?.let { clock ->
+                                    CourseInfoRow(
+                                        icon = Icons.Default.Schedule,
+                                        label = "自定义时间",
+                                        value = clock
+                                    )
+                                }
                                 CourseInfoRow(
                                     icon = Icons.Default.DateRange,
                                     label = "周次",
-                                    value = if (c.weekExpression.isNotEmpty()) {
-                                        c.weekExpression
-                                    } else {
-                                        WeekParser.formatWeekList(c.weeks)
-                                    }
+                                    value = CourseDisplayFormatter.formatCourseWeeks(c.weeks, c.weekExpression)
                                 )
                             }
                         }
@@ -884,6 +891,7 @@ private fun EditableTimeSection(
     startSection: Int,
     sectionCount: Int,
     weeks: List<Int>,
+    maxWeeks: Int,
     onDayOfWeekChange: (Int) -> Unit,
     onStartSectionChange: (Int) -> Unit,
     onSectionCountChange: (Int) -> Unit,
@@ -1079,6 +1087,7 @@ private fun EditableTimeSection(
                 if (showWeekPicker) {
                     com.wind.ggbond.classtime.ui.screen.course.components.WeekSelectorDialog(
                         selectedWeeks = weeks,
+                        maxWeeks = maxWeeks,
                         onConfirm = { newWeeks ->
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onWeeksChange(newWeeks)
@@ -1229,7 +1238,11 @@ private fun EditableInfoSection(
                         value = creditText,
                         onValueChange = { newValue ->
                             creditText = newValue
-                            newValue.toFloatOrNull()?.let { num -> onCreditChange(num) }
+                            if (newValue.isBlank()) {
+                                onCreditChange(0f)
+                            } else {
+                                newValue.toFloatOrNull()?.let { num -> onCreditChange(num) }
+                            }
                         },
                         label = { Text("学分") },
                         placeholder = { Text("3.0") },

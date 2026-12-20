@@ -4,6 +4,7 @@ import com.wind.ggbond.classtime.data.local.entity.ClassTime
 import com.wind.ggbond.classtime.data.local.entity.Course
 import com.wind.ggbond.classtime.util.AppLogger
 import com.wind.ggbond.classtime.util.CourseColorPalette
+import com.wind.ggbond.classtime.util.WeekParser
 import java.time.DayOfWeek
 import java.time.Duration
 import java.time.LocalDate
@@ -228,23 +229,10 @@ class ImportParser @Inject constructor() {
         return weeks.sorted()
     }
 
-    fun formatWeekExpression(weeks: List<Int>): String {
-        if (weeks.isEmpty()) return ""
-        val sorted = weeks.sorted(); val ranges = mutableListOf<String>(); var rs = sorted[0]; var re = sorted[0]
-        for (i in 1 until sorted.size) { if (sorted[i] == re + 1) re = sorted[i] else { ranges.add(if (rs == re) "$rs" else "$rs-$re"); rs = sorted[i]; re = sorted[i] }}
-        ranges.add(if (rs == re) "$rs" else "$rs-$re"); return ranges.joinToString(",") + "周"
-    }
+    fun formatWeekExpression(weeks: List<Int>): String = WeekParser.formatWeekList(weeks)
 
     fun parseDayOfWeek(dayStr: String): Int = DAY_MAP[dayStr.trim()] ?: dayStr.trim().toIntOrNull() ?: 1
     fun parseSection(sectionStr: String): Int = Regex("\\d+").find(sectionStr)?.value?.toIntOrNull() ?: 1
 
-    fun parseWeeks(expr: String): List<Int> = try {
-        when {
-            expr.contains("-") && expr.contains("周") -> expr.replace("周", "").split("-").let { p ->
-                if (p.size == 2) (IntRange(p[0].toIntOrNull() ?: 1, p[1].toIntOrNull() ?: 16)).toList() else emptyList()
-            }
-            expr.matches(Regex("\\d+")) -> listOf(expr.toInt())
-            else -> emptyList()
-        }
-    } catch (_: Exception) { emptyList() }
+    fun parseWeeks(expr: String): List<Int> = WeekParser.parseWeekExpression(expr)
 }

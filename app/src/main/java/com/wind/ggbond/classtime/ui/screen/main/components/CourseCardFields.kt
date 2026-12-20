@@ -1,5 +1,6 @@
 package com.wind.ggbond.classtime.ui.screen.main.components
 
+import com.wind.ggbond.classtime.util.CourseDisplayFormatter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -368,12 +369,12 @@ private fun CourseCardField.value(course: Course): String? = when (this) {
     CourseCardField.CLASSROOM -> course.classroom.takeIf(String::isNotBlank)
     CourseCardField.TEACHER -> course.teacher.takeIf(String::isNotBlank)
     CourseCardField.COURSE_CODE -> course.courseCode.takeIf(String::isNotBlank)?.let { "代码：$it" }
-    CourseCardField.CREDIT -> course.credit.takeIf { it > 0f }?.let {
-        "${if (it % 1f == 0f) it.toInt() else it}学分"
-    }
+    CourseCardField.CREDIT -> CourseDisplayFormatter.formatCredit(course.credit).takeIf(String::isNotEmpty)
     CourseCardField.NOTE -> course.note.takeIf(String::isNotBlank)?.let { "备注：$it" }
-    CourseCardField.WEEK_EXPRESSION -> course.weekExpression.takeIf(String::isNotBlank)?.let { "周次：$it" }
-        ?: course.weeks.takeIf { it.isNotEmpty() }?.let { weeks -> "周次：第${weeks.sorted().joinToString("、")}周" }
+    CourseCardField.WEEK_EXPRESSION -> CourseDisplayFormatter.formatCourseWeeks(
+        weeks = course.weeks,
+        fallbackExpression = course.weekExpression
+    ).takeIf(String::isNotBlank)?.let { "周次：$it" }
 }
 
 private fun CourseCardField.fontWeight(mode: CourseCardMode): FontWeight = when (this) {

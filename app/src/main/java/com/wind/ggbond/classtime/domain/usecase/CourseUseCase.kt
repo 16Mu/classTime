@@ -4,6 +4,7 @@ import com.wind.ggbond.classtime.data.local.entity.Course
 import com.wind.ggbond.classtime.data.repository.CourseRepository
 import com.wind.ggbond.classtime.util.Constants
 import com.wind.ggbond.classtime.util.CourseColorProvider
+import com.wind.ggbond.classtime.util.WeekParser
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import java.util.concurrent.ConcurrentHashMap
@@ -187,7 +188,13 @@ class CourseUseCase @Inject constructor(
         } else {
             val updatedWeeks = course.weeks.filter { it != weekNumber }
             if (updatedWeeks.isNotEmpty()) {
-                courseRepository.updateCourseAndRemoveWeekAdjustments(course.copy(weeks = updatedWeeks), weekNumber)
+                courseRepository.updateCourseAndRemoveWeekAdjustments(
+                    course.copy(
+                        weeks = updatedWeeks,
+                        weekExpression = WeekParser.formatWeekList(updatedWeeks)
+                    ),
+                    weekNumber
+                )
                 DeleteCourseForWeekResult(wasFullDelete = false, originalCourse = course, weekNumber = weekNumber)
             } else {
                 courseRepository.deleteCourseAndRemoveWeekAdjustments(course, weekNumber)
@@ -204,9 +211,10 @@ class CourseUseCase @Inject constructor(
         } else {
             val currentCourse = getCourseById(originalCourse.id)
             if (currentCourse != null) {
-                val restoredWeeks = (currentCourse.weeks + weekNumber).sorted()
+                val restoredWeeks = (currentCourse.weeks + weekNumber).distinct().sorted()
                 updateCourse(currentCourse.copy(
                     weeks = restoredWeeks,
+                    weekExpression = WeekParser.formatWeekList(restoredWeeks),
                     updatedAt = System.currentTimeMillis()
                 ))
             } else {
