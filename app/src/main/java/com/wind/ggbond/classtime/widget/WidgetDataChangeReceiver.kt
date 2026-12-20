@@ -1,5 +1,6 @@
 package com.wind.ggbond.classtime.widget
 
+import com.wind.ggbond.classtime.BuildConfig
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -8,8 +9,8 @@ import com.wind.ggbond.classtime.util.AppLogger
 class WidgetDataChangeReceiver : BroadcastReceiver() {
 
     companion object {
-        const val ACTION_COURSE_DATA_CHANGED = "com.wind.ggbond.classtime.ACTION_COURSE_DATA_CHANGED"
-        const val PERMISSION_SEND_DATA_CHANGE = "com.wind.ggbond.classtime.PERMISSION_SEND_DATA_CHANGE"
+        val ACTION_COURSE_DATA_CHANGED = "${BuildConfig.APPLICATION_ID}.ACTION_COURSE_DATA_CHANGED"
+        val PERMISSION_SEND_DATA_CHANGE = "${BuildConfig.APPLICATION_ID}.PERMISSION_SEND_DATA_CHANGE"
     }
 
     override fun onReceive(context: Context, intent: Intent) {

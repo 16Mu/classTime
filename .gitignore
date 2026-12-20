@@ -193,6 +193,8 @@ skills/
 !docs/academic-auto-sync.md
 !docs/face-to-face-transfer.md
 !docs/development-integration.md
+!docs/release.md
+!docs/legacy-json-analysis-prompt.md
 !docs/development-history/*.md
 
 # 临时 HTML 文件

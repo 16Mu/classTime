@@ -1,5 +1,6 @@
 package com.wind.ggbond.classtime.widget
 
+import com.wind.ggbond.classtime.BuildConfig
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
@@ -33,6 +34,6 @@ class NextClassWidgetReceiver : AppWidgetProvider() {
         }
     }
     companion object {
-        const val ACTION_REFRESH_WIDGET = "com.wind.ggbond.classtime.ACTION_REFRESH_NEXT_CLASS_WIDGET"
+        val ACTION_REFRESH_WIDGET = "${BuildConfig.APPLICATION_ID}.ACTION_REFRESH_NEXT_CLASS_WIDGET"
     }
 }

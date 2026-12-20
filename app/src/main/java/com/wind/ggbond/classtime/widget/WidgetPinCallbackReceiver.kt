@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
+import com.wind.ggbond.classtime.BuildConfig
 
 class WidgetPinCallbackReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -13,6 +14,6 @@ class WidgetPinCallbackReceiver : BroadcastReceiver() {
     }
 
     companion object {
-        const val ACTION_PINNED = "com.wind.ggbond.classtime.WIDGET_PINNED"
+        val ACTION_PINNED = "${BuildConfig.APPLICATION_ID}.WIDGET_PINNED"
     }
 }

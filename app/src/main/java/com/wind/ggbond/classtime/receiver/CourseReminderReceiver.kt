@@ -3,6 +3,7 @@ package com.wind.ggbond.classtime.receiver
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import com.wind.ggbond.classtime.BuildConfig
 import com.wind.ggbond.classtime.service.UnifiedReminderScheduler
 import com.wind.ggbond.classtime.service.CourseReminderNotifications
 import com.wind.ggbond.classtime.util.AppLogger
@@ -39,8 +40,8 @@ class CourseReminderReceiver : BroadcastReceiver() {
     }
 
     companion object {
-        internal const val ACTION_DUE = "com.wind.ggbond.classtime.REMINDER_DUE"
-        internal const val ACTION_TEST = "com.wind.ggbond.classtime.REMINDER_TEST"
-        internal const val ACTION_DISMISS_LIVE = "com.wind.ggbond.classtime.REMINDER_DISMISS_LIVE"
+        internal val ACTION_DUE = "${BuildConfig.APPLICATION_ID}.REMINDER_DUE"
+        internal val ACTION_TEST = "${BuildConfig.APPLICATION_ID}.REMINDER_TEST"
+        internal val ACTION_DISMISS_LIVE = "${BuildConfig.APPLICATION_ID}.REMINDER_DISMISS_LIVE"
     }
 }

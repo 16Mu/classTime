@@ -3,7 +3,12 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.Properties
+import java.security.SecureRandom
+import java.security.MessageDigest
+import java.io.File
 import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.TaskAction
 
@@ -15,27 +20,55 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+private val releaseApplicationId = "com.wind_ggbd.classtime"
+private val configuredBuildInstant = Instant.now()
+private val configuredBuildTime = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.ROOT)
+    .withZone(ZoneId.of("Asia/Shanghai"))
+    .format(configuredBuildInstant)
+private val buildSuffixAlphabet = "abcdefghijklmnopqrstuvwxyz0123456789"
+private val buildSuffixRandom = SecureRandom()
+private val buildSuffix = buildString(4) {
+    repeat(4) { append(buildSuffixAlphabet[buildSuffixRandom.nextInt(buildSuffixAlphabet.length)]) }
+}
+private val buildDate = DateTimeFormatter.ofPattern("yyMMdd", Locale.ROOT)
+    .withZone(ZoneId.of("Asia/Shanghai"))
+    .format(configuredBuildInstant)
+private val buildVersionName = "0.1.0.$buildDate-$buildSuffix"
+
+private val releaseVersionProperties = Properties().apply {
+    val file = rootProject.file("release-version.properties")
+    if (file.isFile) file.inputStream().use { load(it) }
+}
+private val releaseVersionCode = providers.gradleProperty("releaseVersionCode").orNull?.toIntOrNull()
+    ?: releaseVersionProperties.getProperty("releaseVersionCode")?.toIntOrNull()
+    ?: throw GradleException("release-version.properties 中缺少有效的 releaseVersionCode")
+require(releaseVersionCode in 1..2_100_000_000) {
+    "releaseVersionCode 必须在 1 至 2,100,000,000 之间"
+}
+
+private val signingHome = System.getenv("USERPROFILE")?.takeIf { it.isNotBlank() }
+    ?: System.getProperty("user.home")
+private val externalKeystorePropertiesFile = File(signingHome, ".classtime/signing/key.properties")
+private val keystorePropertiesFile = externalKeystorePropertiesFile
+
 abstract class RecordBuildTime : DefaultTask() {
     @get:OutputDirectory abstract val directory: DirectoryProperty
+    @get:Input abstract val timestamp: Property<String>
 
     @TaskAction fun writeBuildTime() {
-        val buildTime = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.ROOT)
-            .withZone(ZoneId.of("Asia/Shanghai"))
-            .format(Instant.now())
         directory.file("build-time.txt").get().asFile.apply {
             parentFile.mkdirs()
-            writeText(buildTime)
+            writeText(timestamp.get())
         }
     }
 }
 
-val keystorePropertiesFile = rootProject.file("key.properties")
 val keystoreProperties = Properties()
 if (keystorePropertiesFile.exists() && keystorePropertiesFile.isFile && keystorePropertiesFile.canRead()) {
     try {
         keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
-    } catch (e: Exception) {
-        logger.warn("Failed to load keystore properties: ${e.message}")
+    } catch (_: Exception) {
+        logger.warn("无法读取外部签名配置。")
     }
 }
 
@@ -47,17 +80,28 @@ android {
         create("release") {
             keyAlias = keystoreProperties.getProperty("keyAlias")
             keyPassword = keystoreProperties.getProperty("keyPassword")
-            storeFile = keystoreProperties.getProperty("storeFile")?.let { rootProject.file(it) }
+            storeFile = keystoreProperties.getProperty("storeFile")?.let { path ->
+                File(path).let { configuredFile ->
+                    if (configuredFile.isAbsolute) configuredFile
+                    else File(externalKeystorePropertiesFile.parentFile, path)
+                }
+            }
             storePassword = keystoreProperties.getProperty("storePassword")
+            storeType = keystoreProperties.getProperty("storeType") ?: "JKS"
         }
     }
 
     defaultConfig {
-        applicationId = "com.wind.ggbond.classtime"
+        applicationId = releaseApplicationId
         minSdk = 26
         targetSdk = 34
-        versionCode = 20261213
-        versionName = "0.1.0.261213"
+        versionCode = 1
+        versionName = buildVersionName
+        buildConfigField("String", "RELEASE_BUILD_DATE", "\"${buildDate}\"")
+        buildConfigField("String", "RELEASE_BUILD_SUFFIX", "\"${buildSuffix}\"")
+        buildConfigField("String", "BUILD_TIME", "\"$configuredBuildTime\"")
+        buildConfigField("String", "BUILD_INSTANT", "\"$configuredBuildInstant\"")
+        buildConfigField("String", "RELEASE_APPLICATION_ID", "\"$releaseApplicationId\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -122,8 +166,12 @@ android {
 }
 
 androidComponents.onVariants { variant ->
+    if (variant.name == "release") {
+        variant.outputs.forEach { output -> output.versionCode.set(releaseVersionCode) }
+    }
     val name = variant.name.replaceFirstChar { it.uppercaseChar() }
     val record = tasks.register<RecordBuildTime>("record${name}BuildTime") {
+        timestamp.set(configuredBuildTime)
         directory.set(layout.buildDirectory.dir("generated/build-time/${variant.name}"))
         outputs.upToDateWhen { false }
         mustRunAfter(tasks.matching {
@@ -131,6 +179,44 @@ androidComponents.onVariants { variant ->
         })
     }
     variant.sources.assets?.addGeneratedSourceDirectory(record, RecordBuildTime::directory)
+}
+
+tasks.register("packageClasstimeRelease") {
+    group = "distribution"
+    description = "构建并整理时课 v0.1 预览版本签名包和 Gitee 更新信息。"
+    notCompatibleWithConfigurationCache("每次打包都必须重新生成日期和随机后缀。")
+    dependsOn("assembleRelease")
+    doLast {
+        val apk = layout.buildDirectory.file("outputs/apk/release/app-release.apk").get().asFile
+        check(apk.isFile) { "未生成 Release APK：${apk.absolutePath}" }
+        val releaseTag = providers.gradleProperty("releaseTag").orElse("v0.1").get()
+        require(releaseTag.matches(Regex("v\\d+\\.\\d+(?:\\.\\d+)?"))) {
+            "releaseTag 必须是版本标签，例如 v0.1"
+        }
+        val apkName = "classtime-$buildVersionName.apk"
+        val releaseDirectory = layout.buildDirectory.dir("distributions/$releaseTag").get().asFile
+            .apply { mkdirs() }
+        apk.copyTo(File(releaseDirectory, apkName), overwrite = true)
+        val sha256 = MessageDigest.getInstance("SHA-256").digest(apk.readBytes())
+            .joinToString("") { "%02x".format(it) }
+        val metadata = linkedMapOf(
+            "applicationId" to releaseApplicationId,
+            "latestVersion" to buildVersionName,
+            "latestVersionCode" to releaseVersionCode,
+            "downloadUrl" to "https://gitee.com/ggbondpy/classTime/releases/download/$releaseTag/$apkName",
+            "updateLog" to "时课 v0.1 预览版本",
+            "forceUpdate" to false,
+            "minSupportVersion" to "0.1.0",
+            "publishTime" to configuredBuildTime,
+            "sha256" to sha256,
+        )
+        val metadataJson = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(metadata))
+        File(releaseDirectory, "version-v0.json").writeText(metadataJson, Charsets.UTF_8)
+        rootProject.file("version-v0.json").writeText(metadataJson, Charsets.UTF_8)
+        logger.lifecycle("发布产物目录：${releaseDirectory.absolutePath}")
+        logger.lifecycle("版本：$buildVersionName（$releaseVersionCode）")
+        logger.lifecycle("APK：$apkName")
+    }
 }
 
 dependencies {

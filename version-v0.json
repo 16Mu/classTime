@@ -1,0 +1,11 @@
+{
+    "applicationId": "com.wind_ggbd.classtime",
+    "latestVersion": "0.1.0.261219-nu6n",
+    "latestVersionCode": 1,
+    "downloadUrl": "https://gitee.com/ggbondpy/classTime/releases/download/v0.1/classtime-0.1.0.261219-nu6n.apk",
+    "updateLog": "\u65f6\u8bfe v0.1 \u9884\u89c8\u7248\u672c",
+    "forceUpdate": false,
+    "minSupportVersion": "0.1.0",
+    "publishTime": "2026-12-19 22:15:02",
+    "sha256": "37abbb900e7c9dda4d5ddd89f7c7274e62a64b3a80416bc839163b0f543640a0"
+}

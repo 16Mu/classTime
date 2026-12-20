@@ -6,11 +6,11 @@
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.1.0-blue)
 ![Compose](https://img.shields.io/badge/Jetpack%20Compose-2024.10.01-blue)
 ![License](https://img.shields.io/badge/License-MIT-yellow)
-![Version](https://img.shields.io/badge/Version-v1.2.2-orange)
+![Version](https://img.shields.io/badge/Version-v0.1.0--preview-orange)
 
 校园课表管理应用，支持教务导入、课表传输、课程提醒和桌面小组件。
 
-[下载 APK](https://gitee.com/ggbondpy/classTime/releases/download/v1.2.2/app-release.apk) | [更新日志](CHANGELOG.md) | [界面预览](#界面预览) | [快速开始](#快速开始)
+[0.x 预览版下载](https://gitee.com/ggbondpy/classTime/releases/tag/v0.1) | [更新日志](CHANGELOG.md) | [界面预览](#界面预览) | [快速开始](#快速开始)
 
 </div>
 
@@ -244,6 +244,16 @@ app/src/main/java/com/wind/ggbond/classtime/
 
 ## 快速开始
 
+### 版本与构建
+
+当前 0.x 为预览版本。应用包名是 `com.wind_ggbd.classtime`，可以和原 1.x 应用并存。版本号、Gitee 更新通道与签名配置见[构建与发布说明](docs/release.md)。
+
+在 Windows 上使用统一打包入口：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\package-release.ps1
+```
+
 ### 环境要求
 - **Android Studio** Arctic Fox 或更高版本
 - **JDK** 17 或更高版本
@@ -274,15 +284,9 @@ app/src/main/java/com/wind/ggbond/classtime/
 
 ### 配置说明
 
-#### 签名配置 (Release版本)
-```properties
-# 在项目根目录的 key.properties 中填写；相对 storeFile 路径以项目根目录为准
-storeFile=release.keystore
-storePassword=<keystore-password>
-keyAlias=<key-alias>
-keyPassword=<key-password>
-```
-`key.properties` 和密钥文件不要提交到版本库。
+#### 签名配置
+
+构建从 `%USERPROFILE%\.classtime\signing\key.properties` 读取签名配置。密钥与恢复材料保存在仓库之外，步骤见[签名与恢复](docs/release.md#签名与恢复)。
 
 #### 学校适配
 学校目录来自 [拾光适配仓库](https://github.com/ShiGuangSchedule/shiguang_warehouse)。应用内置 `app/src/main/assets/shiguang/school_index.pb` 与版本信息，并通过 GitCode 镜像或 GitHub 获取目录和适配脚本。`ShiguangUpdateWorker` 每 24 小时在联网条件下检查适配仓库更新，实际执行时间由 Android 调度。
