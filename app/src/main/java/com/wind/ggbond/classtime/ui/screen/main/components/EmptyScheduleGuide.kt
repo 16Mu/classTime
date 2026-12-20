@@ -138,7 +138,7 @@ private fun ImportScheduleCard(onClick: () -> Unit) {
                 )
                 Spacer(modifier = Modifier.height(3.dp))
                 Text(
-                    text = "推荐 · 支持27+高校 · 自动识别",
+                    text = "推荐 · 支持 286+ 所高校 · 自动识别",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                 )
