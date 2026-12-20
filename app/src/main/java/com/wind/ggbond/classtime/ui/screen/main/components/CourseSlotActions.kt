@@ -69,7 +69,14 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.wind.ggbond.classtime.data.local.entity.Course
+import com.wind.ggbond.classtime.ui.theme.glass.GlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.GlassSurfaceRole
+import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassBackdropHost
+import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.glassChromeSurface
 import kotlin.math.roundToInt
+
+private val ActionStripShape = RoundedCornerShape(12.dp)
 
 internal enum class PlacementSide {
     ABOVE,
@@ -270,10 +277,11 @@ internal fun CourseSlotActionPopup(
                 CourseToolbar(
                     onAdjust = { onDismiss(); onAdjust(course) },
                     onCopy = { onDismiss(); onCopy(course) },
-                    onDelete = { onDismiss(); onDelete(course) }
+                    onDelete = { onDismiss(); onDelete(course) },
+                    inPopup = true,
                 )
             } else {
-                ActionStrip {
+                ActionStrip(inPopup = true) {
                     CourseActionButton(Icons.Default.Add, "新增", it) { onDismiss(); onAdd() }
                     if (hasClipboard) CourseActionButton(Icons.Default.ContentPaste, "粘贴", it) { onDismiss(); onPaste() }
                 }
@@ -324,6 +332,7 @@ internal fun CourseDragActions(
     val awaitingDrag = state.phase == CoursePressPhase.AwaitingDrag
     val holdProgress by rememberHoldProgress(awaitingDrag, target.source)
     val placementHolder = remember { ActionPlacementHolder() }
+    val isGlassEnabled = LocalGlassMaterial.current != GlassMaterial.NONE
     val stripColor = MaterialTheme.colorScheme.surfaceContainerHigh
     val stripBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .7f)
 
@@ -368,6 +377,7 @@ internal fun CourseDragActions(
                 .fillMaxSize()
                 .drawWithContent {
                     drawContent()
+                    if (isGlassEnabled) return@drawWithContent
                     val placement = placementHolder.placement ?: return@drawWithContent
                     val rect = placementHolder.toolbarRect ?: return@drawWithContent
                     val arrowX = placement.arrowCenterX ?: return@drawWithContent
@@ -650,9 +660,14 @@ private fun ResizeStatusPill(
 }
 
 @Composable
-private fun CourseToolbar(onAdjust: () -> Unit, onCopy: () -> Unit, onDelete: () -> Unit) {
+private fun CourseToolbar(
+    onAdjust: () -> Unit,
+    onCopy: () -> Unit,
+    onDelete: () -> Unit,
+    inPopup: Boolean = false,
+) {
     val iconsOnly = LocalDensity.current.fontScale >= 1.5f
-    ActionStrip { compact ->
+    ActionStrip(inPopup = inPopup) { compact ->
         CourseActionButton(Icons.Default.EditCalendar, "调课", compact, iconsOnly = iconsOnly, onClick = onAdjust)
         CourseActionButton(Icons.Default.ContentCopy, "复制", compact, iconsOnly = iconsOnly, onClick = onCopy)
         VerticalDivider(Modifier.height(14.dp), thickness = Dp.Hairline, color = MaterialTheme.colorScheme.outlineVariant)
@@ -664,14 +679,34 @@ private fun CourseToolbar(onAdjust: () -> Unit, onCopy: () -> Unit, onDelete: ()
 }
 
 @Composable
-private fun ActionStrip(content: @Composable (compact: Boolean) -> Unit) {
+private fun ActionStrip(
+    inPopup: Boolean = false,
+    content: @Composable (compact: Boolean) -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
+    val glassMaterial = LocalGlassMaterial.current
+    val isGlassEnabled = glassMaterial != GlassMaterial.NONE
+    val backdropHost = if (inPopup) null else LocalGlassBackdropHost.current
     Surface(
-        modifier = Modifier.testTag("course-action-strip"),
-        shape = RoundedCornerShape(12.dp),
-        color = colors.surfaceContainerHigh,
-        shadowElevation = 4.dp,
-        border = BorderStroke(Dp.Hairline, colors.outlineVariant.copy(alpha = .7f))
+        modifier = Modifier
+            .testTag("course-action-strip")
+            .then(
+                if (isGlassEnabled) {
+                    Modifier.glassChromeSurface(
+                        role = GlassSurfaceRole.FLOATING_PILL,
+                        shape = ActionStripShape,
+                        host = backdropHost,
+                        useDynamicContent = false,
+                        symmetricLens = true,
+                    )
+                } else {
+                    Modifier
+                }
+            ),
+        shape = ActionStripShape,
+        color = if (isGlassEnabled) Color.Transparent else colors.surfaceContainerHigh,
+        shadowElevation = if (isGlassEnabled) 0.dp else 4.dp,
+        border = if (isGlassEnabled) null else BorderStroke(Dp.Hairline, colors.outlineVariant.copy(alpha = .7f))
     ) {
         BoxWithConstraints {
             val compact = maxWidth < 176.dp || LocalDensity.current.fontScale > 1.35f

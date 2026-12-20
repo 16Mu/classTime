@@ -12,6 +12,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -34,6 +35,13 @@ import com.wind.ggbond.classtime.ui.components.PreferenceNavigationItem
 import com.wind.ggbond.classtime.ui.components.PreferenceSectionTitle
 import com.wind.ggbond.classtime.ui.screen.settings.ExportResultDialog
 import com.wind.ggbond.classtime.ui.screen.settings.SettingsViewModel
+import com.wind.ggbond.classtime.ui.theme.glass.GlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.GlassSurfaceRole
+import com.wind.ggbond.classtime.ui.theme.glass.LocalBottomBarClearance
+import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassBackdropHost
+import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.glassChromeSurface
+import com.wind.ggbond.classtime.ui.theme.glass.glassScrollableContentSource
 import com.wind.ggbond.classtime.widget.WidgetPinHelper
 import com.wind.ggbond.classtime.widget.WidgetPinHelper.WidgetType
 
@@ -74,11 +82,41 @@ fun ToolsScreen(
         navController.navigate(screen.route)
     }
 
+    val glassMaterial = LocalGlassMaterial.current
+    val isGlassEnabled = glassMaterial != GlassMaterial.NONE
+    val bottomClearance = LocalBottomBarClearance.current
+    val colors = MaterialTheme.colorScheme
+
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        contentWindowInsets = if (isGlassEnabled) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.padding(bottom = bottomClearance),
+            )
+        },
         topBar = {
             TopAppBar(
-                colors = com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors(),windowInsets = WindowInsets(0, 0, 0, 0), title = { Text("工具") })
+                modifier = Modifier.glassChromeSurface(
+                    role = GlassSurfaceRole.TOP_APP_BAR,
+                    shape = RectangleShape,
+                    useDynamicContent = false,
+                    symmetricLens = false,
+                ),
+                colors = if (isGlassEnabled) {
+                    TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Transparent,
+                        scrolledContainerColor = Color.Transparent,
+                        navigationIconContentColor = colors.onSurface,
+                        titleContentColor = colors.onSurface,
+                        actionIconContentColor = colors.onSurface,
+                    )
+                } else {
+                    com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors()
+                },
+                windowInsets = WindowInsets(0, 0, 0, 0),
+                title = { Text("工具") },
+            )
         }
     ) { padding ->
         ToolsContent(
@@ -122,7 +160,20 @@ internal fun ToolsContent(
     onPinWidget: (WidgetType) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    LazyColumn(modifier = modifier.fillMaxSize().testTag("tools-list"), contentPadding = PaddingValues(bottom = 32.dp)) {
+    val glassMaterial = LocalGlassMaterial.current
+    val backdropHost = LocalGlassBackdropHost.current
+    val bottomClearance = LocalBottomBarClearance.current
+    LazyColumn(
+        modifier = modifier
+            .fillMaxSize()
+            .glassScrollableContentSource(
+                host = backdropHost,
+                material = glassMaterial,
+                enabled = true,
+            )
+            .testTag("tools-list"),
+        contentPadding = PaddingValues(bottom = 32.dp + bottomClearance),
+    ) {
         item { ToolsTransferSection(onOpen, onExport, onShare) }
         item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
 

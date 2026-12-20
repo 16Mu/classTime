@@ -32,6 +32,8 @@ import com.wind.ggbond.classtime.initializer.InitializationResult
 import com.wind.ggbond.classtime.ui.components.MainContent
 import com.wind.ggbond.classtime.ui.theme.BackgroundThemeManager
 import com.wind.ggbond.classtime.ui.theme.ThemePreferences
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPreferences
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPreferencesRepository
 import com.wind.ggbond.classtime.util.StartupTracker
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
@@ -60,8 +62,12 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var appearanceRepository: AppearanceRepository
 
+    @Inject
+    lateinit var glassPreferencesRepository: GlassPreferencesRepository
+
     private var initState by mutableStateOf<InitializationState>(InitializationState.Loading)
     private var initialAppearance by mutableStateOf(ThemePreferences())
+    private var initialGlassPreferences by mutableStateOf(GlassPreferences())
     private var deepLinkIntent by mutableStateOf<Intent?>(null)
 
     private val requestPermissionLauncher = registerForActivityResult(
@@ -114,7 +120,9 @@ class MainActivity : ComponentActivity() {
                 onRetry = {
                     initState = InitializationState.Loading
                     lifecycleScope.launch { initState = performCriticalInitialization() }
-                }
+                },
+                glassPreferencesRepository = glassPreferencesRepository,
+                initialGlassPreferences = initialGlassPreferences,
             )
         }
     }
@@ -130,8 +138,9 @@ class MainActivity : ComponentActivity() {
     
     private suspend fun performCriticalInitialization(): InitializationState {
         return try {
-            // 启动画面结束前读取外观，避免手动模式先闪过系统配色。
+            // 启动画面结束前读取外观与玻璃材质配置，避免首帧闪动。
             initialAppearance = appearanceRepository.preferences.first()
+            initialGlassPreferences = glassPreferencesRepository.preferences.first()
             when (val result = appInitializer.initializeCritical()) {
                 is InitializationResult.Success -> InitializationState.Success
                 is InitializationResult.Timeout -> InitializationState.Error(

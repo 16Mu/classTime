@@ -43,4 +43,26 @@
     
     <!-- 无障碍描述字符串 -->
     <string name="desc_info">信息</string>
+
+    <!-- 玻璃材质 -->
+    <string name="glass_material_title">玻璃材质</string>
+    <string name="glass_material_subtitle">为导航栏、顶栏、卡片与弹窗赋予通透层次</string>
+    <string name="glass_material_none">关闭</string>
+    <string name="glass_material_none_desc">经典纯色界面</string>
+    <string name="glass_material_frosted">毛玻璃</string>
+    <string name="glass_material_frosted_desc">丝滑柔焦通透</string>
+    <string name="glass_material_matte">磨砂玻璃</string>
+    <string name="glass_material_matte_desc">细腻微粒哑光</string>
+    <string name="glass_material_liquid">液态玻璃</string>
+    <string name="glass_material_liquid_desc">光学折射高光</string>
+    <string name="glass_intensity_label">玻璃强度</string>
+    <string name="glass_apply_course_cards">应用于课表卡片</string>
+    <string name="glass_apply_course_cards_desc">为课程卡片叠加轻量高光与通透质感</string>
+    <string name="glass_apply_dialogs">应用于弹窗与面板</string>
+    <string name="glass_apply_dialogs_desc">周次选择、课程详情与对话框启用玻璃背景</string>
+    <string name="glass_reduce_low_power">低性能/省电自动降级</string>
+    <string name="glass_reduce_low_power_desc">低内存或关闭系统动画时自动切换为轻量效果</string>
+    <string name="glass_preview_drag_hint">拖动体验折射与模糊</string>
+    <string name="glass_hint_liquid_fallback_blur">当前系统低于 Android 13 或已启用省电降级，液态玻璃将以柔和模糊与镜面高光呈现。</string>
+    <string name="glass_hint_scrim_fallback">当前设备不支持硬件背景模糊，已自动切换为高对比半透明质感模式。</string>
 </resources>
