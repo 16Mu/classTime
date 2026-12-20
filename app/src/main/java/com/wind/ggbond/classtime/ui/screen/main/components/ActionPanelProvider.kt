@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -33,8 +34,14 @@ import com.wind.ggbond.classtime.data.local.entity.Schedule
 import com.wind.ggbond.classtime.ui.components.rememberAppHapticFeedback
 import com.wind.ggbond.classtime.ui.navigation.Screen
 import com.wind.ggbond.classtime.ui.screen.settings.SettingsViewModel
+import com.wind.ggbond.classtime.ui.theme.LocalAppDarkTheme
 import com.wind.ggbond.classtime.ui.theme.LocalWallpaperEnabled
-import androidx.compose.ui.draw.blur
+import com.wind.ggbond.classtime.ui.theme.glass.GlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.GlassSurfaceRole
+import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassLiveParams
+import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.glassChromeSurface
+import com.wind.ggbond.classtime.ui.theme.glass.glassDialogContainerColor
 
 /**
  * 操作面板组件
@@ -64,16 +71,37 @@ fun ActionPanelProvider(
     content: @Composable (PaddingValues) -> Unit
 ) {
     val haptic = rememberAppHapticFeedback()
+    val glassMaterial = LocalGlassMaterial.current
+    val isGlassEnabled = glassMaterial != GlassMaterial.NONE
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = if (isGlassEnabled) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
         topBar = {
+            val colors = MaterialTheme.colorScheme
             Column(
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .glassChromeSurface(
+                        role = GlassSurfaceRole.TOP_APP_BAR,
+                        shape = RectangleShape,
+                        useDynamicContent = false,
+                        symmetricLens = false,
+                    )
             ) {
                 TopAppBar(
                     windowInsets = WindowInsets(0, 0, 0, 0),
-                    colors = com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors(),
+                    colors = if (isGlassEnabled) {
+                        TopAppBarDefaults.topAppBarColors(
+                            containerColor = Color.Transparent,
+                            scrolledContainerColor = Color.Transparent,
+                            navigationIconContentColor = colors.onSurface,
+                            titleContentColor = colors.onSurface,
+                            actionIconContentColor = colors.onSurface,
+                        )
+                    } else {
+                        com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors()
+                    },
                     title = {
                         Column(
                             verticalArrangement = Arrangement.Center
@@ -118,7 +146,7 @@ fun ActionPanelProvider(
                                         modifier = Modifier.size(14.dp)
                                     )
                                 },
-                                colors = AssistChipDefaults.assistChipColors(containerColor = if (LocalWallpaperEnabled.current) Color.Transparent else MaterialTheme.colorScheme.surface),
+                                colors = AssistChipDefaults.assistChipColors(containerColor = if (LocalWallpaperEnabled.current || isGlassEnabled) Color.Transparent else MaterialTheme.colorScheme.surface),
                                 modifier = Modifier.heightIn(min = 32.dp).widthIn(min = 84.dp)
                             )
                         }
@@ -134,10 +162,12 @@ fun ActionPanelProvider(
                         )
                     }
                 )
-                HorizontalDivider(
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                    thickness = 1.dp
-                )
+                if (!isGlassEnabled) {
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                        thickness = 1.dp
+                    )
+                }
             }
         }
     ) { paddingValues ->
@@ -166,6 +196,23 @@ internal fun TimetableViewMenu(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val haptic = rememberAppHapticFeedback()
+    val glassMaterial = LocalGlassMaterial.current
+    val liveParamsState = LocalGlassLiveParams.current
+    val applyToDialogs by remember(liveParamsState) {
+        derivedStateOf { liveParamsState.value.applyToDialogs }
+    }
+    val isDark = LocalAppDarkTheme.current
+    val menuContainerColor = if (glassMaterial != GlassMaterial.NONE && applyToDialogs) {
+        glassDialogContainerColor(
+            defaultColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            applyToDialogs = true,
+            material = glassMaterial,
+            isDark = isDark,
+            crossWindowBlurSupported = false,
+        )
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
     Box(Modifier.padding(end = 8.dp)) {
         FilledTonalIconButton(onClick = {
             haptic.click()
@@ -178,7 +225,7 @@ internal fun TimetableViewMenu(
             Icon(Icons.Default.Tune, "课表视图")
         }
         DropdownMenu(expanded, { expanded = false }, shape = RoundedCornerShape(18.dp),
-            modifier = Modifier.width(224.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier.width(224.dp), containerColor = menuContainerColor,
             tonalElevation = 0.dp, shadowElevation = 6.dp) {
             listOf("周课表", "列表", "今日课表").forEachIndexed { index, title ->
                 DropdownMenuItem(text = { Text(title) }, onClick = {

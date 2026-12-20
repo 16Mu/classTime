@@ -76,6 +76,7 @@ import com.wind.ggbond.classtime.ui.screen.main.components.grid.WeekDayHeaderAda
 import com.wind.ggbond.classtime.ui.screen.main.components.grid.rememberGridLayoutCalculator
 import com.wind.ggbond.classtime.ui.screen.main.components.grid.rememberPreparedGridCardStyle
 import com.wind.ggbond.classtime.ui.theme.LocalScheduleColors
+import com.wind.ggbond.classtime.ui.theme.glass.LocalBottomBarClearance
 import com.wind.ggbond.classtime.ui.theme.wallpaperAwareBackground
 import com.wind.ggbond.classtime.util.DateUtils
 import kotlinx.coroutines.delay
@@ -313,6 +314,7 @@ internal fun GridWeekView(
             val emptySlots = layoutPlan.emptySlots
             val dragCards = layoutPlan.dragCards
 
+            val bottomClearance = if (preview) 0.dp else LocalBottomBarClearance.current
             val scrollModifier = if (displayMode) Modifier else Modifier.verticalScroll(rememberScrollState())
             val currentOnEmptyClick by rememberUpdatedState(onEmptyCellClick)
             val currentLayoutPlan by rememberUpdatedState(layoutPlan)
@@ -326,11 +328,25 @@ internal fun GridWeekView(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
+                    .then(
+                        if (displayMode && bottomClearance > 0.dp) {
+                            Modifier.padding(bottom = bottomClearance)
+                        } else {
+                            Modifier
+                        }
+                    )
                     .testTag("timetable-grid-viewport")
                     .then(scrollModifier)
             ) {
                 Layout(
                     modifier = (if (displayMode) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
+                        .then(
+                            if (!displayMode && bottomClearance > 0.dp) {
+                                Modifier.padding(bottom = bottomClearance + 12.dp)
+                            } else {
+                                Modifier
+                            }
+                        )
                         .onPlaced { dragGrid.coordinates = it }
                         .drawBehind {
                             val rowOffsets = dragGrid.rows

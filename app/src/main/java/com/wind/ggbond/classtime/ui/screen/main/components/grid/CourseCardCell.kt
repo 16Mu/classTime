@@ -17,16 +17,21 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -48,8 +53,15 @@ import com.wind.ggbond.classtime.domain.usecase.CourseTiming
 import com.wind.ggbond.classtime.ui.screen.main.components.CourseCardFields
 import com.wind.ggbond.classtime.ui.screen.main.components.LocalTimetableNow
 import com.wind.ggbond.classtime.ui.screen.main.components.safeParseColor
+import com.wind.ggbond.classtime.ui.theme.LocalAppDarkTheme
 import com.wind.ggbond.classtime.ui.theme.LocalWallpaperEnabled
 import com.wind.ggbond.classtime.ui.theme.contentColorForBackground
+import com.wind.ggbond.classtime.ui.theme.glass.GlassCardSpec
+import com.wind.ggbond.classtime.ui.theme.glass.GlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPreferences
+import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassLiveParams
+import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.lightweightGlassCard
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -142,31 +154,99 @@ internal fun CourseCardCell(
         )
     }
 
-    val outlineModifier = if (style.outline != 0) {
-        val outlineColor = textColor.copy(alpha = .8f)
-        Modifier.drawWithCache {
-            val dash = if (style.outline == 2) {
-                PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 3.dp.toPx()))
-            } else null
-            val corner = CornerRadius(style.cornerRadiusDp.dp.toPx())
-            val stroke = Stroke(2.dp.toPx(), pathEffect = dash)
-            onDrawWithContent {
-                drawContent()
-                drawRoundRect(outlineColor, cornerRadius = corner, style = stroke)
-            }
-        }
+    val glassMaterial = LocalGlassMaterial.current
+    val effectiveCardMaterial: GlassMaterial
+    val glassIntensity: Float
+    if (glassMaterial == GlassMaterial.NONE) {
+        effectiveCardMaterial = GlassMaterial.NONE
+        glassIntensity = GlassPreferences.DEFAULT_INTENSITY
     } else {
-        Modifier
+        val liveParams = LocalGlassLiveParams.current
+        val applyToCourseCards by remember(liveParams) {
+            derivedStateOf { liveParams.value.applyToCourseCards }
+        }
+        if (applyToCourseCards) {
+            effectiveCardMaterial = glassMaterial
+            glassIntensity = liveParams.value.intensity
+        } else {
+            effectiveCardMaterial = GlassMaterial.NONE
+            glassIntensity = GlassPreferences.DEFAULT_INTENSITY
+        }
     }
 
-    val borderModifier = if (isOngoing) {
-        Modifier.border(
-            width = 2.dp,
-            color = MaterialTheme.colorScheme.primary,
-            shape = cardShape
-        )
-    } else {
+    val cardSurfaceModifier = if (effectiveCardMaterial == GlassMaterial.NONE) {
+        val outlineModifier = if (style.outline != 0) {
+            val outlineColor = textColor.copy(alpha = .8f)
+            Modifier.drawWithCache {
+                val dash = if (style.outline == 2) {
+                    PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 3.dp.toPx()))
+                } else null
+                val corner = CornerRadius(style.cornerRadiusDp.dp.toPx())
+                val stroke = Stroke(2.dp.toPx(), pathEffect = dash)
+                onDrawWithContent {
+                    drawContent()
+                    drawRoundRect(outlineColor, cornerRadius = corner, style = stroke)
+                }
+            }
+        } else {
+            Modifier
+        }
+
+        val borderModifier = if (isOngoing) {
+            Modifier.border(
+                width = 2.dp,
+                color = MaterialTheme.colorScheme.primary,
+                shape = cardShape
+            )
+        } else {
+            Modifier
+        }
+
         Modifier
+            .clip(cardShape)
+            .background(displayColor)
+            .then(outlineModifier)
+            .then(borderModifier)
+    } else {
+        val glassSpec = GlassCardSpec(
+            material = effectiveCardMaterial,
+            intensity = glassIntensity,
+            baseColor = displayColor,
+            cornerRadius = style.cornerRadiusDp.dp,
+            isDark = LocalAppDarkTheme.current,
+            isWallpaperEnabled = preparedStyle?.isWallpaperEnabled ?: LocalWallpaperEnabled.current,
+            outlineStyle = style.outline,
+            outlineColor = if (style.outline != 0) textColor.copy(alpha = 0.8f) else Color.Unspecified,
+            ongoingBorderColor = if (isOngoing) MaterialTheme.colorScheme.primary else null,
+            borderWidth = 2.dp,
+        )
+        val contentRoundClip = if (style.cornerRadiusDp > 0f) {
+            val radiusDp = style.cornerRadiusDp.dp
+            Modifier.drawWithCache {
+                val radiusPx = radiusDp.toPx().coerceAtMost(minOf(size.width, size.height) * 0.5f)
+                val path = Path().apply {
+                    addRoundRect(
+                        RoundRect(
+                            left = 0f,
+                            top = 0f,
+                            right = size.width,
+                            bottom = size.height,
+                            cornerRadius = CornerRadius(radiusPx, radiusPx),
+                        )
+                    )
+                }
+                onDrawWithContent {
+                    clipPath(path) {
+                        this@onDrawWithContent.drawContent()
+                    }
+                }
+            }
+        } else {
+            Modifier
+        }
+        Modifier
+            .lightweightGlassCard(glassSpec)
+            .then(contentRoundClip)
     }
 
     val clickModifier = if (onCourseLongClick != null) {
@@ -206,10 +286,7 @@ internal fun CourseCardCell(
         modifier = modifier
             .fillMaxWidth()
             .padding(style.marginDp.dp)
-            .clip(cardShape)
-            .background(displayColor)
-            .then(outlineModifier)
-            .then(borderModifier)
+            .then(cardSurfaceModifier)
             .then(clickModifier)
             .semantics {
                 contentDescription = buildString {

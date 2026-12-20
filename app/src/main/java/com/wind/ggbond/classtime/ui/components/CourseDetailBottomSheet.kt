@@ -18,8 +18,13 @@ import androidx.compose.ui.Alignment
 import kotlinx.coroutines.CoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -27,6 +32,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.border
 import com.wind.ggbond.classtime.ui.theme.Spacing
@@ -39,7 +45,18 @@ import com.wind.ggbond.classtime.ui.screen.course.CourseDetailWriteDialogs
 import com.wind.ggbond.classtime.ui.screen.course.DetailAction
 import com.wind.ggbond.classtime.ui.screen.course.DetailWriteStatus
 import com.wind.ggbond.classtime.ui.theme.CourseColors
+import com.wind.ggbond.classtime.ui.theme.LocalAppDarkTheme
+import com.wind.ggbond.classtime.ui.theme.LocalWallpaperEnabled
 import com.wind.ggbond.classtime.ui.theme.contentColorForBackground
+import com.wind.ggbond.classtime.ui.theme.glass.ApplyGlassWindowBlur
+import com.wind.ggbond.classtime.ui.theme.glass.GlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPreferences
+import com.wind.ggbond.classtime.ui.theme.glass.GlassSurfaceRole
+import com.wind.ggbond.classtime.ui.theme.glass.GlassTokens
+import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassLiveParams
+import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.glassDialogContainerColor
+import com.wind.ggbond.classtime.ui.theme.glass.rememberCrossWindowBlurSupported
 import com.wind.ggbond.classtime.ui.theme.topGradientOverlayAlpha
 import com.wind.ggbond.classtime.ui.theme.wallpaperAwareBackground
 import com.wind.ggbond.classtime.util.DateUtils
@@ -147,11 +164,162 @@ fun CourseDetailBottomSheet(
     
     // 滚动状态 - 每次打开都重置到顶部
     val scrollState = rememberScrollState()
+
+    val glassMaterial = LocalGlassMaterial.current
+    val applyGlass: Boolean
+    val glassIntensity: Float
+    if (glassMaterial == GlassMaterial.NONE) {
+        applyGlass = false
+        glassIntensity = GlassPreferences.DEFAULT_INTENSITY
+    } else {
+        val liveParams = LocalGlassLiveParams.current
+        val applyToDialogs by remember(liveParams) {
+            derivedStateOf { liveParams.value.applyToDialogs }
+        }
+        applyGlass = applyToDialogs
+        glassIntensity = if (applyToDialogs) liveParams.value.intensity else GlassPreferences.DEFAULT_INTENSITY
+    }
+
+    val sheetContainerColor: Color
+    val sheetBlurRadius: Dp
+    val sheetModifier: Modifier
+    if (applyGlass) {
+        val isDark = LocalAppDarkTheme.current
+        val isWallpaperEnabled = LocalWallpaperEnabled.current
+        val surfaceColor = MaterialTheme.colorScheme.surface
+        val crossWindowBlur = rememberCrossWindowBlurSupported()
+        sheetContainerColor = glassDialogContainerColor(
+            defaultColor = surfaceColor,
+            applyToDialogs = true,
+            material = glassMaterial,
+            isDark = isDark,
+            crossWindowBlurSupported = crossWindowBlur,
+        )
+        val hairlineColor: Color
+        val hairlineWidth: Dp
+        when (glassMaterial) {
+            GlassMaterial.FROSTED -> {
+                val recipe = GlassTokens.hazeRecipe(
+                    material = GlassMaterial.FROSTED,
+                    role = GlassSurfaceRole.DIALOG_PANEL,
+                    intensity = glassIntensity,
+                    isDark = isDark,
+                    isWallpaperEnabled = isWallpaperEnabled,
+                    surfaceColor = surfaceColor,
+                )
+                sheetBlurRadius = recipe.blurRadius
+                hairlineColor = recipe.topHighlightColor
+                hairlineWidth = 0.85.dp
+            }
+            GlassMaterial.MATTE -> {
+                val recipe = GlassTokens.hazeRecipe(
+                    material = GlassMaterial.MATTE,
+                    role = GlassSurfaceRole.DIALOG_PANEL,
+                    intensity = glassIntensity,
+                    isDark = isDark,
+                    isWallpaperEnabled = isWallpaperEnabled,
+                    surfaceColor = surfaceColor,
+                )
+                sheetBlurRadius = recipe.blurRadius
+                hairlineColor = recipe.topHighlightColor
+                hairlineWidth = 1.dp
+            }
+            GlassMaterial.LIQUID -> {
+                val recipe = GlassTokens.liquidRecipe(
+                    role = GlassSurfaceRole.DIALOG_PANEL,
+                    intensity = glassIntensity,
+                    isDark = isDark,
+                    isWallpaperEnabled = isWallpaperEnabled,
+                    surfaceColor = surfaceColor,
+                )
+                sheetBlurRadius = recipe.blurRadius
+                hairlineColor = Color.White.copy(alpha = recipe.highlightAlpha)
+                hairlineWidth = 1.dp
+            }
+            GlassMaterial.NONE -> {
+                sheetBlurRadius = 0.dp
+                hairlineColor = Color.Transparent
+                hairlineWidth = 0.dp
+            }
+        }
+        sheetModifier = Modifier.drawWithCache {
+            val strokePx = hairlineWidth.toPx()
+            val halfStroke = strokePx * 0.5f
+            val cornerRadiusPx = minOf(28.dp.toPx(), size.width * 0.5f, size.height)
+            val insetRadius = (cornerRadiusPx - halfStroke).coerceAtLeast(0f)
+            val canDraw = strokePx > 0f &&
+                hairlineColor.alpha > 0f &&
+                size.width > strokePx * 2f &&
+                size.height > strokePx * 2f &&
+                insetRadius > 0f
+            val topEdgePath = if (canDraw) {
+                Path().apply {
+                    moveTo(halfStroke, cornerRadiusPx)
+                    arcTo(
+                        rect = Rect(
+                            left = halfStroke,
+                            top = halfStroke,
+                            right = halfStroke + insetRadius * 2f,
+                            bottom = halfStroke + insetRadius * 2f,
+                        ),
+                        startAngleDegrees = 180f,
+                        sweepAngleDegrees = 90f,
+                        forceMoveTo = false,
+                    )
+                    lineTo(size.width - cornerRadiusPx, halfStroke)
+                    arcTo(
+                        rect = Rect(
+                            left = size.width - halfStroke - insetRadius * 2f,
+                            top = halfStroke,
+                            right = size.width - halfStroke,
+                            bottom = halfStroke + insetRadius * 2f,
+                        ),
+                        startAngleDegrees = 270f,
+                        sweepAngleDegrees = 90f,
+                        forceMoveTo = false,
+                    )
+                }
+            } else {
+                null
+            }
+            val hairlineBrush = if (canDraw) {
+                Brush.horizontalGradient(
+                    colorStops = arrayOf(
+                        0.0f to hairlineColor.copy(alpha = hairlineColor.alpha * 0.12f),
+                        0.16f to hairlineColor,
+                        0.50f to hairlineColor,
+                        0.84f to hairlineColor,
+                        1.0f to hairlineColor.copy(alpha = hairlineColor.alpha * 0.12f),
+                    ),
+                    startX = 0f,
+                    endX = size.width.coerceAtLeast(1f),
+                )
+            } else {
+                null
+            }
+            val stroke = Stroke(width = strokePx, cap = StrokeCap.Round)
+            onDrawWithContent {
+                drawContent()
+                if (topEdgePath != null && hairlineBrush != null) {
+                    drawPath(
+                        path = topEdgePath,
+                        brush = hairlineBrush,
+                        style = stroke,
+                    )
+                }
+            }
+        }
+    } else {
+        sheetContainerColor = MaterialTheme.colorScheme.surface
+        sheetBlurRadius = 0.dp
+        sheetModifier = Modifier
+    }
     
     ModalBottomSheet(
         onDismissRequest = { if (!savingCourse) onDismiss() },
+        modifier = sheetModifier,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = sheetContainerColor,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         dragHandle = {
             Column(
@@ -170,6 +338,12 @@ fun CourseDetailBottomSheet(
             }
         }
     ) {
+        if (applyGlass) {
+            ApplyGlassWindowBlur(
+                enabled = true,
+                blurRadiusDp = sheetBlurRadius,
+            )
+        }
         BoxWithConstraints {
             val c = course ?: return@BoxWithConstraints
             val sheetInsets = BottomSheetDefaults.windowInsets.asPaddingValues()

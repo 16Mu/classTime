@@ -84,6 +84,8 @@ object DataStoreManager {
         val ACTIVE_BACKGROUND_INDEX_KEY = intPreferencesKey("active_background_index")
         // 是否使用动态主题
         val USE_DYNAMIC_THEME_KEY = booleanPreferencesKey("use_dynamic_theme")
+        // 玻璃材质外观配置（JSON格式）
+        val GLASS_PREFERENCES_JSON_KEY = stringPreferencesKey("glass_preferences_json")
         // 最后更新检查时间
         val LAST_UPDATE_CHECK_TIME_KEY = longPreferencesKey("last_update_check_time")
         

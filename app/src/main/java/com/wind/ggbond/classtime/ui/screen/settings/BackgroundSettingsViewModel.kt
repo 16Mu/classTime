@@ -10,15 +10,20 @@ import com.wind.ggbond.classtime.ui.theme.ThemePreferences
 import com.wind.ggbond.classtime.ui.theme.BackgroundScheme
 import com.wind.ggbond.classtime.ui.theme.BackgroundThemeManager
 import com.wind.ggbond.classtime.ui.theme.WallpaperLibrary
+import com.wind.ggbond.classtime.ui.theme.glass.GlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPreferences
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPreferencesRepository
 import com.wind.ggbond.classtime.util.WallpaperImageStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import java.time.LocalTime
 
@@ -26,11 +31,17 @@ import java.time.LocalTime
 class BackgroundSettingsViewModel @Inject constructor(
     private val themes: BackgroundThemeManager,
     private val appearanceRepository: AppearanceRepository,
+    private val glassPreferencesRepository: GlassPreferencesRepository,
     @ApplicationContext context: Context,
 ) : ViewModel() {
     private val images = WallpaperImageStore(context)
     internal val library = themes.wallpapers.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), WallpaperLibrary())
     val appearance = appearanceRepository.preferences.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ThemePreferences())
+    val glassPreferences = glassPreferencesRepository.livePreferences.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        GlassPreferences(),
+    )
     private val _busy = MutableStateFlow(false)
     val busy = _busy.asStateFlow()
     private val _error = MutableStateFlow<String?>(null)
@@ -84,5 +95,58 @@ class BackgroundSettingsViewModel @Inject constructor(
         themes.removeWallpaper(scheme.id)
         com.wind.ggbond.classtime.ui.theme.WallpaperSurfaceCache.evictUri(scheme.uri)
         images.delete(scheme.uri)
+    }
+
+    private fun updateGlass(
+        fallbackError: String = "玻璃设置保存失败，请重试",
+        action: suspend () -> Unit,
+    ) {
+        viewModelScope.launch {
+            try {
+                action()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _error.value = e.message ?: fallbackError
+            }
+        }
+    }
+
+    fun selectGlassMaterial(material: GlassMaterial) = updateGlass {
+        glassPreferencesRepository.update { it.copy(material = material) }
+    }
+
+    fun previewGlassIntensity(intensity: Float) {
+        glassPreferencesRepository.preview(glassPreferences.value.copy(intensity = intensity))
+    }
+
+    fun commitGlassPreview() {
+        viewModelScope.launch {
+            try {
+                withContext(NonCancellable) {
+                    glassPreferencesRepository.commitPreview()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _error.value = e.message ?: "玻璃强度保存失败"
+            }
+        }
+    }
+
+    fun setGlassApplyToCourseCards(enabled: Boolean) = updateGlass {
+        glassPreferencesRepository.update { it.copy(applyToCourseCards = enabled) }
+    }
+
+    fun setGlassApplyToDialogs(enabled: Boolean) = updateGlass {
+        glassPreferencesRepository.update { it.copy(applyToDialogs = enabled) }
+    }
+
+    fun setGlassReduceOnLowPower(enabled: Boolean) = updateGlass {
+        glassPreferencesRepository.update { it.copy(reduceEffectsOnLowPower = enabled) }
+    }
+
+    fun resetGlassPreferences() = updateGlass {
+        glassPreferencesRepository.reset()
     }
 }

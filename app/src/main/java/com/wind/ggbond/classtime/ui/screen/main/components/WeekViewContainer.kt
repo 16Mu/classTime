@@ -43,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
@@ -59,15 +60,25 @@ import com.wind.ggbond.classtime.data.local.entity.Schedule
 import com.wind.ggbond.classtime.data.model.CourseCardMode
 import com.wind.ggbond.classtime.data.model.CourseCardStyle
 import com.wind.ggbond.classtime.data.model.TimetableCardStyles
+import com.kyant.shapes.Capsule
 import com.wind.ggbond.classtime.ui.navigation.Screen
 import com.wind.ggbond.classtime.ui.screen.main.MainViewModel
 import com.wind.ggbond.classtime.ui.screen.main.components.grid.CourseCardCell
 import com.wind.ggbond.classtime.ui.screen.main.components.grid.PreparedGridCardStyle
 import com.wind.ggbond.classtime.ui.screen.main.components.grid.rememberPreparedGridCardStyle
+import com.wind.ggbond.classtime.ui.theme.glass.GlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.GlassSurfaceRole
+import com.wind.ggbond.classtime.ui.theme.glass.LocalBottomBarClearance
+import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassBackdropHost
+import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.glassChromeSurface
+import com.wind.ggbond.classtime.ui.theme.glass.glassScrollableContentSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+private val ReturnToCurrentWeekCapsuleShape = Capsule()
 
 /**
  * 周视图容器组件
@@ -113,6 +124,9 @@ internal fun WeekViewContainer(
         courseColorMap = courseColorMap,
     )
     val haptic = LocalHapticFeedback.current
+    val glassMaterial = LocalGlassMaterial.current
+    val backdropHost = LocalGlassBackdropHost.current
+    val isScrollableMode = viewMode != 0 || !displayMode
     val totalWeeks = currentSchedule?.totalWeeks ?: 20
     val parentCoordsRef = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val drag = remember(currentSchedule?.id, viewMode) {
@@ -192,11 +206,24 @@ internal fun WeekViewContainer(
                 courseColorMap,
                 { onCourseSelected(it.id) },
                 { onAdjustmentRequest(it.id) },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .glassScrollableContentSource(
+                        host = backdropHost,
+                        material = glassMaterial,
+                        enabled = isScrollableMode,
+                    ),
                 cardStyle = cardStyles.scroll
             )
         } else HorizontalPager(
             state = pagerState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .glassScrollableContentSource(
+                    host = backdropHost,
+                    material = glassMaterial,
+                    enabled = isScrollableMode,
+                ),
             beyondViewportPageCount = 0,
             userScrollEnabled = source == null && drag.actions == null,
             key = { it }
@@ -570,6 +597,9 @@ private fun BoxScope.ReturnToCurrentWeekButton(
     coroutineScope: CoroutineScope,
 ) {
     val haptic = LocalHapticFeedback.current
+    val glassMaterial = LocalGlassMaterial.current
+    val bottomClearance = LocalBottomBarClearance.current
+    val isGlassEnabled = glassMaterial != GlassMaterial.NONE
     val isNotCurrentWeek by remember(pagerState, actualWeekNumber, totalWeeks, viewMode, drag, isDataReady) {
         derivedStateOf {
             viewMode != 2 &&
@@ -586,8 +616,14 @@ private fun BoxScope.ReturnToCurrentWeekButton(
         exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
         modifier = Modifier
             .align(Alignment.BottomCenter)
-            .padding(bottom = 12.dp)
+            .padding(bottom = bottomClearance + 12.dp)
     ) {
+        val pillShape = if (isGlassEnabled) ReturnToCurrentWeekCapsuleShape else RoundedCornerShape(24.dp)
+        val pillContentColor = if (isGlassEnabled) {
+            MaterialTheme.colorScheme.onSurface
+        } else {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        }
         Surface(
             onClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -595,11 +631,21 @@ private fun BoxScope.ReturnToCurrentWeekButton(
                     pagerState.animateScrollToPage(actualWeekNumber - 1)
                 }
             },
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            shadowElevation = 4.dp,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = if (isGlassEnabled) {
+                Modifier.glassChromeSurface(
+                    role = GlassSurfaceRole.FLOATING_PILL,
+                    shape = pillShape,
+                    useDynamicContent = false,
+                    symmetricLens = true,
+                )
+            } else {
+                Modifier
+            },
+            shape = pillShape,
+            color = if (isGlassEnabled) Color.Transparent else MaterialTheme.colorScheme.primaryContainer,
+            contentColor = pillContentColor,
+            shadowElevation = if (isGlassEnabled) 0.dp else 4.dp,
+            border = if (isGlassEnabled) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
@@ -608,14 +654,14 @@ private fun BoxScope.ReturnToCurrentWeekButton(
                 Icon(
                     Icons.Default.Today,
                     contentDescription = "回到本周",
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    tint = pillContentColor,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
                     "回到第${actualWeekNumber}周",
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                    color = pillContentColor
                 )
             }
         }

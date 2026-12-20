@@ -14,18 +14,33 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.wind.ggbond.classtime.ui.theme.LocalAppDarkTheme
+import com.wind.ggbond.classtime.ui.theme.LocalWallpaperEnabled
+import com.wind.ggbond.classtime.ui.theme.glass.ApplyGlassWindowBlur
+import com.wind.ggbond.classtime.ui.theme.glass.GlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPreferences
+import com.wind.ggbond.classtime.ui.theme.glass.GlassSurfaceRole
+import com.wind.ggbond.classtime.ui.theme.glass.GlassTokens
+import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassLiveParams
+import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.drawGlassDirectionalRim
+import com.wind.ggbond.classtime.ui.theme.glass.glassDialogContainerColor
+import com.wind.ggbond.classtime.ui.theme.glass.rememberCrossWindowBlurSupported
 
 /**
  * 周次快速选择对话框
@@ -49,15 +64,115 @@ fun WeekPickerDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
+        val glassMaterial = LocalGlassMaterial.current
+        val applyGlass: Boolean
+        val glassIntensity: Float
+        if (glassMaterial == GlassMaterial.NONE) {
+            applyGlass = false
+            glassIntensity = GlassPreferences.DEFAULT_INTENSITY
+        } else {
+            val liveParams = LocalGlassLiveParams.current
+            val applyToDialogs by remember(liveParams) {
+                derivedStateOf { liveParams.value.applyToDialogs }
+            }
+            applyGlass = applyToDialogs
+            glassIntensity = if (applyToDialogs) liveParams.value.intensity else GlassPreferences.DEFAULT_INTENSITY
+        }
+
+        val cardShape = RoundedCornerShape(24.dp)
+        val defaultContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        val cardContainerColor: Color
+        val glassRimModifier: Modifier
+        if (applyGlass) {
+            val isDark = LocalAppDarkTheme.current
+            val isWallpaperEnabled = LocalWallpaperEnabled.current
+            val surfaceColor = MaterialTheme.colorScheme.surface
+            val crossWindowBlurSupported = rememberCrossWindowBlurSupported()
+            val dialogBlurRadius: Dp
+            val rimTopColor: Color
+            val rimBottomColor: Color
+            val rimWidth: Dp
+            val outerEdgeColor: Color
+            val outerEdgeWidth: Dp
+            when (glassMaterial) {
+                GlassMaterial.FROSTED,
+                GlassMaterial.MATTE -> {
+                    val recipe = GlassTokens.hazeRecipe(
+                        material = glassMaterial,
+                        role = GlassSurfaceRole.DIALOG_PANEL,
+                        intensity = glassIntensity,
+                        isDark = isDark,
+                        isWallpaperEnabled = isWallpaperEnabled,
+                        surfaceColor = surfaceColor,
+                    )
+                    dialogBlurRadius = recipe.blurRadius
+                    rimTopColor = recipe.topHighlightColor
+                    rimBottomColor = recipe.bottomShadeColor
+                    rimWidth = recipe.borderWidth
+                    outerEdgeColor = recipe.outerEdgeColor
+                    outerEdgeWidth = recipe.outerEdgeWidth
+                }
+                GlassMaterial.LIQUID -> {
+                    val recipe = GlassTokens.liquidRecipe(
+                        role = GlassSurfaceRole.DIALOG_PANEL,
+                        intensity = glassIntensity,
+                        isDark = isDark,
+                        isWallpaperEnabled = isWallpaperEnabled,
+                        surfaceColor = surfaceColor,
+                    )
+                    dialogBlurRadius = recipe.blurRadius
+                    rimTopColor = Color.White.copy(alpha = recipe.highlightAlpha)
+                    rimBottomColor = Color.White.copy(alpha = if (isDark) 0.16f else 0.28f)
+                    rimWidth = 0.95.dp
+                    outerEdgeColor = recipe.outerContrastColor
+                    outerEdgeWidth = recipe.outerContrastWidth
+                }
+                GlassMaterial.NONE -> {
+                    dialogBlurRadius = 0.dp
+                    rimTopColor = Color.Transparent
+                    rimBottomColor = Color.Transparent
+                    rimWidth = 0.dp
+                    outerEdgeColor = Color.Transparent
+                    outerEdgeWidth = 0.dp
+                }
+            }
+            ApplyGlassWindowBlur(
+                enabled = true,
+                blurRadiusDp = dialogBlurRadius,
+            )
+            cardContainerColor = glassDialogContainerColor(
+                defaultColor = defaultContainerColor,
+                applyToDialogs = true,
+                material = glassMaterial,
+                isDark = isDark,
+                crossWindowBlurSupported = crossWindowBlurSupported,
+            )
+            glassRimModifier = Modifier.drawWithContent {
+                drawContent()
+                drawGlassDirectionalRim(
+                    shape = cardShape,
+                    topHighlightColor = rimTopColor,
+                    bottomShadeColor = rimBottomColor,
+                    borderWidth = rimWidth,
+                    outerEdgeColor = outerEdgeColor,
+                    outerEdgeWidth = outerEdgeWidth,
+                )
+            }
+        } else {
+            cardContainerColor = defaultContainerColor
+            glassRimModifier = Modifier
+        }
+
         Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 32.dp),
-            shape = RoundedCornerShape(24.dp),
+                .padding(horizontal = 32.dp)
+                .then(glassRimModifier),
+            shape = cardShape,
             colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                containerColor = cardContainerColor
             ),
-            elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)
+            elevation = CardDefaults.cardElevation(defaultElevation = if (applyGlass) 0.dp else 6.dp)
         ) {
             Column(
                 modifier = Modifier

@@ -4,11 +4,14 @@ import android.app.Activity
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -40,6 +43,11 @@ import com.wind.ggbond.classtime.ui.theme.WallpaperLibrary
 import com.wind.ggbond.classtime.ui.theme.ThemePreferences
 import com.wind.ggbond.classtime.ui.theme.appDarkTheme
 import com.wind.ggbond.classtime.ui.theme.WallpaperLayer
+import com.wind.ggbond.classtime.ui.theme.glass.GlassAppShell
+import com.wind.ggbond.classtime.ui.theme.glass.GlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPreferences
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPreferencesRepository
+import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassMaterial
 import com.wind.ggbond.classtime.ui.viewmodel.MainViewModel
 import com.wind.ggbond.classtime.ui.viewmodel.UpdateViewModel
 import java.util.Calendar
@@ -52,10 +60,19 @@ fun MainContent(
     intent: Intent?,
     onRetry: () -> Unit,
     mainViewModel: MainViewModel = hiltViewModel(),
+    glassPreferencesRepository: GlassPreferencesRepository? = null,
+    initialGlassPreferences: GlassPreferences = GlassPreferences(),
 ) {
     val darkTheme = appDarkTheme(themePreferences)
     if (initState is InitializationState.Success) {
-        SuccessContent(backgroundThemeManager, intent, mainViewModel, darkTheme)
+        SuccessContent(
+            backgroundThemeManager = backgroundThemeManager,
+            intent = intent,
+            mainViewModel = mainViewModel,
+            darkTheme = darkTheme,
+            glassPreferencesRepository = glassPreferencesRepository,
+            initialGlassPreferences = initialGlassPreferences,
+        )
     } else {
         SystemBarAppearance(darkTheme)
         CourseScheduleTheme(darkTheme = darkTheme) {
@@ -76,6 +93,8 @@ private fun SuccessContent(
     intent: Intent?,
     mainViewModel: MainViewModel,
     darkTheme: Boolean,
+    glassPreferencesRepository: GlassPreferencesRepository?,
+    initialGlassPreferences: GlassPreferences,
     updateViewModel: UpdateViewModel = hiltViewModel(),
     appearance: com.wind.ggbond.classtime.ui.theme.AppearanceViewModel = hiltViewModel(),
 ) {
@@ -173,9 +192,6 @@ private fun SuccessContent(
     }
     CourseScheduleTheme(darkTheme = darkTheme, customDynamicColorScheme = theme) {
         val colors = MaterialTheme.colorScheme
-        val effectiveColors = remember(colors, immersive) {
-            if (immersive) colors.copy(background = Color.Transparent) else colors
-        }
         SystemBarAppearance(systemBarDarkBackground(darkTheme, colors.surface, visibleWallpaper))
         CompositionLocalProvider(
             LocalWallpaperEnabled provides immersive,
@@ -189,12 +205,37 @@ private fun SuccessContent(
             } else {
                 Modifier.fillMaxSize()
             }
-            Box(rootModifier) {
-                if (visibleWallpaper != null) WallpaperLayer(visibleWallpaper, livePreview = isPreviewing)
+            GlassAppShell(
+                glassPreferencesRepository = glassPreferencesRepository,
+                initialGlassPreferences = initialGlassPreferences,
+                showBottomBar = showBottomBar,
+                navController = navController,
+                currentRoute = currentRoute,
+                backgroundContent = {
+                    Box(rootModifier) {
+                        if (visibleWallpaper != null) {
+                            WallpaperLayer(visibleWallpaper, livePreview = isPreviewing)
+                        }
+                    }
+                },
+            ) {
+                val glassMaterial = LocalGlassMaterial.current
+                val isGlassEnabled = glassMaterial != GlassMaterial.NONE
+                val effectiveColors = remember(colors, immersive, glassMaterial) {
+                    if (immersive || isGlassEnabled) colors.copy(background = Color.Transparent) else colors
+                }
                 MaterialTheme(colorScheme = effectiveColors) {
                     Scaffold(
+                        containerColor = if (isGlassEnabled) Color.Transparent else MaterialTheme.colorScheme.background,
+                        contentWindowInsets = if (isGlassEnabled && showBottomBar) {
+                            WindowInsets.statusBars
+                        } else {
+                            ScaffoldDefaults.contentWindowInsets
+                        },
                         bottomBar = {
-                            if (showBottomBar) BottomNavigationBar(navController, currentRoute)
+                            if (!isGlassEnabled && showBottomBar) {
+                                BottomNavigationBar(navController, currentRoute)
+                            }
                         },
                     ) { innerPadding ->
                         Box(Modifier.padding(innerPadding)) {
