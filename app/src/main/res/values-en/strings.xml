@@ -11,6 +11,28 @@
     <string name="disclaimer_subtitle">View app disclaimer</string>
     <string name="disclaimer_acknowledge">I Acknowledge</string>
     <string name="disclaimer_content">The disclaimer could not be loaded. Please reopen this page.</string>
+
+    <!-- Glass Materials -->
+    <string name="glass_material_title">Glass Material</string>
+    <string name="glass_material_subtitle">Add translucent depth to bars, cards, and dialogs</string>
+    <string name="glass_material_none">Off</string>
+    <string name="glass_material_none_desc">Classic solid surfaces</string>
+    <string name="glass_material_frosted">Frosted Glass</string>
+    <string name="glass_material_frosted_desc">Silky soft translucent blur</string>
+    <string name="glass_material_matte">Matte Glass</string>
+    <string name="glass_material_matte_desc">Fine grain matte finish</string>
+    <string name="glass_material_liquid">Liquid Glass</string>
+    <string name="glass_material_liquid_desc">Optical refraction highlights</string>
+    <string name="glass_intensity_label">Glass Intensity</string>
+    <string name="glass_apply_course_cards">Apply to Course Cards</string>
+    <string name="glass_apply_course_cards_desc">Add subtle specular highlights and translucency to course cards</string>
+    <string name="glass_apply_dialogs">Apply to Dialogs &amp; Sheets</string>
+    <string name="glass_apply_dialogs_desc">Enable glass backdrops for week pickers, course details, and dialogs</string>
+    <string name="glass_reduce_low_power">Auto-Reduce on Low Power</string>
+    <string name="glass_reduce_low_power_desc">Switch to lightweight effects on low-RAM devices or when animations are off</string>
+    <string name="glass_preview_drag_hint">Drag to preview blur &amp; refraction</string>
+    <string name="glass_hint_liquid_fallback_blur">On Android 12 or with power-saving reduction enabled, Liquid Glass renders with soft blur and specular highlights.</string>
+    <string name="glass_hint_scrim_fallback">Hardware backdrop blur is unavailable on this device; switched to high-contrast translucent mode.</string>
 </resources>
 
 

@@ -11,7 +11,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -26,7 +31,16 @@ import com.wind.ggbond.classtime.data.model.CourseCardStyleDefaults
 import com.wind.ggbond.classtime.data.model.CourseCardHeightMode
 import com.wind.ggbond.classtime.data.model.normalized
 import com.wind.ggbond.classtime.domain.usecase.*
+import com.wind.ggbond.classtime.ui.theme.LocalAppDarkTheme
+import com.wind.ggbond.classtime.ui.theme.LocalWallpaperEnabled
 import com.wind.ggbond.classtime.ui.theme.contentColorForBackground
+import com.wind.ggbond.classtime.ui.theme.glass.GlassCardSpec
+import com.wind.ggbond.classtime.ui.theme.glass.GlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPreferences
+import com.wind.ggbond.classtime.ui.theme.glass.LocalBottomBarClearance
+import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassLiveParams
+import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.lightweightGlassCard
 import com.wind.ggbond.classtime.util.DateUtils
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -70,8 +84,12 @@ fun WeekView(
     cardStyle: CourseCardStyle = CourseCardStyleDefaults.forMode(CourseCardMode.SCROLL),
     bottomContentPadding: Dp = 88.dp,
 ) {
-    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, bottomContentPadding),
-        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val bottomBarClearance = LocalBottomBarClearance.current
+    LazyColumn(
+        modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, bottomContentPadding + bottomBarClearance),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
         for (day in 1..if (showWeekend) 7 else 5) {
             val courses = coursesMap[day].orEmpty()
             item("day-$day") {
@@ -104,8 +122,12 @@ internal fun TodayCourses(
 ) {
     val today = LocalTimetableNow.current.toLocalDate()
     val sorted = remember(courses, classTimes) { courses.sortedBy { courseTiming(it, weekNumber, semesterStartDate, classTimes).start } }
-    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp, 20.dp, 20.dp, bottomContentPadding),
-        verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    val bottomBarClearance = LocalBottomBarClearance.current
+    LazyColumn(
+        modifier.fillMaxSize(),
+        contentPadding = PaddingValues(20.dp, 20.dp, 20.dp, bottomContentPadding + bottomBarClearance),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
         item {
             Column(Modifier.padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("${today.monthValue}月${today.dayOfMonth}日  ${DateUtils.getDayOfWeekName(today.dayOfWeek.value)}",
@@ -153,6 +175,79 @@ fun CourseCard(
         CourseCardHeightMode.MINIMUM -> Modifier.heightIn(min = style.heightDp.dp)
         CourseCardHeightMode.MAXIMUM -> Modifier.heightIn(max = style.heightDp.dp)
     }
+    val glassMaterial = LocalGlassMaterial.current
+    val effectiveCardMaterial: GlassMaterial
+    val glassIntensity: Float
+    if (glassMaterial == GlassMaterial.NONE) {
+        effectiveCardMaterial = GlassMaterial.NONE
+        glassIntensity = GlassPreferences.DEFAULT_INTENSITY
+    } else {
+        val liveParams = LocalGlassLiveParams.current
+        val applyToCourseCards by remember(liveParams) {
+            derivedStateOf { liveParams.value.applyToCourseCards }
+        }
+        if (applyToCourseCards) {
+            effectiveCardMaterial = glassMaterial
+            glassIntensity = liveParams.value.intensity
+        } else {
+            effectiveCardMaterial = GlassMaterial.NONE
+            glassIntensity = GlassPreferences.DEFAULT_INTENSITY
+        }
+    }
+
+    val cardContentDescription = buildString {
+        append(course.courseName)
+        if (course.teacher.isNotEmpty()) {
+            append("，${course.teacher}老师")
+        }
+        if (course.classroom.isNotEmpty()) {
+            append("，在${course.classroom}")
+        }
+        append("，第${course.startSection}")
+        if (course.sectionCount > 1) {
+            append("-${course.startSection + course.sectionCount - 1}")
+        }
+        append("节")
+        if (ongoing) {
+            append("，正在上课")
+        } else if (phase == CoursePhase.FINISHED) {
+            append("，已结束")
+        } else if (todayMode && phase == CoursePhase.UPCOMING) {
+            append("，未开始")
+        }
+        if (adjustmentInfo != null) {
+            append("，已调课")
+        }
+    }
+
+    val cardBody: @Composable () -> Unit = {
+        Row(Modifier.height(IntrinsicSize.Min)) {
+            Box(Modifier.width(4.dp).fillMaxHeight().background(base))
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = style.horizontalPaddingDp.dp, vertical = style.verticalPaddingDp.dp),
+                verticalArrangement = Arrangement.spacedBy(style.fieldSpacingDp.dp),
+            ) {
+                CourseCardFields(
+                    course = course,
+                    style = style,
+                    mode = CourseCardMode.SCROLL,
+                    color = foreground,
+                    background = fill,
+                    modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+                    gridPresentation = false,
+                )
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("第${course.startSection}${if (course.sectionCount > 1) "–${course.startSection + course.sectionCount - 1}" else ""}节",
+                        color = foreground, style = MaterialTheme.typography.labelSmall)
+                    if (adjustmentInfo != null) Text("已调课", color = foreground, style = MaterialTheme.typography.labelSmall)
+                    if (ongoing) Text("正在上课", color = foreground, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall)
+                    else if (todayMode && phase == CoursePhase.FINISHED) Text("已结束", color = foreground, style = MaterialTheme.typography.labelSmall)
+                    else if (todayMode && phase == CoursePhase.UPCOMING) Text("未开始", color = foreground, style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+    }
+
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.widthIn(min = 50.dp).padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(timing.start?.format(CourseTimeFormat) ?: "第${course.startSection}节",
@@ -161,58 +256,78 @@ fun CourseCard(
             Text(timing.end?.format(CourseTimeFormat) ?: "时间未设置", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Surface(Modifier.weight(1f).then(heightModifier).clip(cardShape).combinedClickable(onClick = onClick,
-            onLongClick = onLongClick, onClickLabel = "查看课程详情").semantics {
-                contentDescription = buildString {
-                    append(course.courseName)
-                    if (course.teacher.isNotEmpty()) {
-                        append("，${course.teacher}老师")
-                    }
-                    if (course.classroom.isNotEmpty()) {
-                        append("，在${course.classroom}")
-                    }
-                    append("，第${course.startSection}")
-                    if (course.sectionCount > 1) {
-                        append("-${course.startSection + course.sectionCount - 1}")
-                    }
-                    append("节")
-                    if (ongoing) {
-                        append("，正在上课")
-                    } else if (phase == CoursePhase.FINISHED) {
-                        append("，已结束")
-                    } else if (todayMode && phase == CoursePhase.UPCOMING) {
-                        append("，未开始")
-                    }
-                    if (adjustmentInfo != null) {
-                        append("，已调课")
-                    }
-                }
-            }, shape = cardShape, color = fill,
-            border = if (ongoing) androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null) {
-            Row(Modifier.height(IntrinsicSize.Min)) {
-                Box(Modifier.width(4.dp).fillMaxHeight().background(base))
-                Column(
-                    Modifier.fillMaxWidth().padding(horizontal = style.horizontalPaddingDp.dp, vertical = style.verticalPaddingDp.dp),
-                    verticalArrangement = Arrangement.spacedBy(style.fieldSpacingDp.dp),
-                ) {
-                    CourseCardFields(
-                        course = course,
-                        style = style,
-                        mode = CourseCardMode.SCROLL,
-                        color = foreground,
-                        background = fill,
-                        modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
-                        gridPresentation = false,
+        if (effectiveCardMaterial == GlassMaterial.NONE) {
+            Surface(
+                Modifier
+                    .weight(1f)
+                    .then(heightModifier)
+                    .clip(cardShape)
+                    .combinedClickable(
+                        onClick = onClick,
+                        onLongClick = onLongClick,
+                        onClickLabel = "查看课程详情",
                     )
-                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("第${course.startSection}${if (course.sectionCount > 1) "–${course.startSection + course.sectionCount - 1}" else ""}节",
-                            color = foreground, style = MaterialTheme.typography.labelSmall)
-                        if (adjustmentInfo != null) Text("已调课", color = foreground, style = MaterialTheme.typography.labelSmall)
-                        if (ongoing) Text("正在上课", color = foreground, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall)
-                        else if (todayMode && phase == CoursePhase.FINISHED) Text("已结束", color = foreground, style = MaterialTheme.typography.labelSmall)
-                        else if (todayMode && phase == CoursePhase.UPCOMING) Text("未开始", color = foreground, style = MaterialTheme.typography.labelSmall)
+                    .semantics { contentDescription = cardContentDescription },
+                shape = cardShape,
+                color = fill,
+                border = if (ongoing) androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
+            ) {
+                cardBody()
+            }
+        } else {
+            val isWallpaperEnabled = LocalWallpaperEnabled.current
+            val wallpaperAlpha = if (isWallpaperEnabled) 0.90f else 1f
+            val glassBaseColor = fill.copy(alpha = (fill.alpha * wallpaperAlpha * style.opacity).coerceIn(0f, 1f))
+            val glassSpec = GlassCardSpec(
+                material = effectiveCardMaterial,
+                intensity = glassIntensity,
+                baseColor = glassBaseColor,
+                cornerRadius = style.cornerRadiusDp.dp,
+                isDark = LocalAppDarkTheme.current,
+                isWallpaperEnabled = isWallpaperEnabled,
+                outlineStyle = style.outline,
+                outlineColor = if (style.outline != 0) foreground.copy(alpha = 0.8f) else Color.Unspecified,
+                ongoingBorderColor = if (ongoing) MaterialTheme.colorScheme.primary else null,
+                borderWidth = if (ongoing && style.outline == 0) 1.dp else 2.dp,
+            )
+            val contentRoundClip = if (style.cornerRadiusDp > 0f) {
+                val radiusDp = style.cornerRadiusDp.dp
+                Modifier.drawWithCache {
+                    val radiusPx = radiusDp.toPx().coerceAtMost(minOf(size.width, size.height) * 0.5f)
+                    val path = Path().apply {
+                        addRoundRect(
+                            RoundRect(
+                                left = 0f,
+                                top = 0f,
+                                right = size.width,
+                                bottom = size.height,
+                                cornerRadius = CornerRadius(radiusPx, radiusPx),
+                            )
+                        )
+                    }
+                    onDrawWithContent {
+                        clipPath(path) {
+                            this@onDrawWithContent.drawContent()
+                        }
                     }
                 }
+            } else {
+                Modifier
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .then(heightModifier)
+                    .lightweightGlassCard(glassSpec)
+                    .then(contentRoundClip)
+                    .combinedClickable(
+                        onClick = onClick,
+                        onLongClick = onLongClick,
+                        onClickLabel = "查看课程详情",
+                    )
+                    .semantics { contentDescription = cardContentDescription }
+            ) {
+                cardBody()
             }
         }
     }

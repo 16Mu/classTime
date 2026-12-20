@@ -1,6 +1,7 @@
 package com.wind.ggbond.classtime.ui.screen.main.components
 
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -9,6 +10,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.contentDescription
@@ -17,8 +20,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wind.ggbond.classtime.data.local.entity.Exam
+import com.wind.ggbond.classtime.ui.theme.LocalAppDarkTheme
+import com.wind.ggbond.classtime.ui.theme.glass.GlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassMaterial
 import com.wind.ggbond.classtime.util.AppLogger
 import com.wind.ggbond.classtime.util.DateUtils
+
+private val ExamBannerDefaultShape = RoundedCornerShape(4.dp)
+private val ExamBannerGlassShape = RoundedCornerShape(6.dp)
 
 /**
  * 嵌入式考试通知条 - 简洁优雅的跑马灯设计
@@ -119,6 +128,36 @@ private fun ExamBannerContent(
         label = "offset"
     )
 
+    val glassMaterial = LocalGlassMaterial.current
+    val isGlassEnabled = glassMaterial != GlassMaterial.NONE
+    val isDark = LocalAppDarkTheme.current
+    val bannerShape = if (isGlassEnabled) ExamBannerGlassShape else ExamBannerDefaultShape
+    val bannerColor = if (isGlassEnabled) {
+        MaterialTheme.colorScheme.primaryContainer.copy(
+            alpha = when (glassMaterial) {
+                GlassMaterial.LIQUID -> if (isDark) 0.44f else 0.42f
+                GlassMaterial.MATTE -> if (isDark) 0.56f else 0.54f
+                GlassMaterial.FROSTED -> if (isDark) 0.50f else 0.48f
+                GlassMaterial.NONE -> 0.3f
+            },
+        )
+    } else {
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
+    }
+    val bannerBorder = if (isGlassEnabled) {
+        BorderStroke(
+            width = 0.75.dp,
+            brush = Brush.linearGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = if (isDark) 0.28f else 0.72f),
+                    MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.32f else 0.24f),
+                ),
+            ),
+        )
+    } else {
+        null
+    }
+
     // 简洁的通知条
     Surface(
         modifier = modifier
@@ -139,8 +178,9 @@ private fun ExamBannerContent(
                     "考试提醒：共${exams.size}场考试"
                 }
             },
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f),
-        shape = RoundedCornerShape(4.dp)
+        color = bannerColor,
+        shape = bannerShape,
+        border = bannerBorder,
     ) {
         Box(
             modifier = Modifier.fillMaxSize()

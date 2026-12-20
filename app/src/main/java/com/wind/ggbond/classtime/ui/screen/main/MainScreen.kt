@@ -8,6 +8,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -24,6 +25,7 @@ import com.wind.ggbond.classtime.ui.components.rememberAppHapticFeedback
 import com.wind.ggbond.classtime.util.AnnouncementInfo
 import com.wind.ggbond.classtime.util.AppLogger
 import com.wind.ggbond.classtime.ui.theme.timetableCourseColors
+import com.wind.ggbond.classtime.ui.theme.glass.LocalBottomBarClearance
 import kotlinx.coroutines.launch
 import android.content.Intent
 import android.net.Uri
@@ -50,6 +52,7 @@ fun MainScreen(
     val clipboard by viewModel.clipboard.collectAsState()
 
     val isWallpaperEnabled = com.wind.ggbond.classtime.ui.theme.LocalWallpaperEnabled.current
+    val bottomClearance = LocalBottomBarClearance.current
 
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -136,7 +139,12 @@ fun MainScreen(
                 cardStyles = cardStyles,
                 modifier = Modifier.padding(paddingValues))
         }
-        SnackbarHost(hostState = snackbarHostState)
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = bottomClearance)
+        )
     }
     }
 
