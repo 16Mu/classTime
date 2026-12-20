@@ -17,3 +17,6 @@ HSPLcom/wind/ggbond/classtime/ui/theme/WallpaperSurfaceCache**;->**(**)**
 HSPLandroidx/compose/foundation/pager/**;->**(**)**
 HSPLandroidx/compose/foundation/lazy/layout/**;->**(**)**
 HSPLandroidx/compose/foundation/text/modifiers/TextStringSimpleNode;->**(**)**
+HSPLcom/wind/ggbond/classtime/ui/theme/glass/**;->**(**)**
+HSPLcom/kyant/backdrop/**;->**(**)**
+HSPLcom/kyant/shapes/**;->**(**)**
