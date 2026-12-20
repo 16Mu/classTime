@@ -148,7 +148,7 @@
             android:label="@string/widget_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.wind.ggbond.classtime.ACTION_REFRESH_WIDGET" />
+                <action android:name="${applicationId}.ACTION_REFRESH_WIDGET" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -163,7 +163,7 @@
             android:label="@string/next_class_widget_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.wind.ggbond.classtime.ACTION_REFRESH_NEXT_CLASS_WIDGET" />
+                <action android:name="${applicationId}.ACTION_REFRESH_NEXT_CLASS_WIDGET" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -178,7 +178,7 @@
             android:label="@string/large_widget_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.wind.ggbond.classtime.ACTION_REFRESH_LARGE_WIDGET" />
+                <action android:name="${applicationId}.ACTION_REFRESH_LARGE_WIDGET" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -195,7 +195,7 @@
             android:label="@string/compact_list_widget_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.wind.ggbond.classtime.ACTION_REFRESH_COMPACT_LIST_WIDGET" />
+                <action android:name="${applicationId}.ACTION_REFRESH_COMPACT_LIST_WIDGET" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -210,7 +210,7 @@
             android:label="@string/week_overview_widget_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.wind.ggbond.classtime.ACTION_REFRESH_WEEK_OVERVIEW_WIDGET" />
+                <action android:name="${applicationId}.ACTION_REFRESH_WEEK_OVERVIEW_WIDGET" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -225,7 +225,7 @@
             android:label="@string/week_grid_view_widget_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.wind.ggbond.classtime.ACTION_REFRESH_WEEK_GRID_VIEW_WIDGET" />
+                <action android:name="${applicationId}.ACTION_REFRESH_WEEK_GRID_VIEW_WIDGET" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -240,7 +240,7 @@
             android:label="@string/tomorrow_course_widget_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.wind.ggbond.classtime.ACTION_REFRESH_TOMORROW_WIDGET" />
+                <action android:name="${applicationId}.ACTION_REFRESH_TOMORROW_WIDGET" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -256,7 +256,7 @@
             android:enabled="true"
             android:exported="false">
             <intent-filter>
-                <action android:name="com.wind.ggbond.classtime.ACTION_COURSE_DATA_CHANGED" />
+                <action android:name="${applicationId}.ACTION_COURSE_DATA_CHANGED" />
             </intent-filter>
         </receiver>
     </application>

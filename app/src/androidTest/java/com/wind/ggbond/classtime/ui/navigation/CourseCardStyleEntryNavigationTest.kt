@@ -1,8 +1,6 @@
 package com.wind.ggbond.classtime.ui.navigation
 
 import androidx.activity.compose.setContent
-import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -20,7 +18,6 @@ import org.junit.Test
 class CourseCardStyleEntryNavigationTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
-    @OptIn(ExperimentalSharedTransitionApi::class)
     @Test
     fun profileOpensAppearanceDirectlyAndSectionSettingsOnlyManagesSchedule() {
         lateinit var navController: NavHostController
@@ -29,13 +26,10 @@ class CourseCardStyleEntryNavigationTest {
             compose.activity.setContent {
                 navController = rememberNavController()
                 CourseScheduleTheme(darkTheme = false) {
-                    SharedTransitionLayout {
-                        NavGraph(
-                            navController = navController,
-                            sharedTransitionScope = this,
-                            startDestination = BottomNavItem.Profile.route,
-                        )
-                    }
+                    NavGraph(
+                        navController = navController,
+                        startDestination = BottomNavItem.Profile.route,
+                    )
                 }
             }
         }

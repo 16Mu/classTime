@@ -1,5 +1,6 @@
 package com.wind.ggbond.classtime.ui.theme
 
+import androidx.compose.runtime.Immutable
 import com.google.gson.Gson
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
@@ -7,6 +8,7 @@ import com.google.gson.JsonParser
 import com.wind.ggbond.classtime.util.AppLogger
 import java.util.UUID
 
+@Immutable
 data class BackgroundScheme(
     val id: String = UUID.randomUUID().toString(),
     val name: String = "自定义背景",
@@ -77,6 +79,7 @@ data class BackgroundScheme(
     }
 }
 
+@Immutable
 internal data class WallpaperLibrary(
     val images: List<BackgroundScheme> = emptyList(),
     val selectedId: String? = null,
@@ -106,6 +109,7 @@ internal data class WallpaperLibrary(
     }
 }
 
+@Immutable
 internal data class WallpaperCourseTheme(
     val seedColor: Int,
     val manualColors: Map<String, String>,

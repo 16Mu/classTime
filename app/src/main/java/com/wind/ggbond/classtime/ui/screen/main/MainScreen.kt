@@ -39,7 +39,6 @@ fun MainScreen(
     forceRefresh: Boolean = false
 ) {
     val currentSchedule by viewModel.currentSchedule.collectAsState()
-    val currentWeekNumber by viewModel.currentWeekNumber.collectAsState()
     val now by rememberTimetableNow()
     val actualWeekNumber = currentSchedule?.let { com.wind.ggbond.classtime.domain.usecase.timetableWeek(it.startDate, now.toLocalDate()) } ?: 1
     val viewMode by viewModel.viewMode.collectAsState()
@@ -82,10 +81,14 @@ fun MainScreen(
     val adjustments by viewModel.adjustments.collectAsState()
     val scheduleId = currentSchedule?.id ?: 0L
     val effectiveCourseColors = timetableCourseColors(viewMode == 0, allCourses, scheduleId)
-    val isDataReady = currentSchedule != null && currentWeekNumber > 0
+    val isDataReady = currentSchedule != null
 
+    val initialPage = remember(currentSchedule?.id, totalWeeks) {
+        val seedWeek = viewModel.currentWeekNumber.value.takeIf { it > 0 } ?: actualWeekNumber
+        (seedWeek - 1).coerceIn(0, (totalWeeks - 1).coerceAtLeast(0))
+    }
     val pagerState = rememberPagerState(
-        initialPage = if (isDataReady) currentWeekNumber - 1 else 0,
+        initialPage = initialPage,
         pageCount = { totalWeeks }
     )
     val coroutineScope = rememberCoroutineScope()
@@ -110,7 +113,7 @@ fun MainScreen(
 
     CompositionLocalProvider(LocalTimetableNow provides now) {
     Box(modifier = Modifier.fillMaxSize()) {
-        ActionPanelProvider(currentSchedule = currentSchedule, currentWeekNumber = currentWeekNumber,
+        ActionPanelProvider(currentSchedule = currentSchedule, currentWeekNumber = actualWeekNumber,
             pagerState = pagerState, viewMode = viewMode, compactModeEnabled = compactModeEnabled,
             showWeekendEnabled = showWeekendEnabled,
             settingsViewModel = settingsViewModel, navController = navController,
@@ -121,7 +124,7 @@ fun MainScreen(
             isWallpaperEnabled = isWallpaperEnabled, modifier = Modifier.matchParentSize()) { paddingValues ->
             if (currentSchedule == null) EmptyScheduleGuide(navController = navController, modifier = Modifier.padding(paddingValues))
             else WeekViewContainer(pagerState = pagerState, currentSchedule = currentSchedule,
-                currentWeekNumber = currentWeekNumber, actualWeekNumber = actualWeekNumber,
+                currentWeekNumber = actualWeekNumber, actualWeekNumber = actualWeekNumber,
                 viewMode = viewMode, classTimes = classTimes, compactModeEnabled = compactModeEnabled,
                 showWeekendEnabled = showWeekendEnabled,
                 allCourses = allCourses, adjustments = adjustments, clipboard = clipboard,

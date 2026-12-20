@@ -7,6 +7,7 @@ import com.wind.ggbond.classtime.BuildConfig
 import com.wind.ggbond.classtime.di.ApiClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -51,6 +52,18 @@ data class VersionInfo(
     }
 }
 
+internal object UpdateChannelPolicy {
+    fun matchesApplication(installedApplicationId: String, metadataApplicationId: String, releaseApplicationId: String): Boolean {
+        return installedApplicationId == releaseApplicationId && metadataApplicationId == releaseApplicationId
+    }
+
+    fun isGiteeReleaseDownload(url: String): Boolean {
+        val parsed = url.toHttpUrlOrNull() ?: return false
+        return parsed.isHttps && parsed.host == "gitee.com" &&
+            parsed.encodedPath.startsWith("/ggbondpy/classTime/releases/download/")
+    }
+}
+
 @Singleton
 class UpdateChecker @Inject constructor(
     @ApiClient private val apiClient: OkHttpClient
@@ -59,23 +72,22 @@ class UpdateChecker @Inject constructor(
     companion object {
         private const val TAG = "UpdateChecker"
         
-        private const val VERSION_URL = "https://gitee.com/ggbondpy/classTime/raw/main/version.json"
-        private const val RELEASES_API = "https://gitee.com/api/v5/repos/ggbondpy/classTime/releases/latest"
+        private const val VERSION_URL = "https://gitee.com/ggbondpy/classTime/raw/main/version-v0.json"
     }
     
     suspend fun checkUpdate(context: Context): Result<VersionInfo?> {
         return withContext(Dispatchers.IO) {
             try {
+                if (BuildConfig.DEBUG || BuildConfig.APPLICATION_ID != BuildConfig.RELEASE_APPLICATION_ID) {
+                    AppLogger.d(TAG, "当前构建不读取 v0 更新通道")
+                    return@withContext Result.success(null)
+                }
+
                 val currentVersion = getCurrentVersion(context)
                 val currentVersionCode = getCurrentVersionCode(context)
                 AppLogger.d(TAG, "当前版本: $currentVersion ($currentVersionCode), 开始检查更新...")
 
-                var result = fetchVersionInfo(VERSION_URL)
-
-                if (result == null) {
-                    AppLogger.d(TAG, "version.json 获取失败，尝试 Releases API...")
-                    result = fetchFromReleasesApi()
-                }
+                val result = fetchVersionInfo(VERSION_URL)
 
                 if (result != null) {
                     val needUpdate = result.needUpdate(currentVersion, currentVersionCode)
@@ -106,16 +118,31 @@ class UpdateChecker @Inject constructor(
             if (response.isSuccessful) {
                 val body = response.body?.string() ?: return null
                 val json = JSONObject(body)
+                val metadataApplicationId = json.optString("applicationId").trim()
+                val downloadUrl = json.optString("downloadUrl").trim()
+                if (!UpdateChannelPolicy.matchesApplication(
+                        BuildConfig.APPLICATION_ID,
+                        metadataApplicationId,
+                        BuildConfig.RELEASE_APPLICATION_ID,
+                    )
+                ) {
+                    AppLogger.w(TAG, "版本信息 applicationId 不匹配")
+                    return null
+                }
+                if (!UpdateChannelPolicy.isGiteeReleaseDownload(downloadUrl)) {
+                    AppLogger.w(TAG, "版本信息下载地址不属于 Gitee Release")
+                    return null
+                }
                 val sha256 = if (json.isNull("sha256")) null
                              else json.optString("sha256").trim().ifEmpty { null }
 
                 VersionInfo(
                     latestVersion = json.getString("latestVersion"),
                     latestVersionCode = json.getInt("latestVersionCode"),
-                    downloadUrl = json.getString("downloadUrl"),
+                    downloadUrl = downloadUrl,
                     updateLog = json.getString("updateLog"),
                     forceUpdate = json.optBoolean("forceUpdate", false),
-                    minSupportVersion = json.optString("minSupportVersion", "1.0.0"),
+                    minSupportVersion = json.optString("minSupportVersion", "0.1.0"),
                     publishTime = json.optString("publishTime", ""),
                     sha256 = sha256
                 )
@@ -131,63 +158,11 @@ class UpdateChecker @Inject constructor(
         }
     }
     
-    private fun fetchFromReleasesApi(): VersionInfo? {
-        var response: Response? = null
-        return try {
-            val request = Request.Builder()
-                .url(RELEASES_API)
-                .header("User-Agent", "Mozilla/5.0 (Linux; Android 10) Classtime-App/${BuildConfig.VERSION_NAME}")
-                .header("Accept", "application/json")
-                .build()
-            
-            response = apiClient.newCall(request).execute()
-            if (response.isSuccessful) {
-                val body = response.body?.string() ?: return null
-                val json = JSONObject(body)
-                
-                val tagName = json.getString("tag_name")
-                val assets = json.optJSONArray("assets")
-                val downloadUrl = if (assets != null && assets.length() > 0) {
-                    assets.getJSONObject(0).getString("browser_download_url")
-                } else {
-                    ""
-                }
-                
-                VersionInfo(
-                    latestVersion = tagName.removePrefix("v"),
-                    latestVersionCode = parseVersionCode(tagName),
-                    downloadUrl = downloadUrl,
-                    updateLog = json.optString("body", "暂无更新说明"),
-                    forceUpdate = false,
-                    minSupportVersion = "1.0.0",
-                    publishTime = json.optString("created_at", "")
-                )
-            } else {
-                AppLogger.w(TAG, "Releases API HTTP ${response.code}")
-                null
-            }
-        } catch (e: Exception) {
-            AppLogger.e(TAG, "fetchFromReleasesApi 异常: ${e.message}")
-            null
-        } finally {
-            response?.close()
-        }
-    }
-    
-    private fun parseVersionCode(version: String): Int {
-        val parts = version.removePrefix("v").split("-").first().split(".")
-        return if (parts.size >= 3) {
-            (parts[0].toIntOrNull() ?: 0) * 10000 +
-            (parts[1].toIntOrNull() ?: 0) * 100 +
-            (parts[2].toIntOrNull() ?: 0)
-        } else 0
-    }
-    
     fun getCurrentVersion(context: Context): String {
         return try {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: com.wind.ggbond.classtime.BuildConfig.VERSION_NAME
         } catch (e: PackageManager.NameNotFoundException) {
-            "1.0.0"
+            BuildConfig.VERSION_NAME
         }
     }
     

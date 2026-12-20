@@ -82,6 +82,7 @@ class BackgroundSettingsViewModel @Inject constructor(
     fun rename(id: String, name: String) = change { themes.updateWallpaper(id) { it.copy(name = name.trim().ifEmpty { "壁纸" }) } }
     fun delete(scheme: BackgroundScheme) = change {
         themes.removeWallpaper(scheme.id)
+        com.wind.ggbond.classtime.ui.theme.WallpaperSurfaceCache.evictUri(scheme.uri)
         images.delete(scheme.uri)
     }
 }

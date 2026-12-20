@@ -1,5 +1,6 @@
 package com.wind.ggbond.classtime.widget
 
+import com.wind.ggbond.classtime.BuildConfig
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -13,6 +14,6 @@ class WidgetPinCallbackReceiver : BroadcastReceiver() {
     }
 
     companion object {
-        const val ACTION_PINNED = "com.wind.ggbond.classtime.WIDGET_PINNED"
+        const val ACTION_PINNED = BuildConfig.APPLICATION_ID + ".WIDGET_PINNED"
     }
 }

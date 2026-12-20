@@ -3,7 +3,10 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.Properties
+import java.security.SecureRandom
 import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.TaskAction
 
@@ -15,17 +18,28 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
-abstract class RecordBuildTime : DefaultTask() {
+abstract class RecordBuildInfo : DefaultTask() {
+    @get:Input abstract val applicationId: Property<String>
+    @get:Input abstract val versionName: Property<String>
+    @get:Input abstract val versionCode: Property<Int>
+    @get:Input abstract val buildTime: Property<String>
     @get:OutputDirectory abstract val directory: DirectoryProperty
 
-    @TaskAction fun writeBuildTime() {
-        val buildTime = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.ROOT)
-            .withZone(ZoneId.of("Asia/Shanghai"))
-            .format(Instant.now())
-        directory.file("build-time.txt").get().asFile.apply {
-            parentFile.mkdirs()
-            writeText(buildTime)
-        }
+    @TaskAction fun writeBuildInfo() {
+        val output = directory.get().asFile.apply { mkdirs() }
+        val timestamp = buildTime.get()
+        output.resolve("build-time.txt").writeText(timestamp)
+        output.resolve("build-info.json").writeText(
+            """
+            {
+              "channel": "v0",
+              "packageName": "${applicationId.get()}",
+              "versionName": "${versionName.get()}",
+              "versionCode": ${versionCode.get()},
+              "buildTime": "$timestamp"
+            }
+            """.trimIndent() + "\n"
+        )
     }
 }
 
@@ -37,6 +51,25 @@ if (keystorePropertiesFile.exists() && keystorePropertiesFile.isFile && keystore
     } catch (e: Exception) {
         logger.warn("Failed to load keystore properties: ${e.message}")
     }
+}
+
+val releaseApplicationId = "com.wind_ggbd.classtime"
+val releaseVersionCode = 1
+val releaseBaseVersion = "0.1.0"
+val buildInstant = Instant.now()
+val buildZone = ZoneId.of("Asia/Shanghai")
+val buildTimestamp = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.ROOT)
+    .withZone(buildZone)
+    .format(buildInstant)
+val buildDate = DateTimeFormatter.ofPattern("yyMMdd", Locale.ROOT)
+    .withZone(buildZone)
+    .format(buildInstant)
+val suffixAlphabet = "abcdefghijklmnopqrstuvwxyz0123456789"
+val suffixRandom = SecureRandom()
+val buildSuffix = buildString(4) { repeat(4) { append(suffixAlphabet[suffixRandom.nextInt(suffixAlphabet.length)]) } }
+val buildVersionName = "$releaseBaseVersion.$buildDate-$buildSuffix"
+check(buildVersionName.matches(Regex("^0\\.1\\.0\\.\\d{6}-[a-z0-9]{4}$"))) {
+    "Generated app version does not match the 0.x build format"
 }
 
 android {
@@ -53,11 +86,15 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.wind.ggbond.classtime"
+        applicationId = releaseApplicationId
         minSdk = 26
         targetSdk = 34
-        versionCode = 20261213
-        versionName = "0.1.0.261213"
+        versionCode = releaseVersionCode
+        versionName = buildVersionName
+        buildConfigField("String", "RELEASE_BUILD_DATE", "\"$buildDate\"")
+        buildConfigField("String", "RELEASE_BUILD_SUFFIX", "\"$buildSuffix\"")
+        buildConfigField("String", "BUILD_TIME", "\"$buildTimestamp\"")
+        buildConfigField("String", "RELEASE_APPLICATION_ID", "\"$releaseApplicationId\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -68,7 +105,6 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
-            versionNameSuffix = "-debug"
         }
         release {
             isMinifyEnabled = true
@@ -121,16 +157,21 @@ android {
     }
 }
 
+composeCompiler {
+    stabilityConfigurationFiles.add(layout.projectDirectory.file("compose_stability_config.conf"))
+}
+
 androidComponents.onVariants { variant ->
     val name = variant.name.replaceFirstChar { it.uppercaseChar() }
-    val record = tasks.register<RecordBuildTime>("record${name}BuildTime") {
-        directory.set(layout.buildDirectory.dir("generated/build-time/${variant.name}"))
+    val record = tasks.register<RecordBuildInfo>("record${name}BuildInfo") {
+        applicationId.set(variant.applicationId)
+        versionName.set(buildVersionName)
+        versionCode.set(releaseVersionCode)
+        buildTime.set(buildTimestamp)
+        directory.set(layout.buildDirectory.dir("generated/build-info/${variant.name}"))
         outputs.upToDateWhen { false }
-        mustRunAfter(tasks.matching {
-            it.name in setOf("process${name}Resources", "dexBuilder${name}", "merge${name}ProjectDex", "minify${name}WithR8")
-        })
     }
-    variant.sources.assets?.addGeneratedSourceDirectory(record, RecordBuildTime::directory)
+    variant.sources.assets?.addGeneratedSourceDirectory(record, RecordBuildInfo::directory)
 }
 
 dependencies {
@@ -142,6 +183,7 @@ dependencies {
     
     // SplashScreen API
     implementation("androidx.core:core-splashscreen:1.0.1")
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     
     // Compose - 更新到支持 SharedTransitionLayout 的版本
     implementation(platform("androidx.compose:compose-bom:2024.10.01"))

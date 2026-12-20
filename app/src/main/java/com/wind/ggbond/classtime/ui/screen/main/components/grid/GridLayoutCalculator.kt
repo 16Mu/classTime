@@ -11,40 +11,87 @@ import com.wind.ggbond.classtime.data.local.entity.Course
 import kotlin.math.roundToInt
 
 @Stable
-class GridLayoutCalculator(
-    private val coursesMap: Map<Int, List<Course>>,
-    private val classTimes: List<ClassTime>,
-    private val showWeekend: Boolean,
-    private val compactModeEnabled: Boolean,
-    private val weekNumber: Int
+class GridLayoutCalculator private constructor(
+    val dayRange: IntRange,
+    val maxSection: Int,
+    val sectionsWithCourses: Set<Int>,
+    val daysWithCourses: Set<Int>,
 ) {
-    val dayRange: IntRange
-        get() = if (showWeekend) 1..7 else 1..5
+    constructor(
+        coursesMap: Map<Int, List<Course>>,
+        classTimes: List<ClassTime>,
+        showWeekend: Boolean,
+        compactModeEnabled: Boolean,
+        weekNumber: Int
+    ) : this(
+        dayRange = if (showWeekend) 1..7 else 1..5,
+        maxSection = computeMaxSection(coursesMap, classTimes),
+        sectionsWithCourses = computeSectionsWithCourses(coursesMap, weekNumber),
+        daysWithCourses = computeDaysWithCourses(coursesMap, showWeekend, weekNumber),
+    )
 
-    val maxSection: Int = run {
-            val maxCourseSection = coursesMap.values.flatten()
-                .maxOfOrNull { it.startSection + it.sectionCount - 1 } ?: 0
-            val configuredSections = classTimes.maxOfOrNull { it.sectionNumber } ?: 0
-            maxOf(configuredSections, maxCourseSection)
+    internal companion object {
+        fun fromPrecomputed(
+            showWeekend: Boolean,
+            maxSection: Int,
+            sectionsWithCourses: Set<Int>,
+            daysWithCourses: Set<Int>,
+        ): GridLayoutCalculator = GridLayoutCalculator(
+            dayRange = if (showWeekend) 1..7 else 1..5,
+            maxSection = maxSection,
+            sectionsWithCourses = sectionsWithCourses,
+            daysWithCourses = daysWithCourses,
+        )
+
+        private fun computeMaxSection(
+            coursesMap: Map<Int, List<Course>>,
+            classTimes: List<ClassTime>,
+        ): Int {
+            var maxCourseSection = 0
+            for (list in coursesMap.values) {
+                for (c in list) {
+                    val end = c.startSection + c.sectionCount - 1
+                    if (end > maxCourseSection) maxCourseSection = end
+                }
+            }
+            var configuredSections = 0
+            for (ct in classTimes) {
+                if (ct.sectionNumber > configuredSections) configuredSections = ct.sectionNumber
+            }
+            return maxOf(configuredSections, maxCourseSection)
         }
 
-    val sectionsWithCourses: Set<Int> = run {
-            val sections = mutableSetOf<Int>()
-            coursesMap.values.flatten()
-                .filter { it.weeks.contains(weekNumber) }
-                .forEach { course ->
-                    for (section in course.startSection until course.startSection + course.sectionCount) {
-                        sections.add(section)
+        private fun computeSectionsWithCourses(
+            coursesMap: Map<Int, List<Course>>,
+            weekNumber: Int,
+        ): Set<Int> {
+            val sections = HashSet<Int>(12)
+            for (list in coursesMap.values) {
+                for (course in list) {
+                    if (weekNumber in course.weeks) {
+                        for (section in course.startSection until course.startSection + course.sectionCount) {
+                            sections.add(section)
+                        }
                     }
                 }
-            sections
+            }
+            return sections
         }
 
-    val daysWithCourses: Set<Int> = run {
-            dayRange.filter { dayOfWeek ->
-                coursesMap[dayOfWeek]?.any { it.weeks.contains(weekNumber) } ?: false
-            }.toSet()
+        private fun computeDaysWithCourses(
+            coursesMap: Map<Int, List<Course>>,
+            showWeekend: Boolean,
+            weekNumber: Int,
+        ): Set<Int> {
+            val range = if (showWeekend) 1..7 else 1..5
+            val days = HashSet<Int>(7)
+            for (dayOfWeek in range) {
+                val list = coursesMap[dayOfWeek] ?: continue
+                if (list.any { weekNumber in it.weeks }) days.add(dayOfWeek)
+            }
+            return days
         }
+    }
 
     val compactSectionHeight: Dp = 18.dp
     val compactDayWidth: Dp = 18.dp

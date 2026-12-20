@@ -12,6 +12,8 @@ import com.wind.ggbond.classtime.data.datastore.DataStoreManager
 import com.wind.ggbond.classtime.data.datastore.DataStoreManager.SettingsKeys as Keys
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -32,14 +34,32 @@ class BackgroundThemeManager @Inject constructor(@ApplicationContext context: Co
     private val colorMapType = object : TypeToken<Map<String, String>>() {}.type
     private val gson = Gson()
 
-    private fun readLibrary(prefs: Preferences): WallpaperLibrary = WallpaperLibrary.read(
+    private data class RawWallpaperPrefs(
+        val json: String?,
+        val selectedId: String?,
+        val legacyIndex: Int,
+        val enabled: Boolean,
+        val defaultColorsJson: String?,
+    )
+
+    private fun extractRawPrefs(prefs: Preferences): RawWallpaperPrefs = RawWallpaperPrefs(
         json = prefs[Keys.BACKGROUNDS_JSON_KEY],
         selectedId = prefs[activeId],
         legacyIndex = prefs[Keys.ACTIVE_BACKGROUND_INDEX_KEY] ?: 0,
         enabled = prefs[Keys.USE_DYNAMIC_THEME_KEY] ?: false,
-    ).copy(defaultCourseColors = prefs[defaultColors]?.let {
+        defaultColorsJson = prefs[defaultColors],
+    )
+
+    private fun decodeLibrary(raw: RawWallpaperPrefs): WallpaperLibrary = WallpaperLibrary.read(
+        json = raw.json,
+        selectedId = raw.selectedId,
+        legacyIndex = raw.legacyIndex,
+        enabled = raw.enabled,
+    ).copy(defaultCourseColors = raw.defaultColorsJson?.let {
         runCatching { gson.fromJson<Map<String, String>>(it, colorMapType) }.getOrNull()
     }.orEmpty())
+
+    private fun readLibrary(prefs: Preferences): WallpaperLibrary = decodeLibrary(extractRawPrefs(prefs))
 
     private fun MutablePreferences.writeLibrary(library: WallpaperLibrary) {
         this[Keys.BACKGROUNDS_JSON_KEY] = BackgroundScheme.toJsonArray(library.images)
@@ -51,7 +71,13 @@ class BackgroundThemeManager @Inject constructor(@ApplicationContext context: Co
 
     private class WallpaperPreview(val id: String, val apply: (BackgroundScheme) -> BackgroundScheme)
     private val preview = MutableStateFlow<WallpaperPreview?>(null)
-    internal val wallpapers: Flow<WallpaperLibrary> = combine(dataStore.data.map(::readLibrary), preview) { library, draft ->
+    private val _isPreviewing = MutableStateFlow(false)
+    internal val isPreviewing: StateFlow<Boolean> = _isPreviewing.asStateFlow()
+
+    internal val wallpapers: Flow<WallpaperLibrary> = combine(
+        dataStore.data.map(::extractRawPrefs).distinctUntilChanged().map(::decodeLibrary),
+        preview
+    ) { library, draft ->
         if (draft == null) library else library.copy(images = library.images.map {
             if (it.id == draft.id) draft.apply(it) else it
         })
@@ -59,12 +85,14 @@ class BackgroundThemeManager @Inject constructor(@ApplicationContext context: Co
 
     internal fun previewTransparency(id: String, dark: Boolean, value: Float) {
         val amount = value.coerceIn(0f, 1f)
+        _isPreviewing.value = true
         preview.value = WallpaperPreview(id) {
             if (dark) it.copy(darkScrimTransparency = amount) else it.copy(lightScrimTransparency = amount)
         }
     }
 
     internal fun previewBlur(id: String, radius: Int) {
+        _isPreviewing.value = true
         preview.value = WallpaperPreview(id) { it.copy(blurRadius = radius.coerceIn(0, 100)) }
     }
 
@@ -72,7 +100,11 @@ class BackgroundThemeManager @Inject constructor(@ApplicationContext context: Co
         val draft = preview.value ?: return
         try {
             updateWallpaper(draft.id, draft.apply)
-        } finally { preview.compareAndSet(draft, null) }
+        } finally {
+            if (preview.compareAndSet(draft, null)) {
+                _isPreviewing.value = false
+            }
+        }
     }
 
     internal fun observeCourseTheme(scheduleId: Long): Flow<WallpaperCourseTheme> =

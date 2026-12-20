@@ -58,11 +58,17 @@ internal class WallpaperImageStore(private val context: Context) {
         }
     }
 
+    @Suppress("DEPRECATION")
     suspend fun save(uri: Uri): Uri = withContext(Dispatchers.IO) {
         val bitmap = read(uri)
-        val file = File(directory, "${UUID.randomUUID()}.png")
+        val file = File(directory, "${UUID.randomUUID()}.webp")
+        val format = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Bitmap.CompressFormat.WEBP_LOSSY
+        } else {
+            Bitmap.CompressFormat.WEBP
+        }
         try {
-            file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) { "图片保存失败" } }
+            file.outputStream().use { check(bitmap.compress(format, 92, it)) { "图片保存失败" } }
             Uri.fromFile(file)
         } catch (e: Exception) {
             file.delete()

@@ -3,13 +3,9 @@ package com.wind.ggbond.classtime.ui.screen.main.components.grid
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,59 +28,52 @@ fun SectionCellAdaptive(
     modifier: Modifier = Modifier,
     ink: Int? = null,
     hideDates: Boolean = false,
+    preformattedTime: String? = null,
 ) {
     val scheduleColors = LocalScheduleColors.current
     val sectionBackground = scheduleColors.sectionBackground
     val textSecondary = ink?.let { androidx.compose.ui.graphics.Color(it) } ?: scheduleColors.textSecondary
     val gridLine = scheduleColors.gridLine
 
-    val alpha = 1f
-
     val targetBackground = if (isCompact) gridLine else sectionBackground
-    val backgroundColor = lerpColor(sectionBackground, targetBackground, compactProgress)
+    val backgroundColor = if (compactProgress == 0f) {
+        sectionBackground
+    } else if (compactProgress == 1f) {
+        targetBackground
+    } else {
+        lerpColor(sectionBackground, targetBackground, compactProgress)
+    }
 
-    Box(
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
         modifier = modifier
-            .fillMaxWidth()
-            .wallpaperAwareBackground(
-                backgroundColor.copy(alpha = 0.65f),
-            )
-            .padding(horizontal = 2.dp, vertical = 2.dp),
-        contentAlignment = Alignment.Center
+            .fillMaxSize()
+            .wallpaperAwareBackground(backgroundColor.copy(alpha = 0.65f))
+            .padding(horizontal = 2.dp, vertical = 2.dp)
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-            modifier = Modifier.fillMaxSize()
-        ) {
-            Text(
-                text = "$section",
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.Medium,
-                color = textSecondary.copy(alpha = alpha),
-                fontSize = if (isCompact) 10.sp else 11.sp,
-                textAlign = TextAlign.Center
-            )
+        Text(
+            text = "$section",
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Medium,
+            color = textSecondary,
+            fontSize = if (isCompact) 10.sp else 11.sp,
+            textAlign = TextAlign.Center
+        )
 
-            if (!isCompact && classTime != null) {
-                Spacer(modifier = Modifier.height(1.dp))
-                Text(
-                    text = classTime.startTime.toString(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = textSecondary.copy(alpha = alpha),
-                    fontSize = 7.sp,
-                    textAlign = TextAlign.Center,
-                    lineHeight = 8.sp
-                )
-                Text(
-                    text = classTime.endTime.toString(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = textSecondary.copy(alpha = alpha),
-                    fontSize = 7.sp,
-                    textAlign = TextAlign.Center,
-                    lineHeight = 8.sp
-                )
-            }
+        val timeText = if (!isCompact) {
+            preformattedTime ?: classTime?.let { "${it.startTime}\n${it.endTime}" }
+        } else null
+        if (timeText != null) {
+            Text(
+                text = timeText,
+                style = MaterialTheme.typography.labelSmall,
+                color = textSecondary,
+                fontSize = 7.sp,
+                textAlign = TextAlign.Center,
+                lineHeight = 8.sp,
+                modifier = Modifier.padding(top = 1.dp)
+            )
         }
     }
 }

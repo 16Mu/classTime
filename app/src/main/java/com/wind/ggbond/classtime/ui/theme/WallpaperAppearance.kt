@@ -7,7 +7,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TopAppBarColors
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
@@ -81,7 +81,7 @@ internal fun wallpaperTopAppBarColors(): TopAppBarColors {
 internal fun SystemBarAppearance(darkBackground: Boolean) {
     val view = LocalView.current
     val window = (view.context as? Activity)?.window ?: return
-    if (!view.isInEditMode) SideEffect {
+    if (!view.isInEditMode) LaunchedEffect(window, view, darkBackground) {
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false

@@ -1,5 +1,6 @@
 package com.wind.ggbond.classtime.data.local.entity
 
+import androidx.compose.runtime.Immutable
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import java.time.LocalDate
@@ -10,6 +11,7 @@ import java.time.LocalDate
  * 课表是用户管理的核心单位，包含课表昵称、学期时间信息和课程配置。
  * 用户可以创建多个课表，每个课表拥有独立的开始日期、总周数和时间配置。
  */
+@Immutable
 @Entity(
     tableName = "schedules",
     indices = [androidx.room.Index("isCurrent")]
