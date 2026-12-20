@@ -28,7 +28,7 @@ class ShiguangAutoSyncStoreTest {
             val remote = course("线性代数", day = 1, start = 2, end = 3, weeks = listOf(1, 2, 3),
                 teacher = "王老师", location = "A101", code = "MATH-101")
             val savedId = db.courseDao().insertCourse(remote.toEntity(scheduleId).copy(
-                weekExpression = "${remote.weeks.joinToString(",")}周",
+                weekExpression = com.wind.ggbond.classtime.util.WeekParser.formatWeekList(remote.weeks),
             ))
             val sourceIds = store.sourceCourseIds(scheduleId, TimetableTransfer(courses = listOf(remote)))
 

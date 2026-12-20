@@ -34,6 +34,8 @@ import com.wind.ggbond.classtime.ui.theme.CourseColors
 import com.wind.ggbond.classtime.ui.navigation.Screen
 import com.wind.ggbond.classtime.ui.screen.course.CourseInfoListViewModel
 import com.wind.ggbond.classtime.util.CourseColorProvider
+import com.wind.ggbond.classtime.util.CourseDisplayFormatter
+import com.wind.ggbond.classtime.util.DateUtils
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedback
@@ -121,7 +123,7 @@ fun CourseInfoListScreen(
                     if (!isLoading && aggregatedCourses.isNotEmpty()) {
                         val totalSlots = aggregatedCourses.sumOf { it.timeSlots.size }
                         Text(
-                            text = "${aggregatedCourses.size}门课程 • ${totalSlots}个时段",
+                            text = "${aggregatedCourses.size}门课程 · ${totalSlots}个时段",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(end = 16.dp)
@@ -245,6 +247,7 @@ fun CourseInfoListScreen(
         } else {
             // 课程列表
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(paddingValues),
@@ -294,18 +297,15 @@ fun CourseInfoListScreen(
         }
     }
     
-    // 课程详情 BottomSheet - 从时间段点击进入时直接进入编辑模式
+    // 课程详情 BottomSheet - 从时间段点击进入时直接进入编辑模式；Room Flow 会自动同步变更，无需整页重刷
     selectedCourseId?.let { courseId ->
         com.wind.ggbond.classtime.ui.components.CourseDetailBottomSheet(
             courseId = courseId,
             onDismiss = {
                 selectedCourseId = null
-                // 刷新课程列表数据
-                viewModel.refresh()
             },
             onDelete = { _ ->
                 selectedCourseId = null
-                viewModel.refresh()
             },
             startInEditMode = true  // 直接进入编辑模式
         )
@@ -561,7 +561,9 @@ private fun AggregatedCourseCard(
                             }
                             
                             if (aggregatedCourse.credit > 0) {
-                                Spacer(modifier = Modifier.width(8.dp))
+                                if (aggregatedCourse.teacher.isNotBlank()) {
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                }
                                 Icon(
                                     Icons.Default.Star,
                                     contentDescription = null,
@@ -570,7 +572,7 @@ private fun AggregatedCourseCard(
                                 )
                                 Spacer(modifier = Modifier.width(2.dp))
                                 Text(
-                                    text = "${aggregatedCourse.credit}学分",
+                                    text = CourseDisplayFormatter.formatCredit(aggregatedCourse.credit),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -701,12 +703,9 @@ private fun TimeSlotCard(
     haptic: HapticFeedback,
     onTimeSlotClick: (Long) -> Unit
 ) {
-    // 格式化周次显示
-    val weeksText = if (timeSlot.weeks.isEmpty()) {
-        "未设置周次"
-    } else {
-        formatWeeksDisplay(timeSlot.weeks)
-    }
+    // 格式化周次显示（统一复用 WeekParser 动态规划压缩算法）
+    val weeksText = CourseDisplayFormatter.formatCourseWeeks(timeSlot.weeks).ifEmpty { "未设置周次" }
+    val customClockText = CourseDisplayFormatter.formatClockRange(timeSlot.customStartTime, timeSlot.customEndTime)
     
     Surface(
         modifier = Modifier
@@ -753,7 +752,7 @@ private fun TimeSlotCard(
                         color = courseColor.copy(alpha = 0.15f)
                     ) {
                         Text(
-                            text = dayNames.getOrNull(timeSlot.dayOfWeek - 1) ?: "周${timeSlot.dayOfWeek}",
+                            text = DateUtils.getDayOfWeekName(timeSlot.dayOfWeek).ifEmpty { dayNames.getOrNull(timeSlot.dayOfWeek - 1) ?: "周${timeSlot.dayOfWeek}" },
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = courseColor,
@@ -761,13 +760,27 @@ private fun TimeSlotCard(
                         )
                     }
                     
-                    // 节次
+                    // 节次（单节自动省略重复区间）
                     Text(
-                        text = "第${timeSlot.startSection}-${timeSlot.startSection + timeSlot.sectionCount - 1}节",
+                        text = CourseDisplayFormatter.formatSectionRange(timeSlot.startSection, timeSlot.sectionCount),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
+
+                    if (customClockText != null) {
+                        Surface(
+                            shape = RoundedCornerShape(4.dp),
+                            color = MaterialTheme.colorScheme.tertiaryContainer
+                        ) {
+                            Text(
+                                text = customClockText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
                 }
                 
                 Spacer(modifier = Modifier.height(4.dp))
@@ -777,9 +790,12 @@ private fun TimeSlotCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    // 教室
+                    // 教室（限宽省略，防止长教室名挤出周次）
                     if (timeSlot.classroom.isNotBlank()) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f, fill = false)
+                        ) {
                             Icon(
                                 Icons.Default.Place,
                                 contentDescription = null,
@@ -790,13 +806,18 @@ private fun TimeSlotCard(
                             Text(
                                 text = timeSlot.classroom,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
                     
                     // 周次
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f, fill = false)
+                    ) {
                         Icon(
                             Icons.Default.DateRange,
                             contentDescription = null,
@@ -824,47 +845,6 @@ private fun TimeSlotCard(
             )
         }
     }
-}
-
-/**
- * 格式化周次显示
- * 将周次列表转换为易读的字符串，如 "1-8周" 或 "1-5,7-9周"
- * 采用智能连续区间合并算法，确保显示完整的周次信息
- */
-private fun formatWeeksDisplay(weeks: List<Int>): String {
-    if (weeks.isEmpty()) return "未设置"
-    
-    val sortedWeeks = weeks.sorted()
-    
-    // 使用区间合并算法，将连续的周次合并为区间
-    val ranges = mutableListOf<Pair<Int, Int>>()
-    var rangeStart = sortedWeeks.first()
-    var rangeEnd = sortedWeeks.first()
-    
-    for (i in 1 until sortedWeeks.size) {
-        if (sortedWeeks[i] == rangeEnd + 1) {
-            // 连续，扩展当前区间
-            rangeEnd = sortedWeeks[i]
-        } else {
-            // 不连续，保存当前区间并开始新区间
-            ranges.add(Pair(rangeStart, rangeEnd))
-            rangeStart = sortedWeeks[i]
-            rangeEnd = sortedWeeks[i]
-        }
-    }
-    // 添加最后一个区间
-    ranges.add(Pair(rangeStart, rangeEnd))
-    
-    // 格式化输出
-    val result = ranges.joinToString(",") { (start, end) ->
-        if (start == end) {
-            "$start"
-        } else {
-            "$start-$end"
-        }
-    }
-    
-    return "${result}周"
 }
 
 /**

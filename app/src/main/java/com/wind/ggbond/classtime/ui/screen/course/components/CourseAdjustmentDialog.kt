@@ -130,7 +130,7 @@ fun CourseAdjustmentDialog(
                         )
                         // 原始时间信息
                         Text(
-                            text = "第${currentWeekNumber}周 ${DateUtils.getDayOfWeekName(course.dayOfWeek)} 第${course.startSection}节",
+                            text = "第${currentWeekNumber}周 ${DateUtils.getDayOfWeekName(course.dayOfWeek)} ${com.wind.ggbond.classtime.util.CourseDisplayFormatter.formatSectionRange(course.startSection, course.sectionCount)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
                         )
@@ -214,7 +214,7 @@ fun CourseAdjustmentDialog(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     Text(
-                                        text = "第${newStartSection}-${newStartSection + newSectionCount - 1}节",
+                                        text = com.wind.ggbond.classtime.util.CourseDisplayFormatter.formatSectionRange(newStartSection, newSectionCount),
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.Medium
                                     )

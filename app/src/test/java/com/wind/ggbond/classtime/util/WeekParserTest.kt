@@ -88,7 +88,7 @@ class WeekParserTest {
 
         val result = WeekParser.formatWeekList(weeks)
 
-        assertTrue("奇数周应以'单周'结尾", result.endsWith("单周"))
+        assertEquals("奇数周应格式化为紧贴首尾的单周区间", "1-9(单)周", result)
     }
 
     @Test
@@ -97,7 +97,7 @@ class WeekParserTest {
 
         val result = WeekParser.formatWeekList(weeks)
 
-        assertTrue("偶数周应以'双周'结尾", result.endsWith("双周"))
+        assertEquals("偶数周应格式化为紧贴首尾的双周区间", "2-10(双)周", result)
     }
 
     @Test
@@ -292,14 +292,14 @@ class WeekParserTest {
     fun `formatWeeksForDisplay - 奇数连续周次应标记单周`() {
         val result = WeekParser.formatWeeksForDisplay(listOf(1, 3, 5, 7))
 
-        assertTrue("奇数连续周次应包含单周标记", result.contains("单周"))
+        assertEquals("1-7(单)", result)
     }
 
     @Test
     fun `formatWeeksForDisplay - 偶数连续周次应标记双周`() {
         val result = WeekParser.formatWeeksForDisplay(listOf(2, 4, 6, 8))
 
-        assertTrue("偶数连续周次应包含双周标记", result.contains("双周"))
+        assertEquals("2-8(双)", result)
     }
 
     @Test

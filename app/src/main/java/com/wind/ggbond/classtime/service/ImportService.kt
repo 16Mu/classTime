@@ -264,8 +264,10 @@ class ImportService @Inject constructor(
         val weeks = course.weeks.takeIf { it.isNotEmpty() } ?: run {
             if (course.weekExpression.isNotEmpty()) importParser.parseWeeks(course.weekExpression) else emptyList()
         }
-        val weekExpr = course.weekExpression.takeIf { it.isNotEmpty() } ?: run {
-            if (course.weeks.isNotEmpty()) "${course.weeks.first()}-${course.weeks.last()}周" else ""
+        val weekExpr = if (weeks.isNotEmpty()) {
+            importParser.formatWeekExpression(weeks)
+        } else {
+            course.weekExpression
         }
         return course.copy(
             id = 0,

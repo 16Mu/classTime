@@ -271,8 +271,8 @@ fun CourseDetailScreen(
                     InfoItem(label = "教师", value = c.teacher.ifEmpty { "未设置" })
                     InfoItem(label = "教室", value = c.classroom.ifEmpty { "未设置" })
                     InfoItem(
-                        label = "学分", 
-                        value = if (c.credit > 0) "${c.credit}" else "未设置"
+                        label = "学分",
+                        value = com.wind.ggbond.classtime.util.CourseDisplayFormatter.formatCredit(c.credit).ifEmpty { "未设置" }
                     )
                     if (c.courseCode.isNotEmpty()) {
                         InfoItem(label = "课程代码", value = c.courseCode)
@@ -284,14 +284,16 @@ fun CourseDetailScreen(
                 // 时间信息
                 InfoSection(title = "时间安排") {
                     InfoItem(label = "星期", value = DateUtils.getDayOfWeekName(c.dayOfWeek))
-                    InfoItem(label = "节次", value = "第${c.startSection}节 (共${c.sectionCount}节)")
+                    InfoItem(
+                        label = "节次",
+                        value = com.wind.ggbond.classtime.util.CourseDisplayFormatter.formatSectionRange(c.startSection, c.sectionCount)
+                    )
+                    com.wind.ggbond.classtime.util.CourseDisplayFormatter.formatClockRange(c.customStartTime, c.customEndTime)?.let { clock ->
+                        InfoItem(label = "自定义时间", value = clock)
+                    }
                     InfoItem(
                         label = "周次",
-                        value = if (c.weekExpression.isNotEmpty()) {
-                            c.weekExpression
-                        } else {
-                            WeekParser.formatWeekList(c.weeks)
-                        }
+                        value = com.wind.ggbond.classtime.util.CourseDisplayFormatter.formatCourseWeeks(c.weeks, c.weekExpression)
                     )
                 }
                 

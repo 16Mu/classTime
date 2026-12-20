@@ -359,6 +359,11 @@ class CourseEditViewModel @Inject constructor(
                 AppLogger.d("CourseEdit", "✅ 准备保存课程，reminderEnabled = ${_reminderEnabled.value}, reminderMinutes = ${_reminderMinutes.value}")
                 
                 val previous = currentCourseId?.let { courseUseCase.getCourseById(it) }
+                val timingChanged = previous != null && (
+                    previous.dayOfWeek != _dayOfWeek.value ||
+                        previous.startSection != _startSection.value ||
+                        previous.sectionCount != _sectionCount.value
+                )
                 val course = Course(
                     id = currentCourseId ?: 0,
                     courseName = _courseName.value,
@@ -379,8 +384,8 @@ class CourseEditViewModel @Inject constructor(
                     courseCode = _courseCode.value,
                     courseType = previous?.courseType,
                     creditProvided = previous?.creditProvided,
-                    customStartTime = previous?.customStartTime,
-                    customEndTime = previous?.customEndTime,
+                    customStartTime = if (timingChanged) null else previous?.customStartTime,
+                    customEndTime = if (timingChanged) null else previous?.customEndTime,
                     importedColor = previous?.importedColor
                 )
                 
