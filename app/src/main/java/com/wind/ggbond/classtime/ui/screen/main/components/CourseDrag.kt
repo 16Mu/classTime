@@ -48,7 +48,7 @@ internal class CourseDragState {
     var grabOffset = Offset.Zero
     var compactProgress = 0f
     var parent: LayoutCoordinates? = null
-    val grids = mutableStateMapOf<Int, CourseDragGrid>()
+    val grids: MutableMap<Int, CourseDragGrid> = HashMap()
 
     fun end() {
         source = null

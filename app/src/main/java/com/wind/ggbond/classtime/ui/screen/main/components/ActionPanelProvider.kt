@@ -109,11 +109,7 @@ fun ActionPanelProvider(
                                     onWeekPickerRequest()
                                 },
                                 label = {
-                                    Text(
-                                        text = "第 ${pagerState.currentPage + 1} 周",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.Medium
-                                    )
+                                    WeekChipLabel(pagerState)
                                 },
                                 trailingIcon = {
                                     Icon(
@@ -123,7 +119,7 @@ fun ActionPanelProvider(
                                     )
                                 },
                                 colors = AssistChipDefaults.assistChipColors(containerColor = if (LocalWallpaperEnabled.current) Color.Transparent else MaterialTheme.colorScheme.surface),
-                                modifier = Modifier.heightIn(min = 32.dp)
+                                modifier = Modifier.heightIn(min = 32.dp).widthIn(min = 84.dp)
                             )
                         }
                     },
@@ -147,6 +143,16 @@ fun ActionPanelProvider(
     ) { paddingValues ->
         content(paddingValues)
     }
+}
+
+@Composable
+private fun WeekChipLabel(pagerState: androidx.compose.foundation.pager.PagerState) {
+    Text(
+        text = "第 ${pagerState.currentPage + 1} 周",
+        style = MaterialTheme.typography.bodySmall,
+        fontWeight = FontWeight.Medium,
+        maxLines = 1,
+    )
 }
 
 @Composable

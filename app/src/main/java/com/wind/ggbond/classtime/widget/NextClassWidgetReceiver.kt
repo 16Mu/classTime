@@ -34,6 +34,6 @@ class NextClassWidgetReceiver : AppWidgetProvider() {
         }
     }
     companion object {
-        val ACTION_REFRESH_WIDGET = "${BuildConfig.APPLICATION_ID}.ACTION_REFRESH_NEXT_CLASS_WIDGET"
+        const val ACTION_REFRESH_WIDGET = BuildConfig.APPLICATION_ID + ".ACTION_REFRESH_NEXT_CLASS_WIDGET"
     }
 }

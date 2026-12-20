@@ -6,8 +6,6 @@ import android.app.Instrumentation
 import android.content.Intent
 import android.graphics.Bitmap
 import androidx.activity.compose.setContent
-import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -31,7 +29,7 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 
-@OptIn(ExperimentalSharedTransitionApi::class, ExperimentalTestApi::class)
+@OptIn(ExperimentalTestApi::class)
 class ImportEntryNavigationTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
     private lateinit var nav: NavHostController
@@ -48,9 +46,7 @@ class ImportEntryNavigationTest {
                     DeviceConfigurationOverride(DeviceConfigurationOverride.FontScale(fontScale.value)) {
                         CourseScheduleTheme(darkTheme = dark.value) {
                             nav = rememberNavController()
-                            SharedTransitionLayout {
-                                NavGraph(nav, this, startDestination = start)
-                            }
+                            NavGraph(nav, startDestination = start)
                         }
                     }
                 }

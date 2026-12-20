@@ -11,7 +11,7 @@ data class ExportMeta(
     val checksum: String = ""
 ) {
     companion object {
-        val CURRENT_APP_VERSION = BuildConfig.VERSION_NAME
+        val CURRENT_APP_VERSION: String get() = BuildConfig.VERSION_NAME
         const val CURRENT_EXPORT_VERSION = "3.0"
         const val LEGACY_EXPORT_VERSION_2_0 = "2.0"
         const val LEGACY_EXPORT_VERSION_1_0 = "1.0"

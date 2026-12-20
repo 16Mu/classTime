@@ -1,5 +1,6 @@
 package com.wind.ggbond.classtime.data.model
 
+import androidx.compose.runtime.Immutable
 import com.google.gson.Gson
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
@@ -52,6 +53,7 @@ enum class CourseCardHeightMode(val label: String) {
     MAXIMUM("最大高度"),
 }
 
+@Immutable
 data class CourseCardFieldStyle(
     val visible: Boolean,
     val fontSizeSp: Float,
@@ -61,6 +63,7 @@ data class CourseCardFieldStyle(
     val horizontalAlignment: CourseCardHorizontalAlignment = CourseCardHorizontalAlignment.START,
 )
 
+@Immutable
 data class CourseCardStyle(
     val fieldOrder: List<CourseCardField>,
     val fieldStyles: Map<CourseCardField, CourseCardFieldStyle>,
@@ -91,6 +94,7 @@ data class CourseCardStyle(
     val opacity: Float = 1f,
 )
 
+@Immutable
 data class TimetableCardStyles(
     val grid: CourseCardStyle,
     val scroll: CourseCardStyle,

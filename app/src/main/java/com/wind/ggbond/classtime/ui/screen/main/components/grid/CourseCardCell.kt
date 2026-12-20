@@ -2,9 +2,6 @@ package com.wind.ggbond.classtime.ui.screen.main.components.grid
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -20,38 +17,43 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wind.ggbond.classtime.data.local.entity.ClassTime
 import com.wind.ggbond.classtime.data.local.entity.Course
 import com.wind.ggbond.classtime.data.local.entity.CourseAdjustment
+import com.wind.ggbond.classtime.data.model.CourseCardHorizontalAlignment
 import com.wind.ggbond.classtime.data.model.CourseCardMode
 import com.wind.ggbond.classtime.data.model.CourseCardStyle
 import com.wind.ggbond.classtime.data.model.CourseCardStyleDefaults
 import com.wind.ggbond.classtime.data.model.normalized
+import com.wind.ggbond.classtime.domain.usecase.CoursePhase
+import com.wind.ggbond.classtime.domain.usecase.CourseTiming
 import com.wind.ggbond.classtime.ui.screen.main.components.CourseCardFields
+import com.wind.ggbond.classtime.ui.screen.main.components.LocalTimetableNow
 import com.wind.ggbond.classtime.ui.screen.main.components.safeParseColor
-import com.wind.ggbond.classtime.ui.theme.contentColorForBackground
 import com.wind.ggbond.classtime.ui.theme.LocalWallpaperEnabled
+import com.wind.ggbond.classtime.ui.theme.contentColorForBackground
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun CourseCardCell(
+internal fun CourseCardCell(
     weekNumber: Int,
     course: Course,
     classTimes: List<ClassTime>,
@@ -66,43 +68,139 @@ fun CourseCardCell(
     adjustmentInfo: CourseAdjustment? = null,
     courseColorMap: Map<String, String> = emptyMap(),
     cardStyle: CourseCardStyle = CourseCardStyleDefaults.forMode(CourseCardMode.GRID),
+    preparedStyle: PreparedGridCardStyle? = null,
+    precomputedTiming: CourseTiming? = null,
+    precomputedStartLabel: String? = null,
+    precomputedShouldShowThisWeek: Boolean? = null,
 ) {
-    val style = remember(cardStyle) { cardStyle.normalized(CourseCardMode.GRID) }
-    val cardShape = remember(style.cornerRadiusDp) { RoundedCornerShape(style.cornerRadiusDp.dp) }
-    val shouldShowThisWeek = remember(course.weeks, weekNumber, adjustmentInfo) {
+    val style = preparedStyle?.normalizedStyle ?: remember(cardStyle) { cardStyle.normalized(CourseCardMode.GRID) }
+    val cardShape = preparedStyle?.cardShape ?: remember(style.cornerRadiusDp) { RoundedCornerShape(style.cornerRadiusDp.dp) }
+    val shouldShowThisWeek = precomputedShouldShowThisWeek ?: remember(course.weeks, weekNumber, adjustmentInfo) {
         adjustmentInfo != null || course.weeks.contains(weekNumber)
     }
 
-    val timing = remember(course, weekNumber, semesterStartDate, classTimes) {
+    val timing = precomputedTiming ?: remember(course, weekNumber, semesterStartDate, classTimes) {
         com.wind.ggbond.classtime.domain.usecase.courseTiming(course, weekNumber, semesterStartDate, classTimes)
     }
-    val phase = timing.phase(com.wind.ggbond.classtime.ui.screen.main.components.LocalTimetableNow.current)
-    val isPast = phase == com.wind.ggbond.classtime.domain.usecase.CoursePhase.FINISHED
-    val isOngoing = phase == com.wind.ggbond.classtime.domain.usecase.CoursePhase.ONGOING
+    val phase = timing.phase(LocalTimetableNow.current)
+    val isPast = phase == CoursePhase.FINISHED
+    val isOngoing = phase == CoursePhase.ONGOING
 
-    val baseColor = remember(course.courseName, course.color, courseColorMap) {
-        safeParseColor(courseColorMap[course.courseName], safeParseColor(course.color))
+    val displayColor: Color
+    val textColor: Color
+    val precomputedVisual: CourseCardVisualColors?
+    if (preparedStyle != null) {
+        val visual = preparedStyle.resolveVisual(
+            courseName = course.courseName,
+            fallbackHex = course.color,
+            shouldShowThisWeek = shouldShowThisWeek,
+            isPast = isPast,
+            isOngoing = isOngoing,
+        )
+        displayColor = visual.displayColor
+        textColor = visual.textColor
+        precomputedVisual = visual
+    } else {
+        val baseColor = remember(course.courseName, course.color, courseColorMap) {
+            val mapped = courseColorMap[course.courseName]
+            if (mapped != null) safeParseColor(mapped) else safeParseColor(course.color)
+        }
+        val wallpaperAlpha = if (LocalWallpaperEnabled.current) 0.88f else 1f
+        val stateAlpha = when {
+            !shouldShowThisWeek -> 0.18f
+            isPast -> 0.42f
+            isOngoing -> 1f
+            else -> 0.95f
+        }
+        displayColor = baseColor.copy(alpha = baseColor.alpha * stateAlpha * wallpaperAlpha * style.opacity)
+        val surface = MaterialTheme.colorScheme.surface
+        val baseTextColor = remember(style.cardInk, displayColor, surface) {
+            style.cardInk?.let { Color(it) }
+                ?: contentColorForBackground(displayColor.compositeOver(surface))
+        }
+        val textAlpha = when {
+            !shouldShowThisWeek -> 0.42f
+            isPast -> 0.58f
+            else -> 1f
+        }
+        textColor = baseTextColor.copy(alpha = baseTextColor.alpha * textAlpha)
+        precomputedVisual = null
     }
 
-    val wallpaperAlpha = if (LocalWallpaperEnabled.current) 0.88f else 1f
-    val stateAlpha = when {
-        !shouldShowThisWeek -> 0.18f
-        isPast -> 0.42f
-        isOngoing -> 1f
-        else -> 0.95f
+    val fieldStyle = preparedStyle?.effectiveFieldStyle ?: remember(style) {
+        style.copy(
+            fieldStyles = style.fieldStyles.mapValues { (_, f) ->
+                f.copy(
+                    fontSizeSp = f.fontSizeSp * style.textScale,
+                    horizontalAlignment = if (style.centerX) {
+                        CourseCardHorizontalAlignment.CENTER
+                    } else {
+                        f.horizontalAlignment
+                    },
+                )
+            }
+        )
     }
-    val displayColor = baseColor.copy(alpha = baseColor.alpha * stateAlpha * wallpaperAlpha * style.opacity)
-    val baseTextColor = style.cardInk?.let { Color(it) }
-        ?: contentColorForBackground(displayColor.compositeOver(MaterialTheme.colorScheme.surface))
-    val textAlpha = when {
-        !shouldShowThisWeek -> 0.42f
-        isPast -> 0.58f
-        else -> 1f
+
+    val outlineModifier = if (style.outline != 0) {
+        val outlineColor = textColor.copy(alpha = .8f)
+        Modifier.drawWithCache {
+            val dash = if (style.outline == 2) {
+                PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 3.dp.toPx()))
+            } else null
+            val corner = CornerRadius(style.cornerRadiusDp.dp.toPx())
+            val stroke = Stroke(2.dp.toPx(), pathEffect = dash)
+            onDrawWithContent {
+                drawContent()
+                drawRoundRect(outlineColor, cornerRadius = corner, style = stroke)
+            }
+        }
+    } else {
+        Modifier
     }
-    val textColor = baseTextColor.copy(alpha = baseTextColor.alpha * textAlpha)
-    val haptic = LocalHapticFeedback.current
-    var cellPositionY by remember { mutableStateOf(0f) }
-    var cellCenterX by remember { mutableStateOf(0f) }
+
+    val borderModifier = if (isOngoing) {
+        Modifier.border(
+            width = 2.dp,
+            color = MaterialTheme.colorScheme.primary,
+            shape = cardShape
+        )
+    } else {
+        Modifier
+    }
+
+    val clickModifier = if (onCourseLongClick != null) {
+        val haptic = LocalHapticFeedback.current
+        val anchorCoords = remember { FloatArray(2) }
+        Modifier
+            .onGloballyPositioned { coordinates ->
+                val bounds = coordinates.boundsInRoot()
+                anchorCoords[0] = bounds.top
+                anchorCoords[1] = bounds.center.x
+            }
+            .combinedClickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = androidx.compose.material3.ripple(),
+                onClick = { onCourseClick(course) },
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onCourseLongClick(course, anchorCoords[0], anchorCoords[1])
+                },
+                onClickLabel = "查看详情"
+            )
+    } else {
+        Modifier.combinedClickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = androidx.compose.material3.ripple(),
+            onClick = { onCourseClick(course) },
+            onLongClick = null,
+            onClickLabel = "查看详情"
+        )
+    }
+
+    val startLabel = precomputedStartLabel ?: remember(timing.start) {
+        timing.start?.toString()?.take(5)
+    }
 
     Box(
         modifier = modifier
@@ -110,41 +208,9 @@ fun CourseCardCell(
             .padding(style.marginDp.dp)
             .clip(cardShape)
             .background(displayColor)
-            .drawWithContent {
-                drawContent()
-                if (style.outline != 0) {
-                    val dash = if (style.outline == 2) androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 3.dp.toPx())) else null
-                    drawRoundRect(textColor.copy(alpha = .8f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(style.cornerRadiusDp.dp.toPx()),
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx(), pathEffect = dash))
-                }
-            }
-            .then(
-                if (isOngoing) {
-                    Modifier.border(
-                        width = 2.dp,
-                        color = MaterialTheme.colorScheme.primary,
-                        shape = cardShape
-                    )
-                } else {
-                    Modifier
-                }
-            )
-            .onGloballyPositioned { coordinates ->
-                if (onCourseLongClick == null) return@onGloballyPositioned
-                val bounds = coordinates.boundsInRoot()
-                cellPositionY = bounds.top
-                cellCenterX = bounds.center.x
-            }
-            .combinedClickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = androidx.compose.material3.ripple(),
-                onClick = { onCourseClick(course) },
-                onLongClick = onCourseLongClick?.let { {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    it(course, cellPositionY, cellCenterX)
-                } },
-                onClickLabel = "查看详情"
-            )
+            .then(outlineModifier)
+            .then(borderModifier)
+            .then(clickModifier)
             .semantics {
                 contentDescription = buildString {
                     append(course.courseName)
@@ -175,40 +241,43 @@ fun CourseCardCell(
             .padding(horizontal = style.horizontalPaddingDp.dp, vertical = style.verticalPaddingDp.dp),
         contentAlignment = Alignment.TopStart
     ) {
-        Row(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(end = 2.dp, top = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            if (adjustmentInfo != null) {
-                Text(
-                    text = "⟳",
-                    fontSize = 10.sp,
-                    color = textColor.copy(alpha = 0.4f)
-                )
-            }
-            if (isOngoing) {
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary)
-                )
+        if (adjustmentInfo != null || isOngoing) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(end = 2.dp, top = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                if (adjustmentInfo != null) {
+                    Text(
+                        text = "⟳",
+                        fontSize = 10.sp,
+                        color = textColor.copy(alpha = 0.4f)
+                    )
+                }
+                if (isOngoing) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .background(MaterialTheme.colorScheme.primary, CircleShape)
+                    )
+                }
             }
         }
 
         CourseCardFields(
             course = course,
-            startLabel = timing.start?.toString()?.take(5),
-            style = style.copy(fieldStyles = style.fieldStyles.mapValues { (_, f) -> f.copy(
-                fontSizeSp = f.fontSizeSp * style.textScale,
-                horizontalAlignment = if (style.centerX) com.wind.ggbond.classtime.data.model.CourseCardHorizontalAlignment.CENTER else f.horizontalAlignment) }),
+            startLabel = startLabel,
+            style = fieldStyle,
             mode = CourseCardMode.GRID,
             color = textColor,
             background = displayColor,
             modifier = Modifier.fillMaxWidth().fillMaxHeight(),
             gridPresentation = true,
+            preparedVisual = precomputedVisual,
+            preparedLocationShape = preparedStyle?.locationShape,
+            preparedFontFamily = preparedStyle?.fontFamily,
+            preparedEllipsisLayout = preparedStyle?.ellipsisLayout,
         )
     }
 }

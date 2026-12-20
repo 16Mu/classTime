@@ -185,7 +185,7 @@ class WallpaperRenderingTest {
             }
         }
         for (day in 1..7) {
-            compose.onAllNodesWithText(DateUtils.getDayOfWeekShortName(day), useUnmergedTree = true).assertCountEquals(2)
+            compose.onAllNodesWithText(DateUtils.getDayOfWeekShortName(day), useUnmergedTree = true).assertCountEquals(1)
         }
         val titles = compose.onAllNodesWithText(course.courseName, useUnmergedTree = true)
         titles.assertCountEquals(7)

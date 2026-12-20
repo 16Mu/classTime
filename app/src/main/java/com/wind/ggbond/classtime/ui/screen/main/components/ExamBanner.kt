@@ -9,11 +9,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wind.ggbond.classtime.data.local.entity.Exam
@@ -145,11 +145,11 @@ private fun ExamBannerContent(
         Box(
             modifier = Modifier.fillMaxSize()
         ) {
-            // 跑马灯文本
+            // 跑马灯文本：使用 graphicsLayer 平移避免每帧触发布局阶段重排
             Row(
                 modifier = Modifier
                     .fillMaxHeight()
-                    .offset { IntOffset(marqueeOffset.toInt(), 0) }
+                    .graphicsLayer { translationX = marqueeOffset }
                     .padding(vertical = 2.dp, horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -164,9 +164,9 @@ private fun ExamBannerContent(
                         maxLines = 1,
                         softWrap = false,
                         fontWeight = FontWeight.Medium,
-                        modifier = Modifier.onGloballyPositioned { coordinates ->
-                            if (textWidth == 0f) {
-                                textWidth = coordinates.size.width.toFloat()
+                        modifier = Modifier.onSizeChanged { size ->
+                            if (textWidth == 0f && size.width > 0) {
+                                textWidth = size.width.toFloat()
                             }
                         }
                     )

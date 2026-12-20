@@ -1,5 +1,6 @@
 package com.wind.ggbond.classtime.data.local.entity
 
+import androidx.compose.runtime.Immutable
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.PrimaryKey
@@ -24,6 +25,7 @@ import com.wind.ggbond.classtime.data.local.converter.Converters
         androidx.room.Index(value = ["scheduleId", "dayOfWeek", "startSection"])
     ]
 )
+@Immutable
 @TypeConverters(Converters::class)
 data class Course(
     @PrimaryKey(autoGenerate = true)

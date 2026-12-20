@@ -10,6 +10,6 @@ class WeekOverviewWidgetReceiver : BaseWidgetReceiver() {
     override val refreshAction: String = ACTION_REFRESH_WIDGET
 
     companion object {
-        val ACTION_REFRESH_WIDGET = "${BuildConfig.APPLICATION_ID}.ACTION_REFRESH_WEEK_OVERVIEW_WIDGET"
+        const val ACTION_REFRESH_WIDGET = BuildConfig.APPLICATION_ID + ".ACTION_REFRESH_WEEK_OVERVIEW_WIDGET"
     }
 }

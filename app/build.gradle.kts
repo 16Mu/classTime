@@ -21,19 +21,26 @@ plugins {
 }
 
 private val releaseApplicationId = "com.wind_ggbd.classtime"
-private val configuredBuildInstant = Instant.now()
-private val configuredBuildTime = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.ROOT)
-    .withZone(ZoneId.of("Asia/Shanghai"))
-    .format(configuredBuildInstant)
+private val buildInstant = Instant.now()
+private val buildZone = ZoneId.of("Asia/Shanghai")
+private val buildTimeText = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.ROOT)
+    .withZone(buildZone)
+    .format(buildInstant)
+private val buildTimestamp = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.ROOT)
+    .withZone(buildZone)
+    .format(buildInstant)
 private val buildSuffixAlphabet = "abcdefghijklmnopqrstuvwxyz0123456789"
 private val buildSuffixRandom = SecureRandom()
 private val buildSuffix = buildString(4) {
     repeat(4) { append(buildSuffixAlphabet[buildSuffixRandom.nextInt(buildSuffixAlphabet.length)]) }
 }
 private val buildDate = DateTimeFormatter.ofPattern("yyMMdd", Locale.ROOT)
-    .withZone(ZoneId.of("Asia/Shanghai"))
-    .format(configuredBuildInstant)
+    .withZone(buildZone)
+    .format(buildInstant)
 private val buildVersionName = "0.1.0.$buildDate-$buildSuffix"
+check(buildVersionName.matches(Regex("^0\\.1\\.0\\.\\d{6}-[a-z0-9]{4}$"))) {
+    "Generated app version does not match the 0.x build format"
+}
 
 private val releaseVersionProperties = Properties().apply {
     val file = rootProject.file("release-version.properties")
@@ -51,15 +58,28 @@ private val signingHome = System.getenv("USERPROFILE")?.takeIf { it.isNotBlank()
 private val externalKeystorePropertiesFile = File(signingHome, ".classtime/signing/key.properties")
 private val keystorePropertiesFile = externalKeystorePropertiesFile
 
-abstract class RecordBuildTime : DefaultTask() {
+abstract class RecordBuildInfo : DefaultTask() {
+    @get:Input abstract val applicationId: Property<String>
+    @get:Input abstract val versionName: Property<String>
+    @get:Input abstract val versionCode: Property<Int>
+    @get:Input abstract val buildTime: Property<String>
     @get:OutputDirectory abstract val directory: DirectoryProperty
-    @get:Input abstract val timestamp: Property<String>
 
-    @TaskAction fun writeBuildTime() {
-        directory.file("build-time.txt").get().asFile.apply {
-            parentFile.mkdirs()
-            writeText(timestamp.get())
-        }
+    @TaskAction fun writeBuildInfo() {
+        val output = directory.get().asFile.apply { mkdirs() }
+        val timestamp = buildTime.get()
+        output.resolve("build-time.txt").writeText(timestamp)
+        output.resolve("build-info.json").writeText(
+            """
+            {
+              "channel": "v0",
+              "packageName": "${applicationId.get()}",
+              "versionName": "${versionName.get()}",
+              "versionCode": ${versionCode.get()},
+              "buildTime": "$timestamp"
+            }
+            """.trimIndent() + "\n"
+        )
     }
 }
 
@@ -95,12 +115,12 @@ android {
         applicationId = releaseApplicationId
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
+        versionCode = releaseVersionCode
         versionName = buildVersionName
         buildConfigField("String", "RELEASE_BUILD_DATE", "\"${buildDate}\"")
         buildConfigField("String", "RELEASE_BUILD_SUFFIX", "\"${buildSuffix}\"")
-        buildConfigField("String", "BUILD_TIME", "\"$configuredBuildTime\"")
-        buildConfigField("String", "BUILD_INSTANT", "\"$configuredBuildInstant\"")
+        buildConfigField("String", "BUILD_TIME", "\"$buildTimestamp\"")
+        buildConfigField("String", "BUILD_INSTANT", "\"$buildInstant\"")
         buildConfigField("String", "RELEASE_APPLICATION_ID", "\"$releaseApplicationId\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -112,7 +132,6 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
-            versionNameSuffix = "-debug"
         }
         release {
             isMinifyEnabled = true
@@ -165,20 +184,24 @@ android {
     }
 }
 
+composeCompiler {
+    stabilityConfigurationFiles.add(layout.projectDirectory.file("compose_stability_config.conf"))
+}
+
 androidComponents.onVariants { variant ->
     if (variant.name == "release") {
         variant.outputs.forEach { output -> output.versionCode.set(releaseVersionCode) }
     }
     val name = variant.name.replaceFirstChar { it.uppercaseChar() }
-    val record = tasks.register<RecordBuildTime>("record${name}BuildTime") {
-        timestamp.set(configuredBuildTime)
-        directory.set(layout.buildDirectory.dir("generated/build-time/${variant.name}"))
+    val record = tasks.register<RecordBuildInfo>("record${name}BuildInfo") {
+        applicationId.set(variant.applicationId)
+        versionName.set(buildVersionName)
+        versionCode.set(releaseVersionCode)
+        buildTime.set(buildTimeText)
+        directory.set(layout.buildDirectory.dir("generated/build-info/${variant.name}"))
         outputs.upToDateWhen { false }
-        mustRunAfter(tasks.matching {
-            it.name in setOf("process${name}Resources", "dexBuilder${name}", "merge${name}ProjectDex", "minify${name}WithR8")
-        })
     }
-    variant.sources.assets?.addGeneratedSourceDirectory(record, RecordBuildTime::directory)
+    variant.sources.assets?.addGeneratedSourceDirectory(record, RecordBuildInfo::directory)
 }
 
 tasks.register("packageClasstimeRelease") {
@@ -207,7 +230,7 @@ tasks.register("packageClasstimeRelease") {
             "updateLog" to "时课 v0.1 预览版本",
             "forceUpdate" to false,
             "minSupportVersion" to "0.1.0",
-            "publishTime" to configuredBuildTime,
+            "publishTime" to buildTimeText,
             "sha256" to sha256,
         )
         val metadataJson = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(metadata))
@@ -228,6 +251,7 @@ dependencies {
     
     // SplashScreen API
     implementation("androidx.core:core-splashscreen:1.0.1")
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     
     // Compose - 更新到支持 SharedTransitionLayout 的版本
     implementation(platform("androidx.compose:compose-bom:2024.10.01"))

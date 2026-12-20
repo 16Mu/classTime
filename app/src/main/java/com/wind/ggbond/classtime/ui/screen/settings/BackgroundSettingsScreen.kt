@@ -788,7 +788,7 @@ private fun WallpaperEffectCard(
                     )
                     .testTag("appearance-wallpaper-preview"),
             ) {
-                WallpaperLayer(selected)
+                WallpaperLayer(selected, livePreview = true)
             }
 
             WallpaperSlider(

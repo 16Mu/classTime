@@ -31,15 +31,27 @@ internal class TimetableResolver(
     fun weekNumber(date: LocalDate) = timetableWeek(schedule.startDate, date)
     fun times(date: LocalDate): List<ClassTime> = TimetableTimes.forDate(baseTimes, periods, date).values.sortedBy { it.sectionNumber }
 
-    fun week(week: Int): List<ResolvedCourse> {
-        if (week !in 1..schedule.totalWeeks) return emptyList()
+    internal data class ResolvedWeek(
+        val weekDates: List<LocalDate>,
+        val timesByDay: Map<Int, List<ClassTime>>,
+        val courses: List<ResolvedCourse>,
+    )
+
+    fun weekWithTimes(week: Int): ResolvedWeek {
+        if (week !in 1..schedule.totalWeeks) {
+            return ResolvedWeek(emptyList(), emptyMap(), emptyList())
+        }
         val monday = DateUtils.getMondayOfWeek(schedule.startDate, week)
-        val byDay = (1..7).associateWith { times(monday.plusDays(it - 1L)) }
-        return CourseOccurrences.inWeek(courses, adjustments, week).map { entry ->
+        val dates = (0..6).map { monday.plusDays(it.toLong()) }
+        val byDay = (1..7).associateWith { day -> times(dates[day - 1]) }
+        val resolved = CourseOccurrences.inWeek(courses, adjustments, week).map { entry ->
             ResolvedCourse(entry, week, courseTiming(entry.course, week, schedule.startDate, byDay.getValue(entry.course.dayOfWeek)))
         }.filter { !it.date.isBefore(schedule.startDate) }
             .sortedWith(compareBy({ it.date }, { it.timing.start ?: LocalTime.MAX }, { it.course.startSection }, { it.course.id }))
+        return ResolvedWeek(dates, byDay, resolved)
     }
+
+    fun week(week: Int): List<ResolvedCourse> = weekWithTimes(week).courses
 
     fun day(date: LocalDate): List<ResolvedCourse> = week(weekNumber(date)).filter { it.date == date }
 

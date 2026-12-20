@@ -11,8 +11,8 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.compose
 import androidx.work.*
-import com.wind.ggbond.classtime.R
 import com.wind.ggbond.classtime.BuildConfig
+import com.wind.ggbond.classtime.R
 import com.wind.ggbond.classtime.service.contract.IWidgetRefresher
 import com.wind.ggbond.classtime.util.AppLogger
 import kotlinx.coroutines.*
@@ -26,8 +26,9 @@ object WidgetRefreshHelper : IWidgetRefresher {
         WeekGridViewWidgetReceiver::class.java, LargeTodayCourseWidgetProvider::class.java,
         TomorrowCourseWidgetReceiver::class.java, CompactListViewWidgetReceiver::class.java, WeekOverviewWidgetReceiver::class.java)
     private const val PERIODIC = "widget_periodic_refresh"
-    internal val CLOCK_ACTION = "${BuildConfig.APPLICATION_ID}.WIDGET_CLOCK"
-    internal val MINUTE_ACTION = "${BuildConfig.APPLICATION_ID}.WIDGET_PROGRESS"
+    internal const val CLOCK_ACTION = BuildConfig.APPLICATION_ID + ".WIDGET_CLOCK"
+    // 沿用旧 PendingIntent action，升级后可取消设备上已排入的分钟闹钟。
+    internal const val MINUTE_ACTION = BuildConfig.APPLICATION_ID + ".WIDGET_PROGRESS"
     private val clockLock = Mutex()
 
     override fun hasActiveWidgets(context: Context): Boolean = providers.any {

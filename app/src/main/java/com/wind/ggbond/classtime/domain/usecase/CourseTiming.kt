@@ -1,5 +1,6 @@
 package com.wind.ggbond.classtime.domain.usecase
 
+import androidx.compose.runtime.Immutable
 import com.wind.ggbond.classtime.data.local.entity.ClassTime
 import com.wind.ggbond.classtime.data.local.entity.Course
 import com.wind.ggbond.classtime.domain.transfer.TimetableTimes
@@ -11,6 +12,7 @@ import java.time.temporal.ChronoUnit
 
 enum class CoursePhase { UNSCHEDULED, UPCOMING, ONGOING, FINISHED }
 
+@Immutable
 data class CourseTiming(val date: LocalDate?, val start: LocalTime?, val end: LocalTime?) {
     fun phase(now: LocalDateTime): CoursePhase {
         if (date == null || start == null || end == null || end <= start) return CoursePhase.UNSCHEDULED

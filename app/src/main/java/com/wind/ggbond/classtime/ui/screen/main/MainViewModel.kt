@@ -78,10 +78,11 @@ class MainViewModel @Inject constructor(
         exams.asSequence()
             .filter { it.courseId in courseIds && it.dayOfWeek != null && it.startSection != null }
             .groupBy(Exam::weekNumber)
-    }.catch { error ->
-        AppLogger.e(TAG, "读取课表考试失败", error)
-        emit(emptyMap())
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default)
+        .catch { error ->
+            AppLogger.e(TAG, "读取课表考试失败", error)
+            emit(emptyMap())
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     fun isAdjustedCourse(courseId: Long, weekNumber: Int, dayOfWeek: Int, startSection: Int): CourseAdjustment? {
         val key = "${courseId}_${weekNumber}_${dayOfWeek}_${startSection}"
@@ -115,12 +116,29 @@ class MainViewModel @Inject constructor(
     
     internal val timetable = combine(_courses, _adjustments, _currentSchedule, classTimes) { courses, changes, schedule, times ->
         schedule?.let { com.wind.ggbond.classtime.domain.usecase.TimetableResolver(it, courses, changes, times) }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    val weekCourses = timetable.map { resolver ->
-        (1..(resolver?.schedule?.totalWeeks ?: 0)).associateWith { week ->
-            resolver!!.week(week).map { it.course }.groupBy(Course::dayOfWeek)
+    internal val weekPages: StateFlow<Map<Int, WeekPageModel>> = combine(
+        timetable,
+        classTimes,
+        examsByWeek,
+    ) { resolver, times, examsMap ->
+        val total = resolver?.schedule?.totalWeeks ?: 0
+        if (resolver == null || total <= 0) {
+            emptyMap()
+        } else {
+            HashMap<Int, WeekPageModel>(total * 2).apply {
+                for (week in 1..total) {
+                    put(week, WeekPageModel.build(week, resolver, times, examsMap[week].orEmpty()))
+                }
+            }
         }
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    val weekCourses: StateFlow<Map<Int, Map<Int, List<Course>>>> = weekPages.map { pages ->
+        pages.mapValues { (_, page) -> page.coursesByDay }
     }.flowOn(kotlinx.coroutines.Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
@@ -136,18 +154,6 @@ class MainViewModel @Inject constructor(
     init {
         loadCurrentSchedule()
         loadDisplayMode()
-        
-        viewModelScope.launch {
-            _currentSchedule.first { it != null }
-            _courses.first { it.isNotEmpty() }
-            
-            val currentWeek = _currentWeekNumber.value
-            AppLogger.d(TAG, "ViewModel初始化：开始预加载周次 $currentWeek 及相邻周")
-            
-            courseUseCase.preloadAdjacentWeeks(_courses.value, currentWeek, _currentSchedule.value?.totalWeeks ?: 20)
-            
-            AppLogger.d(TAG, "ViewModel初始化：预加载完成")
-        }
     }
     
     private fun loadCurrentSchedule() {
@@ -201,18 +207,12 @@ class MainViewModel @Inject constructor(
         courseUseCase.clearCache()
         
         courseLoadJob = viewModelScope.launch {
-            AppLogger.d(TAG, "开始加载课表 ID=$scheduleId 的课程")
+            if (com.wind.ggbond.classtime.BuildConfig.DEBUG) {
+                AppLogger.d(TAG, "开始加载课表 ID=$scheduleId 的课程")
+            }
             courseUseCase.getCoursesBySchedule(scheduleId).collect { courseList ->
-                AppLogger.d(TAG, "✓ 加载到 ${courseList.size} 门课程")
-                courseList.forEachIndexed { index, course ->
-                    AppLogger.d(TAG, "课程$index: ${course.courseName} (星期${course.dayOfWeek}, 第${course.startSection}节, 周次${course.weeks}, 周次类型=${course.weeks::class.simpleName})")
-                    if (course.weeks.isNotEmpty()) {
-                        val firstWeek = course.weeks.first()
-                        AppLogger.d(TAG, "  └─ 第一周: $firstWeek (类型: ${firstWeek::class.simpleName})")
-                        if (firstWeek is String) {
-                            AppLogger.w(TAG, "  ⚠️ 周次数据类型错误：期望Int，实际String")
-                        }
-                    }
+                if (com.wind.ggbond.classtime.BuildConfig.DEBUG) {
+                    AppLogger.d(TAG, "✓ 加载到 ${courseList.size} 门课程")
                 }
                 _courses.value = courseList
                 courseUseCase.clearCache()
@@ -221,25 +221,12 @@ class MainViewModel @Inject constructor(
         
         adjustmentLoadJob = viewModelScope.launch {
             adjustmentUseCase.getAdjustmentsBySchedule(scheduleId).collect { adjustmentList ->
-                AppLogger.d(TAG, "========== 调课记录更新 ==========")
-                AppLogger.d(TAG, "✓ 加载到 ${adjustmentList.size} 条调课记录")
-                
-                adjustmentList.forEachIndexed { index, adj ->
-                    AppLogger.d(TAG, "调课记录 ${index + 1}:")
-                    AppLogger.d(TAG, "  ID=${adj.id}, 课程ID=${adj.originalCourseId}")
-                    AppLogger.d(TAG, "  原始: 第${adj.originalWeekNumber}周 ${DateUtils.getDayOfWeekName(adj.originalDayOfWeek)} 第${adj.originalStartSection}节")
-                    AppLogger.d(TAG, "  调整: 第${adj.newWeekNumber}周 ${DateUtils.getDayOfWeekName(adj.newDayOfWeek)} 第${adj.newStartSection}节")
-                    AppLogger.d(TAG, "  原因: ${adj.reason}")
+                if (com.wind.ggbond.classtime.BuildConfig.DEBUG) {
+                    AppLogger.d(TAG, "✓ 加载到 ${adjustmentList.size} 条调课记录")
                 }
-                
                 _adjustments.value = adjustmentList
-                
-                val map = adjustmentUseCase.buildAdjustmentMap(adjustmentList)
-                _adjustmentMap.value = map
-                
-                AppLogger.d(TAG, "调课数据更新，清除所有缓存")
+                _adjustmentMap.value = adjustmentUseCase.buildAdjustmentMap(adjustmentList)
                 courseUseCase.clearCache()
-                AppLogger.d(TAG, "====================================")
             }
         }
     }

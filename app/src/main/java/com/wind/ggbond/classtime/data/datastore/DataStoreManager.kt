@@ -43,6 +43,10 @@ object DataStoreManager {
         val CLASS_DURATION_KEY = intPreferencesKey("class_duration_minutes")
         val MORNING_SECTIONS_KEY = intPreferencesKey("morning_sections")
         val AFTERNOON_SECTIONS_KEY = intPreferencesKey("afternoon_sections")
+        fun morningSectionsKeyForSchedule(scheduleId: Long) =
+            intPreferencesKey("schedule_${scheduleId}_morning_sections")
+        fun afternoonSectionsKeyForSchedule(scheduleId: Long) =
+            intPreferencesKey("schedule_${scheduleId}_afternoon_sections")
         val VIEW_MODE_KEY = intPreferencesKey("timetable_view_mode")
         val DISPLAY_MODE_KEY = booleanPreferencesKey("display_mode_adaptive")
         

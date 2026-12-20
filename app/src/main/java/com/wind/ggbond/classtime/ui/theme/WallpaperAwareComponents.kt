@@ -31,4 +31,4 @@ fun WallpaperAwareSurface(
 
 @Composable
 fun Modifier.wallpaperAwareBackground(color: Color): Modifier =
-    background(if (LocalWallpaperEnabled.current) Color.Transparent else color)
+    if (LocalWallpaperEnabled.current) this else background(color)

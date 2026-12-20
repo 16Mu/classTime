@@ -185,6 +185,8 @@ skills/
 # 指令文件
 *.md
 !README.md
+!LEGACY_JSON_FORMAT.md
+!MIGRATION_NOTES.md
 !CHANGELOG.md
 !docs/wallpaper-theme.md
 !docs/live-course-notifications.md

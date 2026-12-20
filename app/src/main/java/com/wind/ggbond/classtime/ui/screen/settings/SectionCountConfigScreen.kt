@@ -36,6 +36,7 @@ fun SectionCountConfigScreen(
     val showAfternoonSectionsDialog by viewModel.showAfternoonSectionsDialog.collectAsState()
     val displayMode by viewModel.displayMode.collectAsState()
     val focus by settings.compactModeEnabled.collectAsState()
+    val currentSchedule by viewModel.currentSchedule.collectAsState()
     val maxCourseSection by viewModel.maxCourseSection.collectAsState()
     val sectionWarning by viewModel.sectionWarning.collectAsState()
     val haptic = rememberAppHapticFeedback()
@@ -84,7 +85,7 @@ fun SectionCountConfigScreen(
             }
             item {
                 Text(
-                    "每天节次",
+                    currentSchedule?.name?.let { "$it · 每天节次" } ?: "每天节次",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,

@@ -52,22 +52,42 @@ class CourseCardStyleRepository private constructor(
         }
     }
 
+    private data class RawCardStylePrefs(
+        val grid: String?,
+        val scroll: String?,
+        val hasScrollingGrid: Boolean,
+        val scrollingGrid: String?,
+        val focus: String?,
+    )
+
     val styles: Flow<TimetableCardStyles> = dataStore.data
         .map { preferences ->
-            fun decode(mode: CourseCardMode) = CourseCardStyleCodec.decode(preferences[key(mode)], mode)
-            val grid = decode(CourseCardMode.GRID)
+            RawCardStylePrefs(
+                grid = preferences[key(CourseCardMode.GRID)],
+                scroll = preferences[key(CourseCardMode.SCROLL)],
+                hasScrollingGrid = preferences.contains(key(CourseCardMode.GRID_SCROLL)),
+                scrollingGrid = preferences[key(CourseCardMode.GRID_SCROLL)],
+                focus = preferences[key(CourseCardMode.FOCUS)],
+            )
+        }
+        .distinctUntilChanged()
+        .map { raw ->
+            val grid = CourseCardStyleCodec.decode(raw.grid, CourseCardMode.GRID)
             TimetableCardStyles(
                 grid = grid,
-                scroll = decode(CourseCardMode.SCROLL),
-                scrollingGrid = if (preferences.contains(key(CourseCardMode.GRID_SCROLL)))
-                    decode(CourseCardMode.GRID_SCROLL) else grid,
-                focus = decode(CourseCardMode.FOCUS),
+                scroll = CourseCardStyleCodec.decode(raw.scroll, CourseCardMode.SCROLL),
+                scrollingGrid = if (raw.hasScrollingGrid) {
+                    CourseCardStyleCodec.decode(raw.scrollingGrid, CourseCardMode.GRID_SCROLL)
+                } else grid,
+                focus = CourseCardStyleCodec.decode(raw.focus, CourseCardMode.FOCUS),
             )
         }
         .distinctUntilChanged()
 
     val widths: Flow<Map<Long, CourseCardWidth>> = dataStore.data
-        .map { decodeWidths(it[widthsKey]) }
+        .map { it[widthsKey] }
+        .distinctUntilChanged()
+        .map(::decodeWidths)
         .distinctUntilChanged()
 
     suspend fun saveWidth(courseId: Long, width: CourseCardWidth) {
@@ -81,8 +101,7 @@ class CourseCardStyleRepository private constructor(
 
     private fun decodeWidths(value: String?): Map<Long, CourseCardWidth> {
         if (value.isNullOrBlank()) return emptyMap()
-        val type = object : TypeToken<Map<Long, CourseCardWidth>>() {}.type
-        return runCatching { gson.fromJson<Map<Long, CourseCardWidth>>(value, type).mapValues { it.value.normalized() } }
+        return runCatching { gson.fromJson<Map<Long, CourseCardWidth>>(value, widthMapType).mapValues { it.value.normalized() } }
             .getOrDefault(emptyMap())
     }
 
@@ -120,6 +139,7 @@ class CourseCardStyleRepository private constructor(
 
     companion object {
         private val gson = Gson()
+        private val widthMapType = object : TypeToken<Map<Long, CourseCardWidth>>() {}.type
         private val widthsKey = stringPreferencesKey("timetable_course_card_widths")
         internal fun withDataStore(dataStore: DataStore<Preferences>) = CourseCardStyleRepository(dataStore)
     }

@@ -40,8 +40,8 @@ class CourseReminderReceiver : BroadcastReceiver() {
     }
 
     companion object {
-        internal val ACTION_DUE = "${BuildConfig.APPLICATION_ID}.REMINDER_DUE"
-        internal val ACTION_TEST = "${BuildConfig.APPLICATION_ID}.REMINDER_TEST"
-        internal val ACTION_DISMISS_LIVE = "${BuildConfig.APPLICATION_ID}.REMINDER_DISMISS_LIVE"
+        internal const val ACTION_DUE = BuildConfig.APPLICATION_ID + ".REMINDER_DUE"
+        internal const val ACTION_TEST = BuildConfig.APPLICATION_ID + ".REMINDER_TEST"
+        internal const val ACTION_DISMISS_LIVE = BuildConfig.APPLICATION_ID + ".REMINDER_DISMISS_LIVE"
     }
 }

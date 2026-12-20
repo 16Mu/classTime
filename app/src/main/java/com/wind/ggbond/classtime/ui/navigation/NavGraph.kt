@@ -12,13 +12,11 @@ import androidx.navigation.navArgument
 import com.wind.ggbond.classtime.ui.screen.main.MainScreen
 
 /**
- * 应用导航图（支持共享元素转场 + 底部Tab导航）
+ * 应用导航图（底部 Tab 导航与二级页面水平转场）
  */
-@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun NavGraph(
     navController: NavHostController,
-    sharedTransitionScope: SharedTransitionScope,
     startDestination: String = BottomNavItem.Schedule.route
 ) {
     NavHost(

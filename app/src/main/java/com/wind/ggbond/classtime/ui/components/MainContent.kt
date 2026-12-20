@@ -2,8 +2,6 @@ package com.wind.ggbond.classtime.ui.components
 
 import android.app.Activity
 import android.content.Intent
-import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -72,7 +70,6 @@ fun MainContent(
     }
 }
 
-@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun SuccessContent(
     backgroundThemeManager: BackgroundThemeManager,
@@ -84,6 +81,7 @@ private fun SuccessContent(
 ) {
     val uiState by mainViewModel.uiState.collectAsState()
     val library by backgroundThemeManager.wallpapers.collectAsState(initial = WallpaperLibrary())
+    val isPreviewing by backgroundThemeManager.isPreviewing.collectAsState()
     val courses by appearance.courses.collectAsState()
     val courseTheme = library.courseTheme(courses.firstOrNull()?.scheduleId ?: 0L)
     val courseColors = remember(courses, courseTheme) {
@@ -130,71 +128,77 @@ private fun SuccessContent(
         }
     }
 
-    SharedTransitionLayout {
-        val navController = rememberNavController()
+    val navController = rememberNavController()
 
-        // 深链消费：以 Intent 实例为 key（onNewIntent 会产生新实例），
-        // 并用 rememberSaveable 标记启动 Intent 已消费，避免 Activity 重建后重复导航。
-        val activity = LocalContext.current as? Activity
-        val isLaunchIntent = intent != null && intent === activity?.intent
-        var launchIntentConsumed by rememberSaveable { mutableStateOf(false) }
+    // 深链消费：以 Intent 实例为 key（onNewIntent 会产生新实例），
+    // 并用 rememberSaveable 标记启动 Intent 已消费，避免 Activity 重建后重复导航。
+    val activity = LocalContext.current as? Activity
+    val isLaunchIntent = intent != null && intent === activity?.intent
+    var launchIntentConsumed by rememberSaveable { mutableStateOf(false) }
 
-        LaunchedEffect(intent) {
-            val currentIntent = intent ?: return@LaunchedEffect
-            if (isLaunchIntent) {
-                if (launchIntentConsumed) return@LaunchedEffect
-                launchIntentConsumed = true
-            }
-            val openAdjustmentManagement = currentIntent.getBooleanExtra("openAdjustmentManagement", false)
-            if (openAdjustmentManagement) {
-                navController.navigate(Screen.AdjustmentManagement.route)
-            }
-            val courseIdFromExtra = currentIntent.getLongExtra("courseId", 0L)
-            if (courseIdFromExtra > 0L) {
-                navController.navigate(Screen.CourseDetail.createRoute(courseIdFromExtra))
-            } else {
-                val data = currentIntent.data
-                if (data != null && data.scheme == "classtime" && data.host == "course") {
-                    val courseIdFromUri = data.lastPathSegment?.toLongOrNull() ?: 0L
-                    if (courseIdFromUri > 0L) {
-                        navController.navigate(Screen.CourseDetail.createRoute(courseIdFromUri))
-                    }
+    LaunchedEffect(intent) {
+        val currentIntent = intent ?: return@LaunchedEffect
+        if (isLaunchIntent) {
+            if (launchIntentConsumed) return@LaunchedEffect
+            launchIntentConsumed = true
+        }
+        val openAdjustmentManagement = currentIntent.getBooleanExtra("openAdjustmentManagement", false)
+        if (openAdjustmentManagement) {
+            navController.navigate(Screen.AdjustmentManagement.route)
+        }
+        val courseIdFromExtra = currentIntent.getLongExtra("courseId", 0L)
+        if (courseIdFromExtra > 0L) {
+            navController.navigate(Screen.CourseDetail.createRoute(courseIdFromExtra))
+        } else {
+            val data = currentIntent.data
+            if (data != null && data.scheme == "classtime" && data.host == "course") {
+                val courseIdFromUri = data.lastPathSegment?.toLongOrNull() ?: 0L
+                if (courseIdFromUri > 0L) {
+                    navController.navigate(Screen.CourseDetail.createRoute(courseIdFromUri))
                 }
             }
         }
+    }
 
-        val navBackStackEntry by navController.currentBackStackEntryAsState()
-        val currentRoute = navBackStackEntry?.destination?.route
-        val showBottomBar = currentRoute in BottomNavItem.routes
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = navBackStackEntry?.destination?.route
+    val showBottomBar = currentRoute in BottomNavItem.routes
 
-        val isSchedule = currentRoute == BottomNavItem.Schedule.route || currentRoute == Screen.Main.route
-        val visibleWallpaper = library.active?.takeIf { !it.timetableOnly || isSchedule }
-        val immersive = visibleWallpaper != null
-        val seed = library.active?.seedColor
-        val theme = remember(seed, darkTheme) {
-            seed?.let { backgroundThemeManager.generateColorScheme(it, darkTheme) }
+    val isSchedule = currentRoute == BottomNavItem.Schedule.route || currentRoute == Screen.Main.route
+    val visibleWallpaper = library.active?.takeIf { !it.timetableOnly || isSchedule }
+    val immersive = visibleWallpaper != null
+    val seed = library.active?.seedColor
+    val theme = remember(seed, darkTheme) {
+        seed?.let { backgroundThemeManager.generateColorScheme(it, darkTheme) }
+    }
+    CourseScheduleTheme(darkTheme = darkTheme, customDynamicColorScheme = theme) {
+        val colors = MaterialTheme.colorScheme
+        val effectiveColors = remember(colors, immersive) {
+            if (immersive) colors.copy(background = Color.Transparent) else colors
         }
-        CourseScheduleTheme(darkTheme = darkTheme, customDynamicColorScheme = theme) {
-            val colors = MaterialTheme.colorScheme
-            SystemBarAppearance(systemBarDarkBackground(darkTheme, colors.surface, visibleWallpaper))
-            CompositionLocalProvider(
-                LocalWallpaperEnabled provides immersive,
-                LocalWallpaperLibrary provides library,
-                LocalPaletteCourses provides courses,
-                com.wind.ggbond.classtime.ui.theme.LocalCourseColors provides courseColors,
-                LocalContentColor provides colors.onSurface,
-            ) {
-                Box(Modifier.fillMaxSize().background(colors.background)) {
-                    if (visibleWallpaper != null) WallpaperLayer(visibleWallpaper)
-                    MaterialTheme(colorScheme = if (immersive) colors.copy(background = Color.Transparent) else colors) {
-                        Scaffold(
-                            bottomBar = {
-                                if (showBottomBar) BottomNavigationBar(navController, currentRoute)
-                            },
-                        ) { innerPadding ->
-                            Box(Modifier.padding(innerPadding)) {
-                                NavGraph(navController, this@SharedTransitionLayout)
-                            }
+        SystemBarAppearance(systemBarDarkBackground(darkTheme, colors.surface, visibleWallpaper))
+        CompositionLocalProvider(
+            LocalWallpaperEnabled provides immersive,
+            LocalWallpaperLibrary provides library,
+            LocalPaletteCourses provides courses,
+            com.wind.ggbond.classtime.ui.theme.LocalCourseColors provides courseColors,
+            LocalContentColor provides colors.onSurface,
+        ) {
+            val rootModifier = if (visibleWallpaper == null) {
+                Modifier.fillMaxSize().background(colors.background)
+            } else {
+                Modifier.fillMaxSize()
+            }
+            Box(rootModifier) {
+                if (visibleWallpaper != null) WallpaperLayer(visibleWallpaper, livePreview = isPreviewing)
+                MaterialTheme(colorScheme = effectiveColors) {
+                    Scaffold(
+                        bottomBar = {
+                            if (showBottomBar) BottomNavigationBar(navController, currentRoute)
+                        },
+                    ) { innerPadding ->
+                        Box(Modifier.padding(innerPadding)) {
+                            NavGraph(navController)
                         }
                     }
                 }
