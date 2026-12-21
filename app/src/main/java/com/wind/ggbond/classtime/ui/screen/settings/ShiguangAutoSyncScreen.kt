@@ -12,9 +12,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -29,12 +33,11 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -48,7 +51,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -75,6 +77,12 @@ import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.wind.ggbond.classtime.ui.navigation.Screen
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassAlertDialog
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassDropdownMenu
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelSurface
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelTier
+import com.wind.ggbond.classtime.ui.theme.glass.GlassTopAppBar
+import com.wind.ggbond.classtime.ui.theme.glass.glassOutlinedTextFieldColors
 import com.wind.ggbond.classtime.service.shiguang.ShiguangAutoSyncPreferences
 import com.wind.ggbond.classtime.service.shiguang.ShiguangLoginCredentials
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -114,7 +122,7 @@ internal fun ShiguangAutoSyncScreen(
     }
 
     if (confirmUnbind) {
-        AlertDialog(
+        AppGlassAlertDialog(
             onDismissRequest = { confirmUnbind = false },
             title = { Text("解除教务绑定") },
             text = { Text("将停止自动同步并解除本地绑定，同时清除该校的教务登录态与已保存账号；已导入的课表不会删除。") },
@@ -136,12 +144,13 @@ internal fun ShiguangAutoSyncScreen(
         )
     }
 
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbar) },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        snackbarHost = { SnackbarHost(snackbar, modifier = Modifier.navigationBarsPadding()) },
         topBar = {
-            TopAppBar(
-                colors = com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors(),
-                windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
+            GlassTopAppBar(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                         Text("教务自动同步", fontWeight = FontWeight.SemiBold)
@@ -162,13 +171,20 @@ internal fun ShiguangAutoSyncScreen(
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+            contentPadding = PaddingValues(
+                start = 20.dp,
+                top = 16.dp,
+                end = 20.dp,
+                bottom = 16.dp + navBarBottom,
+            ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                Surface(
+                GlassPanelSurface(
+                    modifier = Modifier.fillMaxWidth(),
                     shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+                    tonalFallbackColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     tonalElevation = 1.dp,
                 ) {
                     Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -219,84 +235,108 @@ internal fun ShiguangAutoSyncScreen(
             }
 
             item { SettingsSectionTitle("同步设置") }
-            if (binding != null) {
-                item {
-                    ListItem(
-                        leadingContent = { Icon(Icons.Outlined.Key, contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary) },
-                        headlineContent = { Text("登录信息") },
-                        supportingContent = { Text(if (binding!!.credentials == null) "未设置" else "已加密保存") },
-                        trailingContent = {
-                            TextButton(onClick = { editCredentials = true }) {
-                                Text(if (binding!!.credentials == null) "设置" else "编辑")
-                            }
-                        },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    )
-                }
-            }
             item {
-                ListItem(
-                    leadingContent = { Icon(Icons.Default.Sync, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-                    headlineContent = { Text("自动同步") },
-                    supportingContent = { Text(if (settings.requiresUserAction) "等待完成教务登录" else "启动课表时自动更新，并按设定间隔后台检查") },
-                    trailingContent = {
-                        Switch(
-                            checked = settings.enabled,
-                            onCheckedChange = viewModel::setEnabled,
-                            modifier = Modifier.semantics { contentDescription = "自动同步" },
-                            enabled = binding != null && !loading,
-                        )
-                    },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
-            }
-            item {
-                ListItem(
-                    leadingContent = { Icon(Icons.Default.Schedule, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-                    headlineContent = { Text("同步间隔") },
-                    supportingContent = { Text("冷启动自动检查（15 分钟内不重复），后台按此间隔兜底") },
-                    trailingContent = {
-                        androidx.compose.foundation.layout.Box {
-                            TextButton(onClick = { intervalExpanded = true }, enabled = binding != null) {
-                                Text(formatSyncInterval(settings.intervalHours))
-                            }
-                            DropdownMenu(expanded = intervalExpanded, onDismissRequest = { intervalExpanded = false }) {
-                                ShiguangAutoSyncPreferences.UI_INTERVALS_HOURS.forEach { hours ->
-                                    DropdownMenuItem(
-                                        text = { Text(formatSyncIntervalOption(hours)) },
-                                        onClick = { intervalExpanded = false; viewModel.setInterval(hours) },
-                                    )
-                                }
-                            }
+                GlassPanelSurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+                    tonalFallbackColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    borderWhenFlat = true,
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        if (binding != null) {
+                            ListItem(
+                                leadingContent = { Icon(Icons.Outlined.Key, contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary) },
+                                headlineContent = { Text("登录信息") },
+                                supportingContent = { Text(if (binding!!.credentials == null) "未设置" else "已加密保存") },
+                                trailingContent = {
+                                    TextButton(onClick = { editCredentials = true }) {
+                                        Text(if (binding!!.credentials == null) "设置" else "编辑")
+                                    }
+                                },
+                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            )
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                thickness = 0.5.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                            )
                         }
-                    },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
-            }
-            item {
-                ListItem(
-                    leadingContent = { Icon(Icons.Default.Tune, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-                    headlineContent = { Text("课程变化通知") },
-                    trailingContent = {
-                        Switch(
-                            checked = settings.notifyChanges,
-                            modifier = Modifier.semantics { contentDescription = "课程变化通知" },
-                            onCheckedChange = { enabled ->
-                                if (enabled && Build.VERSION.SDK_INT >= 33 &&
-                                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-                                ) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                else viewModel.setNotifyChanges(enabled)
+                        ListItem(
+                            leadingContent = { Icon(Icons.Default.Sync, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                            headlineContent = { Text("自动同步") },
+                            supportingContent = { Text(if (settings.requiresUserAction) "等待完成教务登录" else "启动课表时自动更新，并按设定间隔后台检查") },
+                            trailingContent = {
+                                Switch(
+                                    checked = settings.enabled,
+                                    onCheckedChange = viewModel::setEnabled,
+                                    modifier = Modifier.semantics { contentDescription = "自动同步" },
+                                    enabled = binding != null && !loading,
+                                )
                             },
-                            enabled = binding != null && !loading
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                         )
-                    },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                        )
+                        ListItem(
+                            leadingContent = { Icon(Icons.Default.Schedule, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                            headlineContent = { Text("同步间隔") },
+                            supportingContent = { Text("冷启动自动检查（15 分钟内不重复），后台按此间隔兜底") },
+                            trailingContent = {
+                                Box {
+                                    TextButton(onClick = { intervalExpanded = true }, enabled = binding != null) {
+                                        Text(formatSyncInterval(settings.intervalHours))
+                                    }
+                                    AppGlassDropdownMenu(expanded = intervalExpanded, onDismissRequest = { intervalExpanded = false }) {
+                                        ShiguangAutoSyncPreferences.UI_INTERVALS_HOURS.forEach { hours ->
+                                            DropdownMenuItem(
+                                                text = { Text(formatSyncIntervalOption(hours)) },
+                                                onClick = { intervalExpanded = false; viewModel.setInterval(hours) },
+                                            )
+                                        }
+                                    }
+                                }
+                            },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        )
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                        )
+                        ListItem(
+                            leadingContent = { Icon(Icons.Default.Tune, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                            headlineContent = { Text("课程变化通知") },
+                            trailingContent = {
+                                Switch(
+                                    checked = settings.notifyChanges,
+                                    modifier = Modifier.semantics { contentDescription = "课程变化通知" },
+                                    onCheckedChange = { enabled ->
+                                        if (enabled && Build.VERSION.SDK_INT >= 33 &&
+                                            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                                        ) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        else viewModel.setNotifyChanges(enabled)
+                                    },
+                                    enabled = binding != null && !loading
+                                )
+                            },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        )
+                    }
+                }
             }
 
             item {
-                Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                GlassPanelSurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+                    tonalFallbackColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                ) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Box(Modifier.size(38.dp).clip(CircleShape).background(when {
@@ -378,16 +418,18 @@ private fun LoginCredentialsDialog(
     var username by remember { mutableStateOf(credentials?.username.orEmpty()) }
     var password by remember { mutableStateOf(credentials?.password.orEmpty()) }
     var showPassword by remember { mutableStateOf(false) }
-    AlertDialog(
+    val fieldColors = glassOutlinedTextFieldColors()
+    AppGlassAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("教务登录信息") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(host, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(username, { username = it }, label = { Text("账号") },
-                    singleLine = true, modifier = Modifier.fillMaxWidth())
+                    singleLine = true, modifier = Modifier.fillMaxWidth(), colors = fieldColors)
                 OutlinedTextField(password, { password = it }, label = { Text("密码") },
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    colors = fieldColors,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon = {

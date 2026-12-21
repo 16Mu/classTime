@@ -33,6 +33,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -47,9 +49,18 @@ import com.wind.ggbond.classtime.service.shiguang.ShiguangWebSession
 import com.wind.ggbond.classtime.service.shiguang.ShiguangWebSessionIsolation
 import com.wind.ggbond.classtime.service.shiguang.ShiguangWebViewConfig
 import com.wind.ggbond.classtime.service.shiguang.WarehouseSchool
+import com.wind.ggbond.classtime.ui.theme.LocalAppDarkTheme
+import com.wind.ggbond.classtime.ui.theme.LocalWallpaperEnabled
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassAlertDialog
+import com.wind.ggbond.classtime.ui.theme.glass.GlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelSurface
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelTier
+import com.wind.ggbond.classtime.ui.theme.glass.GlassSurfaceRole
+import com.wind.ggbond.classtime.ui.theme.glass.GlassTopAppBar
+import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.glassOutlinedTextFieldColors
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ShiguangImportScreen(nav: NavController, vm: ShiguangImportViewModel = hiltViewModel()) {
     val catalog by vm.catalog.collectAsState()
@@ -87,17 +98,26 @@ internal fun ShiguangImportScreen(nav: NavController, vm: ShiguangImportViewMode
         )
     }
     selectSchool?.let { school ->
-        AlertDialog(onDismissRequest = { selectSchool = null }, title = { Text(school.name) },
-            text = { Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
-                school.adapters.forEach { adapter ->
-                    val categoryLabel = if (adapter.category == 3) "研究生" else "本科／专科"
-                    val maintainer = adapter.maintainer.trim()
-                    val subtitle = if (maintainer.isNotEmpty()) "$categoryLabel · 贡献者：$maintainer" else categoryLabel
-                    ListItem(headlineContent = { Text(adapter.name) },
-                        supportingContent = { Text(subtitle) },
-                        modifier = Modifier.clickable { selectSchool = null; vm.select(school, adapter) })
+        AppGlassAlertDialog(
+            onDismissRequest = { selectSchool = null },
+            title = { Text(school.name) },
+            text = {
+                Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                    school.adapters.forEach { adapter ->
+                        val categoryLabel = if (adapter.category == 3) "研究生" else "本科／专科"
+                        val maintainer = adapter.maintainer.trim()
+                        val subtitle = if (maintainer.isNotEmpty()) "$categoryLabel · 贡献者：$maintainer" else categoryLabel
+                        ListItem(
+                            headlineContent = { Text(adapter.name) },
+                            supportingContent = { Text(subtitle) },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            modifier = Modifier.clickable { selectSchool = null; vm.select(school, adapter) },
+                        )
+                    }
                 }
-            } }, confirmButton = { TextButton(onClick = { selectSchool = null }) { Text("取消") } })
+            },
+            confirmButton = { TextButton(onClick = { selectSchool = null }) { Text("取消") } },
+        )
     }
     preview?.let { draft ->
         TransferPreviewDialog(draft, target?.hasCourses == true || target?.schedule == null, busy, vm::dismissPreview,
@@ -106,7 +126,6 @@ internal fun ShiguangImportScreen(nav: NavController, vm: ShiguangImportViewMode
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SchoolDirectory(
     schools: List<WarehouseSchool>?,
@@ -147,14 +166,28 @@ private fun SchoolDirectory(
         }
     }
     val colors = MaterialTheme.colorScheme
+    val isGlass = LocalGlassMaterial.current != GlassMaterial.NONE
+    val isWallpaper = LocalWallpaperEnabled.current
+    val isDark = LocalAppDarkTheme.current
+    val useTranslucentSearch = isGlass || isWallpaper
+    val focusedSearchBg = if (useTranslucentSearch) {
+        if (isDark) lerp(colors.surfaceContainerHigh, Color.White, 0.08f).copy(alpha = 0.62f)
+        else lerp(colors.surface, Color.White, 0.45f).copy(alpha = 0.72f)
+    } else {
+        colors.surfaceContainerHigh
+    }
+    val unfocusedSearchBg = if (useTranslucentSearch) {
+        if (isDark) lerp(colors.surfaceContainerHigh, Color.White, 0.04f).copy(alpha = 0.48f)
+        else lerp(colors.surface, Color.White, 0.30f).copy(alpha = 0.58f)
+    } else {
+        colors.surfaceContainerLow
+    }
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            TopAppBar(
-                colors = com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors(),
+            GlassTopAppBar(
                 title = { Text("选择学校") },
-                windowInsets = WindowInsets(0, 0, 0, 0),
                 navigationIcon = { TransferBack(onBack) },
                 actions = {
                     IconButton(onClick = onRefresh, enabled = !busy) {
@@ -165,7 +198,7 @@ private fun SchoolDirectory(
         }
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).imePadding(), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.widthIn(max = 560.dp).fillMaxSize().padding(horizontal = 20.dp)) {
+            Column(Modifier.widthIn(max = 560.dp).fillMaxSize().padding(start = 20.dp, end = 20.dp, top = 8.dp)) {
                 TextField(
                     value = query,
                     onValueChange = onQueryChange,
@@ -184,8 +217,8 @@ private fun SchoolDirectory(
                     keyboardActions = KeyboardActions(onSearch = { focus.clearFocus(); keyboard?.hide() }),
                     shape = RoundedCornerShape(16.dp),
                     colors = TextFieldDefaults.colors(
-                        focusedContainerColor = colors.surfaceContainerHigh,
-                        unfocusedContainerColor = colors.surfaceContainerLow,
+                        focusedContainerColor = focusedSearchBg,
+                        unfocusedContainerColor = unfocusedSearchBg,
                         focusedIndicatorColor = colors.onSurfaceVariant,
                         unfocusedIndicatorColor = Color.Transparent
                     )
@@ -217,14 +250,15 @@ private fun SchoolDirectory(
                 }
                 HorizontalDivider(color = colors.outlineVariant)
                 if (schools != null && matches.isEmpty()) {
-                    Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    Box(Modifier.fillMaxWidth().weight(1f).navigationBarsPadding(), contentAlignment = Alignment.Center) {
                         Text("没有匹配的学校", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
                     }
                 } else {
+                    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                     LazyColumn(
                         modifier = Modifier.fillMaxWidth().weight(1f),
                         state = listState,
-                        contentPadding = PaddingValues(top = 2.dp, bottom = 16.dp)
+                        contentPadding = PaddingValues(top = 2.dp, bottom = 16.dp + navBarBottom)
                     ) {
                         sections.forEach { (initial, entries) ->
                             itemsIndexed(entries, key = { _, school -> "school:${school.id}" }, contentType = { _, _ -> "school" }) { position, school ->
@@ -316,7 +350,7 @@ internal fun SchoolDirectoryRow(
 @Composable
 private fun SchoolAlphabetIndex(letters: Set<String>, onDismiss: () -> Unit, onSelect: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    AlertDialog(
+    AppGlassAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("按首字母跳转") },
         text = {
@@ -336,7 +370,6 @@ private fun SchoolAlphabetIndex(letters: Set<String>, onDismiss: () -> Unit, onS
 }
 
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SchoolBrowser(selection: ShiguangImportViewModel.Selection, vm: ShiguangImportViewModel) {
     val context = LocalContext.current
@@ -430,9 +463,7 @@ private fun SchoolBrowser(selection: ShiguangImportViewModel.Selection, vm: Shig
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            TopAppBar(
-                colors = com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors(),
-                windowInsets = WindowInsets(0, 0, 0, 0),
+            GlassTopAppBar(
                 title = {
                     Column {
                         Text(selection.school.name, style = MaterialTheme.typography.titleMedium)
@@ -479,8 +510,21 @@ private fun SchoolBrowser(selection: ShiguangImportViewModel.Selection, vm: Shig
             )
         },
         bottomBar = {
-            Surface(tonalElevation = 3.dp) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            GlassPanelSurface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RectangleShape,
+                tier = GlassPanelTier.REAL_GLASS,
+                role = GlassSurfaceRole.BOTTOM_NAV_BAR,
+                symmetricLens = false,
+                tonalFallbackColor = MaterialTheme.colorScheme.surfaceContainer,
+                tonalElevation = 3.dp,
+            ) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                ) {
                     if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall)
                     Button(
                         onClick = {
@@ -542,7 +586,7 @@ private fun SchoolBrowser(selection: ShiguangImportViewModel.Selection, vm: Shig
     }
     jsDialog?.let { dialog ->
         key(dialog.id) {
-            AlertDialog(
+            AppGlassAlertDialog(
                 onDismissRequest = {
                     runCatching { dialog.result.cancel() }
                     if (jsDialog?.id == dialog.id) jsDialog = null
@@ -572,30 +616,45 @@ private fun SchoolBrowser(selection: ShiguangImportViewModel.Selection, vm: Shig
             var selected by remember { mutableIntStateOf(prompt.selected) }
             var error by remember { mutableStateOf<String?>(null) }
             val cancel = { session.answer(if (prompt.kind == ShiguangWebSession.Kind.Alert) false else null) }
-            AlertDialog(onDismissRequest = cancel, title = { Text(prompt.title) },
-                text = { Column(Modifier.heightIn(max = 330.dp).verticalScroll(rememberScrollState())) {
-                    if (prompt.message.isNotBlank()) Text(prompt.message)
-                    when (prompt.kind) {
-                        ShiguangWebSession.Kind.Alert -> Unit
-                        ShiguangWebSession.Kind.Input -> OutlinedTextField(value, { value = it; error = null },
-                            modifier = Modifier.fillMaxWidth(), label = { Text("输入内容") }, isError = error != null,
-                            supportingText = error?.let { message -> { Text(message) } })
-                        ShiguangWebSession.Kind.Select -> prompt.options.forEachIndexed { index, text ->
-                            Row(Modifier.fillMaxWidth().clickable { selected = index }, verticalAlignment = Alignment.CenterVertically) {
-                                RadioButton(index == selected, { selected = index }); Text(text)
+            AppGlassAlertDialog(
+                onDismissRequest = cancel,
+                title = { Text(prompt.title) },
+                text = {
+                    Column(Modifier.heightIn(max = 330.dp).verticalScroll(rememberScrollState())) {
+                        if (prompt.message.isNotBlank()) Text(prompt.message)
+                        when (prompt.kind) {
+                            ShiguangWebSession.Kind.Alert -> Unit
+                            ShiguangWebSession.Kind.Input -> OutlinedTextField(
+                                value = value,
+                                onValueChange = { value = it; error = null },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("输入内容") },
+                                isError = error != null,
+                                supportingText = error?.let { message -> { Text(message) } },
+                                colors = glassOutlinedTextFieldColors(),
+                            )
+                            ShiguangWebSession.Kind.Select -> prompt.options.forEachIndexed { index, text ->
+                                Row(Modifier.fillMaxWidth().clickable { selected = index }, verticalAlignment = Alignment.CenterVertically) {
+                                    RadioButton(index == selected, { selected = index }); Text(text)
+                                }
                             }
                         }
                     }
-                } },
-                confirmButton = { TextButton(enabled = prompt.kind != ShiguangWebSession.Kind.Select || selected in prompt.options.indices,
-                    onClick = {
-                        session.answer(when (prompt.kind) {
-                            ShiguangWebSession.Kind.Alert -> true
-                            ShiguangWebSession.Kind.Input -> value
-                            ShiguangWebSession.Kind.Select -> selected
-                        }) { error = it }
-                    }) { Text(if (prompt.kind == ShiguangWebSession.Kind.Alert) prompt.value.ifBlank { "确定" } else "确定") } },
-                dismissButton = { TextButton(onClick = cancel) { Text("取消") } })
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = prompt.kind != ShiguangWebSession.Kind.Select || selected in prompt.options.indices,
+                        onClick = {
+                            session.answer(when (prompt.kind) {
+                                ShiguangWebSession.Kind.Alert -> true
+                                ShiguangWebSession.Kind.Input -> value
+                                ShiguangWebSession.Kind.Select -> selected
+                            }) { error = it }
+                        },
+                    ) { Text(if (prompt.kind == ShiguangWebSession.Kind.Alert) prompt.value.ifBlank { "确定" } else "确定") }
+                },
+                dismissButton = { TextButton(onClick = cancel) { Text("取消") } },
+            )
         }
     }
 }

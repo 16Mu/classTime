@@ -16,13 +16,12 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -39,11 +38,9 @@ import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.WarningAmber
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -56,7 +53,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -69,13 +65,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -88,9 +84,14 @@ import com.wind.ggbond.classtime.ui.components.ScheduleSelectionState
 import com.wind.ggbond.classtime.ui.components.rememberAppHapticFeedback
 import com.wind.ggbond.classtime.ui.navigation.BottomNavItem
 import com.wind.ggbond.classtime.ui.theme.LocalWallpaperEnabled
-import com.wind.ggbond.classtime.ui.theme.wallpaperDialogColor
-import com.wind.ggbond.classtime.ui.theme.wallpaperPanelColor
-import com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassAlertDialog
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassDialog
+import com.wind.ggbond.classtime.ui.theme.glass.GlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelSurface
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelTier
+import com.wind.ggbond.classtime.ui.theme.glass.GlassSurfaceRole
+import com.wind.ggbond.classtime.ui.theme.glass.GlassTopAppBar
+import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassMaterial
 import com.wind.ggbond.classtime.util.CourseDisplayFormatter
 import com.wind.ggbond.classtime.util.DateUtils
 import kotlinx.coroutines.Job
@@ -114,7 +115,6 @@ private data class TimeSlotEditorTarget(
  *    (c) 列表平滑滚动跟随回顶并实时自动展开新课程卡片
  * 4. 所有改动实时持久化草稿，保存时若当前课表已有课程，引导选择「新建课表」或「添加到当前课表」。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BatchCourseCreateScreen(
     navController: NavController,
@@ -150,6 +150,7 @@ fun BatchCourseCreateScreen(
     val coroutineScope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
     val immersive = LocalWallpaperEnabled.current
+    val isGlass = LocalGlassMaterial.current != GlassMaterial.NONE
     val colors = MaterialTheme.colorScheme
 
     var showCourseDialog by remember { mutableStateOf(false) }
@@ -312,16 +313,17 @@ fun BatchCourseCreateScreen(
         (expandedCourse == null || expandedCourse.timeSlots.isNotEmpty())
 
     Scaffold(
-        modifier = Modifier
-            .consumeWindowInsets(WindowInsets.navigationBars)
-            .imePadding(),
+        modifier = Modifier.imePadding(),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        containerColor = if (immersive) Color.Transparent else colors.background,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        containerColor = if (immersive || isGlass) Color.Transparent else colors.background,
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = if (courseItems.isEmpty()) Modifier.navigationBarsPadding() else Modifier
+            )
+        },
         topBar = {
-            TopAppBar(
-                windowInsets = WindowInsets(0, 0, 0, 0),
-                colors = wallpaperTopAppBarColors(),
+            GlassTopAppBar(
                 title = {
                     if (courseItems.isEmpty()) {
                         Text("批量添加课程")
@@ -584,11 +586,8 @@ fun BatchCourseCreateScreen(
 
     // 3. 删除课程确认弹窗
     pendingDeleteCourse?.let { course ->
-        AlertDialog(
+        AppGlassAlertDialog(
             onDismissRequest = { pendingDeleteCourse = null },
-            containerColor = wallpaperDialogColor(),
-            tonalElevation = 0.dp,
-            shape = MaterialTheme.shapes.large,
             title = { Text("移除课程？") },
             text = {
                 Text("将移除「${course.courseName.ifBlank { "未命名课程" }}」及其已添加的 ${course.timeSlots.size} 个时间段。")
@@ -619,11 +618,8 @@ fun BatchCourseCreateScreen(
     // 4. 删除时间段确认弹窗
     pendingDeleteSlot?.let { (courseId, slot) ->
         val label = "${DateUtils.getDayOfWeekName(slot.dayOfWeek)} ${CourseDisplayFormatter.formatSectionRange(slot.startSection, slot.sectionCount)}"
-        AlertDialog(
+        AppGlassAlertDialog(
             onDismissRequest = { pendingDeleteSlot = null },
-            containerColor = wallpaperDialogColor(),
-            tonalElevation = 0.dp,
-            shape = MaterialTheme.shapes.large,
             title = { Text("移除时间段？") },
             text = { Text("将移除 $label 的上课安排。") },
             confirmButton = {
@@ -651,11 +647,8 @@ fun BatchCourseCreateScreen(
 
     // 5. 清空草稿确认弹窗
     if (showClearDraftDialog) {
-        AlertDialog(
+        AppGlassAlertDialog(
             onDismissRequest = { showClearDraftDialog = false },
-            containerColor = wallpaperDialogColor(),
-            tonalElevation = 0.dp,
-            shape = MaterialTheme.shapes.large,
             title = { Text("清空当前草稿？") },
             text = { Text("将清除本页尚未保存到课表的 ${courseItems.size} 门课程记录，已保存在课表中的课程不受影响。") },
             confirmButton = {
@@ -740,9 +733,12 @@ private fun EmptyBatchGuide(
 ) {
     val colors = MaterialTheme.colorScheme
     val immersive = LocalWallpaperEnabled.current
+    val isGlass = LocalGlassMaterial.current != GlassMaterial.NONE
 
     Box(
-        modifier = modifier.padding(horizontal = 24.dp),
+        modifier = modifier
+            .navigationBarsPadding()
+            .padding(horizontal = 24.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(
@@ -750,17 +746,21 @@ private fun EmptyBatchGuide(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Surface(
+            GlassPanelSurface(
                 modifier = Modifier.size(56.dp),
                 shape = RoundedCornerShape(16.dp),
-                color = colors.secondaryContainer.copy(alpha = if (immersive) 0.88f else 1f)
+                tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+                tonalFallbackColor = colors.secondaryContainer
             ) {
-                Box(contentAlignment = Alignment.Center) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Outlined.PlaylistAdd,
                         contentDescription = null,
                         modifier = Modifier.size(28.dp),
-                        tint = colors.onSecondaryContainer
+                        tint = if (isGlass) colors.primary else colors.onSecondaryContainer
                     )
                 }
             }
@@ -802,7 +802,7 @@ private fun EmptyBatchGuide(
                     .heightIn(min = 48.dp),
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = colors.secondaryContainer.copy(alpha = if (immersive) 0.88f else 1f),
+                    containerColor = colors.secondaryContainer.copy(alpha = if (immersive || isGlass) 0.84f else 1f),
                     contentColor = colors.onSecondaryContainer
                 )
             ) {
@@ -838,6 +838,7 @@ private fun BatchFlowStatusStrip(
 ) {
     val colors = MaterialTheme.colorScheme
     val immersive = LocalWallpaperEnabled.current
+    val isGlass = LocalGlassMaterial.current != GlassMaterial.NONE
 
     val model = when {
         batchConflictCount > 0 -> StatusStripModel(
@@ -891,20 +892,26 @@ private fun BatchFlowStatusStrip(
                     )
                     HorizontalDivider(
                         thickness = 0.5.dp,
-                        color = colors.outlineVariant.copy(alpha = 0.45f)
+                        color = colors.outlineVariant.copy(alpha = if (isGlass) 0.28f else 0.45f)
                     )
                 }
             }
             StatusStripTier.SOFT_NOTICE, StatusStripTier.ERROR -> {
                 val bg = if (strip.tier == StatusStripTier.ERROR) {
-                    colors.errorContainer.copy(alpha = if (immersive) 0.92f else 1f)
+                    colors.errorContainer.copy(alpha = if (isGlass) 0.82f else if (immersive) 0.92f else 1f)
                 } else {
-                    colors.tertiaryContainer.copy(alpha = if (immersive) 0.92f else 1f)
+                    colors.tertiaryContainer.copy(alpha = if (isGlass) 0.82f else if (immersive) 0.92f else 1f)
                 }
                 val fg = if (strip.tier == StatusStripTier.ERROR) {
                     colors.onErrorContainer
                 } else {
                     colors.onTertiaryContainer
+                }
+                val border = if (isGlass || immersive) {
+                    val accent = if (strip.tier == StatusStripTier.ERROR) colors.error else colors.tertiary
+                    BorderStroke(0.75.dp, accent.copy(alpha = if (isGlass) 0.35f else 0.22f))
+                } else {
+                    null
                 }
                 val icon = if (strip.tier == StatusStripTier.ERROR) {
                     Icons.Outlined.WarningAmber
@@ -922,7 +929,8 @@ private fun BatchFlowStatusStrip(
                             } else Modifier
                         ),
                     shape = RoundedCornerShape(12.dp),
-                    color = bg
+                    color = bg,
+                    border = border
                 ) {
                     Row(
                         modifier = Modifier
@@ -970,23 +978,32 @@ private fun BatchBottomBar(
     onSaveAll: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    val immersive = LocalWallpaperEnabled.current
+    val isGlass = LocalGlassMaterial.current != GlassMaterial.NONE
     val addBorderColor by animateColorAsState(
         targetValue = if (emphasizeAddCourse) colors.onSurfaceVariant.copy(alpha = 0.4f) else Color.Transparent,
         animationSpec = tween(220),
         label = "batchAddBorderColor"
     )
 
-    Surface(
-        color = if (immersive) wallpaperPanelColor() else colors.surface,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp
+    GlassPanelSurface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RectangleShape,
+        tier = GlassPanelTier.REAL_GLASS,
+        role = GlassSurfaceRole.BOTTOM_NAV_BAR,
+        symmetricLens = false,
+        tonalFallbackColor = colors.surface,
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = colors.outlineVariant.copy(alpha = 0.6f)
-            )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+        ) {
+            if (!isGlass) {
+                HorizontalDivider(
+                    thickness = 0.5.dp,
+                    color = colors.outlineVariant.copy(alpha = 0.6f)
+                )
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1034,38 +1051,32 @@ private fun BatchBottomBar(
 
 @Composable
 private fun BatchSaveProgressDialog(message: String) {
-    Dialog(
+    AppGlassDialog(
         onDismissRequest = {},
         properties = DialogProperties(
             dismissOnBackPress = false,
             dismissOnClickOutside = false
         )
     ) {
-        Surface(
-            shape = MaterialTheme.shapes.large,
-            color = wallpaperDialogColor(),
-            tonalElevation = 0.dp
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(24.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(24.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(20.dp)
-            ) {
-                CircularProgressIndicator()
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = "正在保存课程",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = message,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+            CircularProgressIndicator()
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = "正在保存课程",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }

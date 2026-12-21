@@ -11,8 +11,16 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import com.wind.ggbond.classtime.ui.theme.LocalAppDarkTheme
 import com.wind.ggbond.classtime.ui.theme.LocalWallpaperEnabled
-import com.wind.ggbond.classtime.ui.theme.wallpaperPanelColor
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassAlertDialog
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassDropdownMenu
+import com.wind.ggbond.classtime.ui.theme.glass.GlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelSurface
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelTier
+import com.wind.ggbond.classtime.ui.theme.glass.GlassSurfaceRole
+import com.wind.ggbond.classtime.ui.theme.glass.GlassTopAppBar
+import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassMaterial
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -30,11 +38,15 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -57,10 +69,8 @@ import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.ViewCompact
 import androidx.compose.material.icons.filled.ViewDay
 import androidx.compose.material.icons.filled.Wallpaper
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -78,7 +88,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -144,10 +153,9 @@ fun CourseCardStyleScreen(
     BackHandler(onBack = leave)
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            TopAppBar(
-                colors = com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors(),
-                windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
+            GlassTopAppBar(
                 title = { Text("课表外观") },
                 navigationIcon = {
                     IconButton(onClick = leave) {
@@ -165,7 +173,7 @@ fun CourseCardStyleScreen(
                         IconButton(onClick = { haptic.click(); showMoreActions = true }, enabled = isLoaded && mode != null) {
                             Icon(Icons.Default.MoreVert, contentDescription = "更多样式操作")
                         }
-                        DropdownMenu(expanded = showMoreActions, onDismissRequest = { showMoreActions = false }) {
+                        AppGlassDropdownMenu(expanded = showMoreActions, onDismissRequest = { showMoreActions = false }) {
                             DropdownMenuItem(
                                 text = { Text("恢复全部样式") },
                                 onClick = {
@@ -210,7 +218,7 @@ fun CourseCardStyleScreen(
     }
 
     if (showRestoreAllConfirmation) {
-        AlertDialog(
+        AppGlassAlertDialog(
             onDismissRequest = { showRestoreAllConfirmation = false },
             title = { Text("恢复全部样式？") },
             text = { Text("总览、滚动、课程聚焦和列表／今日的自定义样式都将恢复默认。") },
@@ -321,15 +329,19 @@ internal fun CourseCardStyleEditor(
         ) {
             previewContent(mode, style, Modifier.fillMaxSize())
         }
-        Surface(
-            Modifier.weight(1f).fillMaxWidth(),
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            color = wallpaperPanelColor(),
+        val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        GlassPanelSurface(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+            tier = GlassPanelTier.REAL_GLASS,
+            role = GlassSurfaceRole.FLOATING_PILL,
+            symmetricLens = false,
+            tonalFallbackColor = MaterialTheme.colorScheme.surfaceContainer,
+            borderWhenFlat = true,
             tonalElevation = 2.dp,
             shadowElevation = 6.dp,
-            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
         ) {
-        Column {
+        Column(Modifier.fillMaxSize()) {
         PreviewHandle(
             onDrag = { delta -> fraction = (fraction + delta / pixels).coerceIn(.22f, .65f) },
             onDragStateChange = { draggingSheet = it },
@@ -337,7 +349,12 @@ internal fun CourseCardStyleEditor(
         )
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth().testTag("card-style-settings-list"),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 24.dp),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 2.dp,
+                bottom = 24.dp + navBarBottom,
+            ),
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             if (mode == CourseCardMode.FOCUS) {
@@ -623,7 +640,10 @@ internal fun CourseCardStyleEditor(
         }
         SnackbarHost(
             hostState = notices,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
         ) { data ->
             Snackbar(
                 shape = RoundedCornerShape(16.dp),
@@ -700,10 +720,20 @@ private fun GroupedRow(
         GroupPos.BOTTOM -> RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp)
     }
     val immersive = LocalWallpaperEnabled.current
+    val isGlass = LocalGlassMaterial.current != GlassMaterial.NONE
+    val isDark = LocalAppDarkTheme.current
     val containerColor = when {
+        muted && isGlass -> if (isDark) Color.White.copy(alpha = 0.04f) else Color.White.copy(alpha = 0.22f)
         muted -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (immersive) 0.22f else 0.30f)
-        immersive -> MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.84f)
+        isGlass -> if (isDark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.48f)
+        immersive -> MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.72f)
         else -> MaterialTheme.colorScheme.surfaceContainerLow
+    }
+    val dividerColor = if (isGlass) {
+        if (isDark) Color.White.copy(alpha = if (muted) 0.07f else 0.12f)
+        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (muted) 0.28f else 0.42f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (muted) 0.32f else 0.45f)
     }
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -716,7 +746,7 @@ private fun GroupedRow(
                 HorizontalDivider(
                     modifier = Modifier.padding(horizontal = 16.dp),
                     thickness = 0.5.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (muted) 0.32f else 0.45f),
+                    color = dividerColor,
                 )
             }
         }
@@ -800,16 +830,30 @@ private fun FocusModeBanner(
 ) {
     val haptic = rememberAppHapticFeedback()
     val immersive = LocalWallpaperEnabled.current
+    val isGlass = LocalGlassMaterial.current != GlassMaterial.NONE
+    val isDark = LocalAppDarkTheme.current
+    val bannerColor = when {
+        isGlass -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = if (isDark) 0.42f else 0.58f)
+        immersive -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.78f)
+        else -> MaterialTheme.colorScheme.secondaryContainer
+    }
+    val bannerBorder = if (isGlass) {
+        BorderStroke(
+            0.75.dp,
+            if (isDark) Color.White.copy(alpha = 0.16f) else MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+        )
+    } else {
+        BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+    }
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 4.dp, bottom = 8.dp)
             .testTag("focus-mode-banner"),
         shape = RoundedCornerShape(18.dp),
-        color = if (immersive) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.90f)
-            else MaterialTheme.colorScheme.secondaryContainer,
+        color = bannerColor,
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+        border = bannerBorder,
     ) {
         Column(
             modifier = Modifier
@@ -912,15 +956,26 @@ private fun CourseCardFieldSetting(
 ) {
     val chevronRotation by animateFloatAsState(if (expanded) 180f else 0f, label = "字段展开箭头")
     val immersive = LocalWallpaperEnabled.current
+    val isGlass = LocalGlassMaterial.current != GlassMaterial.NONE
+    val isDark = LocalAppDarkTheme.current
+    val cardColor = when {
+        isGlass -> if (isDark) Color.White.copy(alpha = if (expanded) 0.11f else 0.08f)
+            else Color.White.copy(alpha = if (expanded) 0.58f else 0.48f)
+        immersive -> MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.72f)
+        else -> MaterialTheme.colorScheme.surfaceContainerLow
+    }
+    val borderColor = when {
+        expanded -> MaterialTheme.colorScheme.primary.copy(alpha = if (isGlass) 0.55f else 0.35f)
+        isGlass -> if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.65f)
+        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+    }
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
-        color = if (immersive) MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.84f)
-            else MaterialTheme.colorScheme.surfaceContainerLow,
+        color = cardColor,
         border = BorderStroke(
             width = if (expanded) 1.dp else 0.5.dp,
-            color = if (expanded) MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+            color = borderColor,
         ),
     ) {
         Column {
@@ -1077,8 +1132,13 @@ private fun StyleSlider(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val dragging by interaction.collectIsDraggedAsState()
+    val isGlass = LocalGlassMaterial.current != GlassMaterial.NONE
     val pillBg by animateColorAsState(
-        if (dragging) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+        when {
+            dragging -> MaterialTheme.colorScheme.primaryContainer
+            isGlass -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f)
+            else -> MaterialTheme.colorScheme.surfaceContainerHighest
+        },
         label = "滑块数值背景",
     )
     val valueColor by animateColorAsState(
@@ -1203,6 +1263,7 @@ private fun InkLine(title: String, ink: Int?, change: (Int?) -> Unit) {
     val names = listOf("自动", "墨黑", "白色", "深蓝", "陶红", "松绿")
     var open by remember { mutableStateOf(false) }
     val currentIndex = inks.indexOf(ink).coerceAtLeast(0)
+    val isGlass = LocalGlassMaterial.current != GlassMaterial.NONE
     Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1212,7 +1273,8 @@ private fun InkLine(title: String, ink: Int?, change: (Int?) -> Unit) {
             Surface(
                 onClick = { open = true },
                 shape = RoundedCornerShape(999.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                color = if (isGlass) MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f)
+                    else MaterialTheme.colorScheme.surfaceContainerHigh,
                 border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
             ) {
                 Row(
@@ -1226,7 +1288,7 @@ private fun InkLine(title: String, ink: Int?, change: (Int?) -> Unit) {
                         tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            DropdownMenu(open, { open = false }, shape = RoundedCornerShape(16.dp)) {
+            AppGlassDropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = RoundedCornerShape(16.dp)) {
                 inks.forEachIndexed { i, argb ->
                     DropdownMenuItem(
                         text = { Text(names[i]) },

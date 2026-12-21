@@ -2,6 +2,7 @@ package com.wind.ggbond.classtime.ui.screen.course
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -24,6 +25,8 @@ import androidx.navigation.NavController
 import com.wind.ggbond.classtime.ui.screen.course.components.AdvancedSettingsSection
 import com.wind.ggbond.classtime.ui.screen.course.components.BasicInfoSection
 import com.wind.ggbond.classtime.ui.screen.course.components.WeekSelectorDialog
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassAlertDialog
+import com.wind.ggbond.classtime.ui.theme.glass.GlassTopAppBar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -122,11 +125,17 @@ fun CourseEditScreen(
     }
 
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .navigationBarsPadding()
+                    .imePadding()
+            )
+        },
         topBar = {
-            TopAppBar(
-                windowInsets = WindowInsets(0, 0, 0, 0),
-                colors = com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors(),
+            GlassTopAppBar(
                 title = { Text(if (isEdit) "编辑课程" else "新增课程") },
                 navigationIcon = {
                     IconButton(onClick = requestBack) {
@@ -166,9 +175,10 @@ fun CourseEditScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .imePadding()
                 .padding(paddingValues)
+                .imePadding()
                 .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
                 .padding(16.dp)
         ) {
             BasicInfoSection(
@@ -189,13 +199,6 @@ fun CourseEditScreen(
             )
 
             Spacer(modifier = Modifier.height(16.dp))
-
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f),
-                thickness = 1.dp
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
 
             AdvancedSettingsSection(
                 selectedColor = selectedColor,
@@ -230,7 +233,7 @@ fun CourseEditScreen(
     }
 
     if (showColorPicker) {
-        AlertDialog(
+        AppGlassAlertDialog(
             onDismissRequest = { viewModel.hideColorPicker() },
             title = { Text("选择颜色") },
             text = {
@@ -246,6 +249,11 @@ fun CourseEditScreen(
                                         .size(48.dp)
                                         .clip(RoundedCornerShape(24.dp))
                                         .background(color)
+                                        .border(
+                                            1.dp,
+                                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                                            RoundedCornerShape(24.dp)
+                                        )
                                         .clickable {
                                             haptic.tick()
                                             viewModel.updateColor(toHexString(color))
@@ -269,7 +277,7 @@ fun CourseEditScreen(
     }
 
     if (showDiscardDialog) {
-        AlertDialog(
+        AppGlassAlertDialog(
             onDismissRequest = { showDiscardDialog = false },
             title = { Text("放弃未保存的修改？") },
             text = { Text("当前课程信息尚未保存，退出后修改内容将会丢失。") },

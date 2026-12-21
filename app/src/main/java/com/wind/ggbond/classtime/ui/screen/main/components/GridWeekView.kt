@@ -32,9 +32,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -76,6 +77,9 @@ import com.wind.ggbond.classtime.ui.screen.main.components.grid.WeekDayHeaderAda
 import com.wind.ggbond.classtime.ui.screen.main.components.grid.rememberGridLayoutCalculator
 import com.wind.ggbond.classtime.ui.screen.main.components.grid.rememberPreparedGridCardStyle
 import com.wind.ggbond.classtime.ui.theme.LocalScheduleColors
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelSurface
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelTier
+import com.wind.ggbond.classtime.ui.theme.glass.GlassSurfaceRole
 import com.wind.ggbond.classtime.ui.theme.glass.LocalBottomBarClearance
 import com.wind.ggbond.classtime.ui.theme.wallpaperAwareBackground
 import com.wind.ggbond.classtime.util.DateUtils
@@ -328,6 +332,53 @@ internal fun GridWeekView(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
+                    .drawBehind {
+                        if (!displayMode || bottomClearance <= 0.dp || isWallpaperEnabled) return@drawBehind
+                        val rowOffsets = dragGrid.rows
+                        val dayBoundaries = dragGrid.columns
+                        if (rowOffsets.size < 2 || dayBoundaries.isEmpty()) return@drawBehind
+                        val gridBottomY = rowOffsets.last()
+                        if (gridBottomY >= size.height) return@drawBehind
+                        val sectionW = dayBoundaries.first()
+                        // 无壁纸总览模式：延续节次列微弱渐变与列分隔线至底部安全区，平滑衔接悬浮底栏避免突兀暗带截断
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                colors = listOf(sectionBackground.copy(alpha = 0.65f), Color.Transparent),
+                                startY = gridBottomY,
+                                endY = size.height,
+                            ),
+                            topLeft = Offset(0f, gridBottomY),
+                            size = Size(sectionW, size.height - gridBottomY),
+                        )
+                        if (!effectiveCardStyle.hideLines) {
+                            drawLine(
+                                color = rowDividerColor,
+                                start = Offset(0f, gridBottomY),
+                                end = Offset(size.width, gridBottomY),
+                                strokeWidth = dividerThicknessPx,
+                            )
+                            val dividerFadeBrush = Brush.verticalGradient(
+                                colors = listOf(columnDividerColor, Color.Transparent),
+                                startY = gridBottomY,
+                                endY = size.height,
+                            )
+                            drawLine(
+                                brush = dividerFadeBrush,
+                                start = Offset(sectionW, gridBottomY),
+                                end = Offset(sectionW, size.height),
+                                strokeWidth = dividerThicknessPx,
+                            )
+                            for (i in 1 until dayBoundaries.lastIndex) {
+                                val xOffset = dayBoundaries[i]
+                                drawLine(
+                                    brush = dividerFadeBrush,
+                                    start = Offset(xOffset, gridBottomY),
+                                    end = Offset(xOffset, size.height),
+                                    strokeWidth = dividerThicknessPx,
+                                )
+                            }
+                        }
+                    }
                     .then(
                         if (displayMode && bottomClearance > 0.dp) {
                             Modifier.padding(bottom = bottomClearance)
@@ -681,13 +732,16 @@ internal fun GridWeekView(
                     .padding(top = 48.dp),
                 contentAlignment = Alignment.TopCenter
             ) {
-                // 空课表提示只是装饰；Surface 会挡住下面空白格的长按和粘贴。
-                Box(
+                // 空课表提示使用统一真玻璃悬浮容器，并允许触摸穿透到底层空白课格（确保可点击/长按添加或粘贴课程）
+                GlassPanelSurface(
                     modifier = Modifier
                         .padding(horizontal = 48.dp)
-                        .padding(top = 80.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .wallpaperAwareBackground(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                        .padding(top = 80.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    tier = GlassPanelTier.REAL_GLASS,
+                    role = GlassSurfaceRole.FLOATING_PILL,
+                    tonalFallbackColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    passThroughTouch = true,
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -698,12 +752,12 @@ internal fun GridWeekView(
                             text = if (weekNumber == currentWeekNumber) "本周暂无课程" else "第${weekNumber}周暂无课程",
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
                         )
                         Text(
                             text = "左右滑动切换周次",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
                         )
                     }
                 }

@@ -17,17 +17,20 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.wind.ggbond.classtime.BuildConfig
 import com.wind.ggbond.classtime.ui.navigation.Screen
 import com.wind.ggbond.classtime.ui.screen.scheduleimport.TransferBack
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelSurface
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelTier
+import com.wind.ggbond.classtime.ui.theme.glass.GlassTopAppBar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AboutScreen(nav: NavController, update: com.wind.ggbond.classtime.ui.viewmodel.UpdateViewModel = androidx.hilt.navigation.compose.hiltViewModel()) {
     val context = LocalContext.current
@@ -44,38 +47,93 @@ internal fun AboutScreen(nav: NavController, update: com.wind.ggbond.classtime.u
         if (!openUrl(context, action, uri)) scope.launch { messages.showSnackbar("此设备没有可打开此链接的应用") }
     }
 
-    Scaffold(topBar = { TopAppBar(
-                windowInsets = WindowInsets(0, 0, 0, 0), colors = com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors(),title = { Text("关于时课") }, navigationIcon = { TransferBack(nav::navigateUp) }) },
-        snackbarHost = { SnackbarHost(messages) }) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+    Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            GlassTopAppBar(
+                title = { Text("关于时课") },
+                navigationIcon = { TransferBack(nav::navigateUp) },
+            )
+        },
+        snackbarHost = { SnackbarHost(messages, modifier = Modifier.navigationBarsPadding()) }
+    ) { padding ->
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+        ) {
             AboutIdentity()
-            Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            GlassPanelSurface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+            ) {
                 Column {
-                    ListItem(headlineContent = { Text("构建时间") }, supportingContent = { Text(buildTime ?: "读取中") },
-                        colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent))
-                    ListItem(headlineContent = { Text(when (val state = updateState) {
-                        is com.wind.ggbond.classtime.ui.viewmodel.UpdateViewModel.UpdateState.Checking -> "正在检查更新…"
-                        is com.wind.ggbond.classtime.ui.viewmodel.UpdateViewModel.UpdateState.NoUpdate -> "已是最新版本"
-                        is com.wind.ggbond.classtime.ui.viewmodel.UpdateViewModel.UpdateState.Error -> "检查失败，点击重试"
-                        else -> "检查应用更新"
-                    }) }, modifier = Modifier.clickable(enabled = updateState !is com.wind.ggbond.classtime.ui.viewmodel.UpdateViewModel.UpdateState.Checking) { update.checkUpdate(true) },
-                        colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent))
+                    ListItem(
+                        headlineContent = { Text("构建时间") },
+                        supportingContent = { Text(buildTime ?: "读取中") },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    )
+                    ListItem(
+                        headlineContent = {
+                            Text(
+                                when (val state = updateState) {
+                                    is com.wind.ggbond.classtime.ui.viewmodel.UpdateViewModel.UpdateState.Checking -> "正在检查更新…"
+                                    is com.wind.ggbond.classtime.ui.viewmodel.UpdateViewModel.UpdateState.NoUpdate -> "已是最新版本"
+                                    is com.wind.ggbond.classtime.ui.viewmodel.UpdateViewModel.UpdateState.Error -> "检查失败，点击重试"
+                                    else -> "检查应用更新"
+                                }
+                            )
+                        },
+                        modifier = Modifier.clickable(enabled = updateState !is com.wind.ggbond.classtime.ui.viewmodel.UpdateViewModel.UpdateState.Checking) {
+                            update.checkUpdate(true)
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    )
                 }
             }
-            ListItem(headlineContent = { Text("开源致谢") },
-                supportingContent = { Text("致谢仓库与贡献者名单") },
-                trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) },
-                colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-                modifier = Modifier.clickable { nav.navigate(Screen.Acknowledgements.route) })
+            Spacer(Modifier.height(12.dp))
+            GlassPanelSurface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+            ) {
+                ListItem(
+                    headlineContent = { Text("开源致谢") },
+                    supportingContent = { Text("致谢仓库与贡献者名单") },
+                    trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier.clickable { nav.navigate(Screen.Acknowledgements.route) },
+                )
+            }
             Spacer(Modifier.height(12.dp))
             Text("反馈", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = MaterialTheme.typography.titleSmall)
-            ListItem(headlineContent = { Text("GitHub Issues") }, modifier = Modifier.clickable {
-                open(Intent.ACTION_VIEW, "https://github.com/16Mu/classTime/issues")
-            })
-            ListItem(headlineContent = { Text("classtime@ggbondpy.xin") }, modifier = Modifier.clickable {
-                open(Intent.ACTION_SENDTO, "mailto:classtime@ggbondpy.xin")
-            })
+            GlassPanelSurface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+            ) {
+                Column {
+                    ListItem(
+                        headlineContent = { Text("GitHub Issues") },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier.clickable {
+                            open(Intent.ACTION_VIEW, "https://github.com/16Mu/classTime/issues")
+                        },
+                    )
+                    ListItem(
+                        headlineContent = { Text("classtime@ggbondpy.xin") },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier.clickable {
+                            open(Intent.ACTION_SENDTO, "mailto:classtime@ggbondpy.xin")
+                        },
+                    )
+                }
+            }
             Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.navigationBarsPadding())
         }
     }
     val available = updateState as? com.wind.ggbond.classtime.ui.viewmodel.UpdateViewModel.UpdateState.UpdateAvailable

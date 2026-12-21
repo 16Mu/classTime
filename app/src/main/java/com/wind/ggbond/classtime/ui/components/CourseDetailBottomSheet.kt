@@ -2,6 +2,7 @@ package com.wind.ggbond.classtime.ui.components
 
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -18,21 +19,15 @@ import androidx.compose.ui.Alignment
 import kotlinx.coroutines.CoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.border
 import com.wind.ggbond.classtime.ui.theme.Spacing
@@ -46,19 +41,14 @@ import com.wind.ggbond.classtime.ui.screen.course.DetailAction
 import com.wind.ggbond.classtime.ui.screen.course.DetailWriteStatus
 import com.wind.ggbond.classtime.ui.theme.CourseColors
 import com.wind.ggbond.classtime.ui.theme.LocalAppDarkTheme
-import com.wind.ggbond.classtime.ui.theme.LocalWallpaperEnabled
 import com.wind.ggbond.classtime.ui.theme.contentColorForBackground
-import com.wind.ggbond.classtime.ui.theme.glass.ApplyGlassWindowBlur
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassAlertDialog
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassBottomSheet
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassDropdownMenu
 import com.wind.ggbond.classtime.ui.theme.glass.GlassMaterial
-import com.wind.ggbond.classtime.ui.theme.glass.GlassPreferences
-import com.wind.ggbond.classtime.ui.theme.glass.GlassSurfaceRole
-import com.wind.ggbond.classtime.ui.theme.glass.GlassTokens
-import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassLiveParams
 import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassMaterial
-import com.wind.ggbond.classtime.ui.theme.glass.glassDialogContainerColor
-import com.wind.ggbond.classtime.ui.theme.glass.rememberCrossWindowBlurSupported
+import com.wind.ggbond.classtime.ui.theme.glass.glassOutlinedTextFieldColors
 import com.wind.ggbond.classtime.ui.theme.topGradientOverlayAlpha
-import com.wind.ggbond.classtime.ui.theme.wallpaperAwareBackground
 import com.wind.ggbond.classtime.util.Constants
 import com.wind.ggbond.classtime.util.CourseDisplayFormatter
 import com.wind.ggbond.classtime.util.DateUtils
@@ -70,10 +60,38 @@ private val EditTransitionSpec: ContentTransform = fadeIn(animationSpec = tween(
     fadeOut(animationSpec = tween(200)) + shrinkVertically(animationSpec = tween(200))
 
 @Composable
-private fun textFieldColors(primary: Color = MaterialTheme.colorScheme.primary) = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = primary,
-    unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
-)
+private fun sheetSectionCardColors(
+    flatColor: Color,
+    glassAccent: Color? = null,
+): CardColors {
+    val isGlass = LocalGlassMaterial.current != GlassMaterial.NONE
+    val isDark = LocalAppDarkTheme.current
+    val containerColor = if (isGlass) {
+        if (glassAccent != null) {
+            if (isDark) {
+                lerp(glassAccent.copy(alpha = 1f), Color.White, 0.08f).copy(alpha = 0.16f)
+            } else {
+                lerp(glassAccent.copy(alpha = 1f), Color.White, 0.40f).copy(alpha = 0.42f)
+            }
+        } else {
+            if (isDark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.48f)
+        }
+    } else {
+        flatColor
+    }
+    return CardDefaults.cardColors(containerColor = containerColor)
+}
+
+@Composable
+private fun sheetSectionCardBorder(): BorderStroke? {
+    val isGlass = LocalGlassMaterial.current != GlassMaterial.NONE
+    if (!isGlass) return null
+    val isDark = LocalAppDarkTheme.current
+    return BorderStroke(
+        width = 0.75.dp,
+        color = if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.60f),
+    )
+}
 
 /**
  * 课程详情底部弹出卡片
@@ -92,7 +110,6 @@ fun CourseDetailBottomSheet(
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }
 ) {
     val haptic = LocalHapticFeedback.current
-    val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     
     LaunchedEffect(courseId) {
@@ -159,490 +176,305 @@ fun CourseDetailBottomSheet(
         }
     }
     
-    val sheetState = rememberModalBottomSheetState(
-        skipPartiallyExpanded = false,  // 允许部分展开状态，默认显示一半高度
-        confirmValueChange = { it != SheetValue.Hidden || !savingCourse }
-    )
-    
     // 滚动状态 - 每次打开都重置到顶部
     val scrollState = rememberScrollState()
 
-    val glassMaterial = LocalGlassMaterial.current
-    val applyGlass: Boolean
-    val glassIntensity: Float
-    if (glassMaterial == GlassMaterial.NONE) {
-        applyGlass = false
-        glassIntensity = GlassPreferences.DEFAULT_INTENSITY
-    } else {
-        val liveParams = LocalGlassLiveParams.current
-        val applyToDialogs by remember(liveParams) {
-            derivedStateOf { liveParams.value.applyToDialogs }
-        }
-        applyGlass = applyToDialogs
-        glassIntensity = if (applyToDialogs) liveParams.value.intensity else GlassPreferences.DEFAULT_INTENSITY
-    }
-
-    val sheetContainerColor: Color
-    val sheetBlurRadius: Dp
-    val sheetModifier: Modifier
-    if (applyGlass) {
-        val isDark = LocalAppDarkTheme.current
-        val isWallpaperEnabled = LocalWallpaperEnabled.current
-        val surfaceColor = MaterialTheme.colorScheme.surface
-        val crossWindowBlur = rememberCrossWindowBlurSupported()
-        sheetContainerColor = glassDialogContainerColor(
-            defaultColor = surfaceColor,
-            applyToDialogs = true,
-            material = glassMaterial,
-            isDark = isDark,
-            crossWindowBlurSupported = crossWindowBlur,
-        )
-        val hairlineColor: Color
-        val hairlineWidth: Dp
-        when (glassMaterial) {
-            GlassMaterial.FROSTED -> {
-                val recipe = GlassTokens.hazeRecipe(
-                    material = GlassMaterial.FROSTED,
-                    role = GlassSurfaceRole.DIALOG_PANEL,
-                    intensity = glassIntensity,
-                    isDark = isDark,
-                    isWallpaperEnabled = isWallpaperEnabled,
-                    surfaceColor = surfaceColor,
-                )
-                sheetBlurRadius = recipe.blurRadius
-                hairlineColor = recipe.topHighlightColor
-                hairlineWidth = 0.85.dp
-            }
-            GlassMaterial.MATTE -> {
-                val recipe = GlassTokens.hazeRecipe(
-                    material = GlassMaterial.MATTE,
-                    role = GlassSurfaceRole.DIALOG_PANEL,
-                    intensity = glassIntensity,
-                    isDark = isDark,
-                    isWallpaperEnabled = isWallpaperEnabled,
-                    surfaceColor = surfaceColor,
-                )
-                sheetBlurRadius = recipe.blurRadius
-                hairlineColor = recipe.topHighlightColor
-                hairlineWidth = 1.dp
-            }
-            GlassMaterial.LIQUID -> {
-                val recipe = GlassTokens.liquidRecipe(
-                    role = GlassSurfaceRole.DIALOG_PANEL,
-                    intensity = glassIntensity,
-                    isDark = isDark,
-                    isWallpaperEnabled = isWallpaperEnabled,
-                    surfaceColor = surfaceColor,
-                )
-                sheetBlurRadius = recipe.blurRadius
-                hairlineColor = Color.White.copy(alpha = recipe.highlightAlpha)
-                hairlineWidth = 1.dp
-            }
-            GlassMaterial.NONE -> {
-                sheetBlurRadius = 0.dp
-                hairlineColor = Color.Transparent
-                hairlineWidth = 0.dp
-            }
-        }
-        sheetModifier = Modifier.drawWithCache {
-            val strokePx = hairlineWidth.toPx()
-            val halfStroke = strokePx * 0.5f
-            val cornerRadiusPx = minOf(28.dp.toPx(), size.width * 0.5f, size.height)
-            val insetRadius = (cornerRadiusPx - halfStroke).coerceAtLeast(0f)
-            val canDraw = strokePx > 0f &&
-                hairlineColor.alpha > 0f &&
-                size.width > strokePx * 2f &&
-                size.height > strokePx * 2f &&
-                insetRadius > 0f
-            val topEdgePath = if (canDraw) {
-                Path().apply {
-                    moveTo(halfStroke, cornerRadiusPx)
-                    arcTo(
-                        rect = Rect(
-                            left = halfStroke,
-                            top = halfStroke,
-                            right = halfStroke + insetRadius * 2f,
-                            bottom = halfStroke + insetRadius * 2f,
-                        ),
-                        startAngleDegrees = 180f,
-                        sweepAngleDegrees = 90f,
-                        forceMoveTo = false,
-                    )
-                    lineTo(size.width - cornerRadiusPx, halfStroke)
-                    arcTo(
-                        rect = Rect(
-                            left = size.width - halfStroke - insetRadius * 2f,
-                            top = halfStroke,
-                            right = size.width - halfStroke,
-                            bottom = halfStroke + insetRadius * 2f,
-                        ),
-                        startAngleDegrees = 270f,
-                        sweepAngleDegrees = 90f,
-                        forceMoveTo = false,
-                    )
-                }
-            } else {
-                null
-            }
-            val hairlineBrush = if (canDraw) {
-                Brush.horizontalGradient(
-                    colorStops = arrayOf(
-                        0.0f to hairlineColor.copy(alpha = hairlineColor.alpha * 0.12f),
-                        0.16f to hairlineColor,
-                        0.50f to hairlineColor,
-                        0.84f to hairlineColor,
-                        1.0f to hairlineColor.copy(alpha = hairlineColor.alpha * 0.12f),
-                    ),
-                    startX = 0f,
-                    endX = size.width.coerceAtLeast(1f),
-                )
-            } else {
-                null
-            }
-            val stroke = Stroke(width = strokePx, cap = StrokeCap.Round)
-            onDrawWithContent {
-                drawContent()
-                if (topEdgePath != null && hairlineBrush != null) {
-                    drawPath(
-                        path = topEdgePath,
-                        brush = hairlineBrush,
-                        style = stroke,
-                    )
-                }
-            }
-        }
-    } else {
-        sheetContainerColor = MaterialTheme.colorScheme.surface
-        sheetBlurRadius = 0.dp
-        sheetModifier = Modifier
-    }
-    
-    ModalBottomSheet(
+    AppGlassBottomSheet(
         onDismissRequest = { if (!savingCourse) onDismiss() },
-        modifier = sheetModifier,
-        sheetState = sheetState,
-        containerColor = sheetContainerColor,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Spacer(modifier = Modifier.height(Spacing.md))
-                Surface(
-                    modifier = Modifier
-                        .width(40.dp)
-                        .height(Spacing.xs),
-                    shape = RoundedCornerShape(2.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-                ) {}
-                Spacer(modifier = Modifier.height(Spacing.sm))
-            }
-        }
+        maxHeightFraction = 0.85f,
     ) {
-        if (applyGlass) {
-            ApplyGlassWindowBlur(
-                enabled = true,
-                blurRadiusDp = sheetBlurRadius,
-            )
-        }
-        BoxWithConstraints {
-            val c = course ?: return@BoxWithConstraints
-            val sheetInsets = BottomSheetDefaults.windowInsets.asPaddingValues()
-            val sheetExtraHeight = Spacing.md + Spacing.xs + Spacing.sm +
-                sheetInsets.calculateTopPadding() + sheetInsets.calculateBottomPadding()
-            // 内容约束已扣除把手和系统边距，先还原完整窗口再计算整体 80% 上限。
-            // 限制内容高度，让 Material 3 继续使用完整窗口计算拖动锚点。
-            val maxContentHeight = (maxHeight + sheetExtraHeight) * 0.8f - sheetExtraHeight
-
-            // 重置滚动位置到顶部
-            LaunchedEffect(courseId) {
-                scrollState.scrollTo(0)
-            }
-            
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = maxContentHeight)
-                    .wrapContentHeight() // 高度自适应内容，不强制填满
-            ) {
-                // 顶部课程卡片 - 固定在顶部，不滚动
-                CourseHeaderCard(
-                    course = c,
-                    isEditMode = isEditMode,
-                    isSaving = savingCourse,
-                    dynamicColor = dynamicColor,
-                    coroutineScope = coroutineScope,
-                    onEdit = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        // 切换到编辑模式而不是跳转页面
-                        isEditMode = true
-                    },
-                    onDelete = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        viewModel.showDeleteDialog()
-                    },
-                    onSave = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        
-                        // 1. 全字段验证
-                        val maxSec = Constants.Course.MAX_SECTION_NUMBER
-                        validationError = when {
-                            editedCourseName.isBlank() -> "课程名称不能为空"
-                            editedDayOfWeek !in 1..7 -> "星期必须在1-7之间"
-                            editedStartSection < 1 -> "开始节次必须大于等于1"
-                            editedSectionCount < 1 -> "持续节数必须大于等于1"
-                            editedStartSection > maxSec -> "开始节次不能超过$maxSec"
-                            (editedStartSection + editedSectionCount - 1) > maxSec -> "结束节次不能超过$maxSec"
-                            editedWeeks.isEmpty() -> "周次不能为空"
-                            else -> null
-                        }
-                        
-                        if (validationError != null) {
-                            coroutineScope.launch {
-                                snackbarHostState.showSnackbar(validationError!!)
-                            }
-                            return@CourseHeaderCard
-                        }
-                        
-                        // 2. 全字段保存
-                        viewModel.updateCourse(
-                            courseName = editedCourseName,
-                            teacher = editedTeacher,
-                            classroom = editedClassroom,
-                            note = editedNote,
-                            dayOfWeek = editedDayOfWeek,
-                            startSection = editedStartSection,
-                            sectionCount = editedSectionCount,
-                            weeks = editedWeeks,
-                            color = editedColor,
-                            credit = editedCredit,
-                            courseCode = editedCourseCode,
-                            reminderEnabled = editedReminderEnabled,
-                            reminderMinutes = editedReminderMinutes
-                        )
-                    },
-                    onCancel = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        viewModel.cancelCourseUpdate()
-                        isEditMode = false
-                    }
-                )
-                if (courseWrite?.status == DetailWriteStatus.Failed) {
-                    Text(
-                        text = "保存失败，请重试",
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(horizontal = Spacing.xl, vertical = Spacing.sm)
-                    )
+        Box(modifier = Modifier.fillMaxWidth()) {
+            val c = course
+            if (c == null) {
+                // 加载中
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(40.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator()
                 }
-                
-                Spacer(modifier = Modifier.height(Spacing.lg))
+            } else {
+                // 重置滚动位置到顶部
+                LaunchedEffect(courseId) {
+                    scrollState.scrollTo(0)
+                }
 
-                // 可滚动的内容区域
                 Column(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(scrollState)
-                        .padding(horizontal = Spacing.xl)
-                        .padding(bottom = 80.dp),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.lg)
+                        .fillMaxWidth()
+                        .wrapContentHeight() // 高度自适应内容，不强制填满
                 ) {
-                    // 基本信息 - 支持编辑模式切换
-                    AnimatedContent(
-                        targetState = isEditMode,
-                        label = "info_edit_animation",
-                        transitionSpec = { EditTransitionSpec }
-                    ) { editMode ->
-                        if (editMode) {
-                            // 编辑模式 - 全字段编辑
-                            EditableInfoSection(
+                    // 顶部课程卡片 - 固定在顶部，不滚动
+                    CourseHeaderCard(
+                        course = c,
+                        isEditMode = isEditMode,
+                        isSaving = savingCourse,
+                        dynamicColor = dynamicColor,
+                        coroutineScope = coroutineScope,
+                        onEdit = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            // 切换到编辑模式而不是跳转页面
+                            isEditMode = true
+                        },
+                        onDelete = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.showDeleteDialog()
+                        },
+                        onSave = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+
+                            // 1. 全字段验证
+                            val maxSec = Constants.Course.MAX_SECTION_NUMBER
+                            validationError = when {
+                                editedCourseName.isBlank() -> "课程名称不能为空"
+                                editedDayOfWeek !in 1..7 -> "星期必须在1-7之间"
+                                editedStartSection < 1 -> "开始节次必须大于等于1"
+                                editedSectionCount < 1 -> "持续节数必须大于等于1"
+                                editedStartSection > maxSec -> "开始节次不能超过$maxSec"
+                                (editedStartSection + editedSectionCount - 1) > maxSec -> "结束节次不能超过$maxSec"
+                                editedWeeks.isEmpty() -> "周次不能为空"
+                                else -> null
+                            }
+
+                            if (validationError != null) {
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar(validationError!!)
+                                }
+                                return@CourseHeaderCard
+                            }
+
+                            // 2. 全字段保存
+                            viewModel.updateCourse(
                                 courseName = editedCourseName,
                                 teacher = editedTeacher,
                                 classroom = editedClassroom,
-                                courseCode = editedCourseCode,
-                                credit = editedCredit,
-                                onCourseNameChange = { editedCourseName = it },
-                                onTeacherChange = { editedTeacher = it },
-                                onClassroomChange = { editedClassroom = it },
-                                onCourseCodeChange = { editedCourseCode = it },
-                                onCreditChange = { editedCredit = it }
-                            )
-                        } else {
-                            // 查看模式 - 显示只读信息
-                            InfoSection(title = "基本信息", icon = Icons.Default.Info) {
-                                CourseInfoRow(
-                                    icon = Icons.Default.Person,
-                                    label = "教师",
-                                    value = c.teacher.ifEmpty { "未设置" }
-                                )
-                                CourseInfoRow(
-                                    icon = Icons.Default.Place,
-                                    label = "教室",
-                                    value = c.classroom.ifEmpty { "未设置" }
-                                )
-                                CourseInfoRow(
-                                    icon = Icons.Default.Star,
-                                    label = "学分",
-                                    value = CourseDisplayFormatter.formatCredit(c.credit).ifEmpty { "未设置" }
-                                )
-                                // 课程代码（有值时显示）
-                                if (c.courseCode.isNotEmpty()) {
-                                    CourseInfoRow(
-                                        icon = Icons.Default.Tag,
-                                        label = "课程代码",
-                                        value = c.courseCode
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    
-                    // 时间安排 - 支持编辑模式切换
-                    AnimatedContent(
-                        targetState = isEditMode,
-                        label = "time_edit_animation",
-                        transitionSpec = { EditTransitionSpec }
-                    ) { editMode ->
-                        if (editMode) {
-                            // 编辑模式 - 时间安排编辑
-                            EditableTimeSection(
+                                note = editedNote,
                                 dayOfWeek = editedDayOfWeek,
                                 startSection = editedStartSection,
                                 sectionCount = editedSectionCount,
                                 weeks = editedWeeks,
-                                maxWeeks = currentSchedule?.totalWeeks?.coerceAtLeast(1) ?: 20,
-                                onDayOfWeekChange = { editedDayOfWeek = it },
-                                onStartSectionChange = { editedStartSection = it },
-                                onSectionCountChange = { editedSectionCount = it },
-                                onWeeksChange = { editedWeeks = it }
+                                color = editedColor,
+                                credit = editedCredit,
+                                courseCode = editedCourseCode,
+                                reminderEnabled = editedReminderEnabled,
+                                reminderMinutes = editedReminderMinutes
                             )
-                        } else {
-                            // 查看模式 - 显示只读信息
-                            InfoSection(title = "时间安排", icon = Icons.Default.Schedule) {
-                                CourseInfoRow(
-                                    icon = Icons.Default.CalendarToday,
-                                    label = "星期",
-                                    value = DateUtils.getDayOfWeekName(c.dayOfWeek)
+                        },
+                        onCancel = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.cancelCourseUpdate()
+                            isEditMode = false
+                        }
+                    )
+                    if (courseWrite?.status == DetailWriteStatus.Failed) {
+                        Text(
+                            text = "保存失败，请重试",
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(horizontal = Spacing.xl, vertical = Spacing.sm)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(Spacing.lg))
+
+                    // 可滚动的内容区域
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .verticalScroll(scrollState)
+                            .padding(horizontal = Spacing.xl)
+                            .padding(bottom = 48.dp),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.lg)
+                    ) {
+                        // 基本信息 - 支持编辑模式切换
+                        AnimatedContent(
+                            targetState = isEditMode,
+                            label = "info_edit_animation",
+                            transitionSpec = { EditTransitionSpec }
+                        ) { editMode ->
+                            if (editMode) {
+                                // 编辑模式 - 全字段编辑
+                                EditableInfoSection(
+                                    courseName = editedCourseName,
+                                    teacher = editedTeacher,
+                                    classroom = editedClassroom,
+                                    courseCode = editedCourseCode,
+                                    credit = editedCredit,
+                                    onCourseNameChange = { editedCourseName = it },
+                                    onTeacherChange = { editedTeacher = it },
+                                    onClassroomChange = { editedClassroom = it },
+                                    onCourseCodeChange = { editedCourseCode = it },
+                                    onCreditChange = { editedCredit = it }
                                 )
-                                CourseInfoRow(
-                                    icon = Icons.Default.Timer,
-                                    label = "节次",
-                                    value = CourseDisplayFormatter.formatSectionRange(c.startSection, c.sectionCount)
-                                )
-                                CourseDisplayFormatter.formatClockRange(c.customStartTime, c.customEndTime)?.let { clock ->
+                            } else {
+                                // 查看模式 - 显示只读信息
+                                InfoSection(title = "基本信息", icon = Icons.Default.Info) {
                                     CourseInfoRow(
-                                        icon = Icons.Default.Schedule,
-                                        label = "自定义时间",
-                                        value = clock
+                                        icon = Icons.Default.Person,
+                                        label = "教师",
+                                        value = c.teacher.ifEmpty { "未设置" }
+                                    )
+                                    CourseInfoRow(
+                                        icon = Icons.Default.Place,
+                                        label = "教室",
+                                        value = c.classroom.ifEmpty { "未设置" }
+                                    )
+                                    CourseInfoRow(
+                                        icon = Icons.Default.Star,
+                                        label = "学分",
+                                        value = CourseDisplayFormatter.formatCredit(c.credit).ifEmpty { "未设置" }
+                                    )
+                                    // 课程代码（有值时显示）
+                                    if (c.courseCode.isNotEmpty()) {
+                                        CourseInfoRow(
+                                            icon = Icons.Default.Tag,
+                                            label = "课程代码",
+                                            value = c.courseCode
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // 时间安排 - 支持编辑模式切换
+                        AnimatedContent(
+                            targetState = isEditMode,
+                            label = "time_edit_animation",
+                            transitionSpec = { EditTransitionSpec }
+                        ) { editMode ->
+                            if (editMode) {
+                                // 编辑模式 - 时间安排编辑
+                                EditableTimeSection(
+                                    dayOfWeek = editedDayOfWeek,
+                                    startSection = editedStartSection,
+                                    sectionCount = editedSectionCount,
+                                    weeks = editedWeeks,
+                                    maxWeeks = currentSchedule?.totalWeeks?.coerceAtLeast(1) ?: 20,
+                                    onDayOfWeekChange = { editedDayOfWeek = it },
+                                    onStartSectionChange = { editedStartSection = it },
+                                    onSectionCountChange = { editedSectionCount = it },
+                                    onWeeksChange = { editedWeeks = it }
+                                )
+                            } else {
+                                // 查看模式 - 显示只读信息
+                                InfoSection(title = "时间安排", icon = Icons.Default.Schedule) {
+                                    CourseInfoRow(
+                                        icon = Icons.Default.CalendarToday,
+                                        label = "星期",
+                                        value = DateUtils.getDayOfWeekName(c.dayOfWeek)
+                                    )
+                                    CourseInfoRow(
+                                        icon = Icons.Default.Timer,
+                                        label = "节次",
+                                        value = CourseDisplayFormatter.formatSectionRange(c.startSection, c.sectionCount)
+                                    )
+                                    CourseDisplayFormatter.formatClockRange(c.customStartTime, c.customEndTime)?.let { clock ->
+                                        CourseInfoRow(
+                                            icon = Icons.Default.Schedule,
+                                            label = "自定义时间",
+                                            value = clock
+                                        )
+                                    }
+                                    CourseInfoRow(
+                                        icon = Icons.Default.DateRange,
+                                        label = "周次",
+                                        value = CourseDisplayFormatter.formatCourseWeeks(c.weeks, c.weekExpression)
                                     )
                                 }
-                                CourseInfoRow(
-                                    icon = Icons.Default.DateRange,
-                                    label = "周次",
-                                    value = CourseDisplayFormatter.formatCourseWeeks(c.weeks, c.weekExpression)
+                            }
+                        }
+
+                        // 颜色选择 - 仅编辑模式显示
+                        if (isEditMode) {
+                            EditableColorSection(
+                                selectedColor = editedColor,
+                                onColorChange = { editedColor = it }
+                            )
+                        }
+
+                        // 提醒设置 - 支持编辑模式切换
+                        AnimatedContent(
+                            targetState = isEditMode,
+                            label = "reminder_edit_animation",
+                            transitionSpec = { EditTransitionSpec }
+                        ) { editMode ->
+                            if (editMode) {
+                                // 编辑模式 - 提醒设置可编辑
+                                EditableReminderSection(
+                                    reminderEnabled = editedReminderEnabled,
+                                    reminderMinutes = editedReminderMinutes,
+                                    onReminderEnabledChange = { editedReminderEnabled = it },
+                                    onReminderMinutesChange = { editedReminderMinutes = it }
                                 )
+                            } else {
+                                // 查看模式 - 显示只读提醒信息
+                                ReminderSection(course = c)
                             }
                         }
-                    }
-                    
-                    // 颜色选择 - 仅编辑模式显示
-                    if (isEditMode) {
-                        EditableColorSection(
-                            selectedColor = editedColor,
-                            onColorChange = { editedColor = it }
-                        )
-                    }
-                    
-                    // 提醒设置 - 支持编辑模式切换
-                    AnimatedContent(
-                        targetState = isEditMode,
-                        label = "reminder_edit_animation",
-                        transitionSpec = { EditTransitionSpec }
-                    ) { editMode ->
-                        if (editMode) {
-                            // 编辑模式 - 提醒设置可编辑
-                            EditableReminderSection(
-                                reminderEnabled = editedReminderEnabled,
-                                reminderMinutes = editedReminderMinutes,
-                                onReminderEnabledChange = { editedReminderEnabled = it },
-                                onReminderMinutesChange = { editedReminderMinutes = it }
-                            )
-                        } else {
-                            // 查看模式 - 显示只读提醒信息
-                            ReminderSection(course = c)
-                        }
-                    }
-                    
-                    // 备注 - 支持编辑模式切换
-                    AnimatedContent(
-                        targetState = isEditMode,
-                        label = "note_edit_animation",
-                        transitionSpec = { EditTransitionSpec }
-                    ) { editMode ->
-                        if (editMode) {
-                            // 编辑模式 - 备注可编辑
-                            EditableNoteSection(
-                                note = editedNote,
-                                onNoteChange = { editedNote = it }
-                            )
-                        } else {
-                            // 查看模式 - 显示只读备注
-                            ReadOnlyNoteSection(note = c.note)
-                        }
-                    }
-                    
-                    // 快速操作卡片（仅查看模式显示）
-                    if (!isEditMode) {
-                        QuickActionsCard(
-                            onAdjustment = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                // 优先使用上层回调（先关闭Sheet，由MainScreen弹Dialog）
-                                if (onRequestAdjustment != null) {
-                                    onDismiss()
-                                    onRequestAdjustment(courseId)
-                                } else {
-                                    // 降级：在Sheet内部弹Dialog（向后兼容）
-                                    viewModel.showAdjustmentDialog()
-                                }
-                            },
-                            onAddExam = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                // 优先使用上层回调（先关闭Sheet，由MainScreen弹Dialog）
-                                if (onRequestAddExam != null) {
-                                    onDismiss()
-                                    onRequestAddExam(courseId)
-                                } else {
-                                    // 降级：在Sheet内部弹Dialog（向后兼容）
-                                    viewModel.showAddExamDialog()
-                                }
+
+                        // 备注 - 支持编辑模式切换
+                        AnimatedContent(
+                            targetState = isEditMode,
+                            label = "note_edit_animation",
+                            transitionSpec = { EditTransitionSpec }
+                        ) { editMode ->
+                            if (editMode) {
+                                // 编辑模式 - 备注可编辑
+                                EditableNoteSection(
+                                    note = editedNote,
+                                    onNoteChange = { editedNote = it }
+                                )
+                            } else {
+                                // 查看模式 - 显示只读备注
+                                ReadOnlyNoteSection(note = c.note)
                             }
-                        )
-                    }
-                    
-                    // 考试信息（如果有，仅查看模式显示）
-                    if (!isEditMode && exams.isNotEmpty()) {
-                        ExamSection(
-                            exams = exams,
-                            onDeleteExam = viewModel::showDeleteExamDialog
-                        )
+                        }
+
+                        // 快速操作卡片（仅查看模式显示）
+                        if (!isEditMode) {
+                            QuickActionsCard(
+                                onAdjustment = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    // 优先使用上层回调（先关闭Sheet，由MainScreen弹Dialog）
+                                    if (onRequestAdjustment != null) {
+                                        onDismiss()
+                                        onRequestAdjustment(courseId)
+                                    } else {
+                                        // 降级：在Sheet内部弹Dialog（向后兼容）
+                                        viewModel.showAdjustmentDialog()
+                                    }
+                                },
+                                onAddExam = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    // 优先使用上层回调（先关闭Sheet，由MainScreen弹Dialog）
+                                    if (onRequestAddExam != null) {
+                                        onDismiss()
+                                        onRequestAddExam(courseId)
+                                    } else {
+                                        // 降级：在Sheet内部弹Dialog（向后兼容）
+                                        viewModel.showAddExamDialog()
+                                    }
+                                }
+                            )
+                        }
+
+                        // 考试信息（如果有，仅查看模式显示）
+                        if (!isEditMode && exams.isNotEmpty()) {
+                            ExamSection(
+                                exams = exams,
+                                onDeleteExam = viewModel::showDeleteExamDialog
+                            )
+                        }
                     }
                 }
-            }
 
-            // Sheet 内部的 Snackbar 宿主，保证校验/保存/调课/考试提示可见
-            SnackbarHost(
-                hostState = snackbarHostState,
-                modifier = Modifier.align(Alignment.BottomCenter)
-            )
-        } ?: run {
-            // 加载中
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(40.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator()
+                // Sheet 内部的 Snackbar 宿主，保证校验/保存/调课/考试提示可见
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                )
             }
         }
     }
@@ -898,6 +730,7 @@ private fun EditableTimeSection(
     onWeeksChange: (List<Int>) -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
+    val fieldColors = glassOutlinedTextFieldColors()
     
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -924,9 +757,11 @@ private fun EditableTimeSection(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(Spacing.lg),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.3f)
-            )
+            colors = sheetSectionCardColors(
+                flatColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.3f),
+                glassAccent = MaterialTheme.colorScheme.secondary,
+            ),
+            border = sheetSectionCardBorder(),
         ) {
             Column(
                 modifier = Modifier.padding(Spacing.lg),
@@ -955,14 +790,12 @@ private fun EditableTimeSection(
                             .fillMaxWidth()
                             .menuAnchor(MenuAnchorType.PrimaryNotEditable),
                         shape = RoundedCornerShape(Spacing.md),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = MaterialTheme.colorScheme.secondary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
-                        )
+                        colors = fieldColors
                     )
-                    ExposedDropdownMenu(
+                    AppGlassDropdownMenu(
                         expanded = expandedDay,
-                        onDismissRequest = { expandedDay = false }
+                        onDismissRequest = { expandedDay = false },
+                        matchAnchorWidth = true
                     ) {
                         (1..7).forEach { day ->
                             DropdownMenuItem(
@@ -1003,10 +836,7 @@ private fun EditableTimeSection(
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         shape = RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = MaterialTheme.colorScheme.secondary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
-                        )
+                        colors = fieldColors
                     )
                     
                     // 持续节数
@@ -1028,10 +858,7 @@ private fun EditableTimeSection(
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         shape = RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = MaterialTheme.colorScheme.secondary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
-                        )
+                        colors = fieldColors
                     )
                 }
                 
@@ -1121,6 +948,7 @@ private fun EditableInfoSection(
     var creditText by remember(credit) {
         mutableStateOf(if (credit > 0f) credit.toString() else "")
     }
+    val fieldColors = glassOutlinedTextFieldColors()
     
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -1147,9 +975,11 @@ private fun EditableInfoSection(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(Spacing.lg),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
-            )
+            colors = sheetSectionCardColors(
+                flatColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f),
+                glassAccent = MaterialTheme.colorScheme.primary,
+            ),
+            border = sheetSectionCardBorder(),
         ) {
             Column(
                 modifier = Modifier.padding(Spacing.lg),
@@ -1172,10 +1002,7 @@ private fun EditableInfoSection(
                     minLines = 1,
                     maxLines = 2,
                     shape = RoundedCornerShape(Spacing.md),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
-                    )
+                    colors = fieldColors
                 )
                 
                 // 教师和教室并排
@@ -1198,11 +1025,8 @@ private fun EditableInfoSection(
                         },
                         modifier = Modifier.weight(1f),
                         singleLine = true,
-                    shape = RoundedCornerShape(Spacing.md),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
-                        )
+                        shape = RoundedCornerShape(Spacing.md),
+                        colors = fieldColors
                     )
                     
                     // 教室输入框
@@ -1221,10 +1045,7 @@ private fun EditableInfoSection(
                         modifier = Modifier.weight(1f),
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
-                        )
+                        colors = fieldColors
                     )
                 }
                 
@@ -1257,10 +1078,7 @@ private fun EditableInfoSection(
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         shape = RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
-                        )
+                        colors = fieldColors
                     )
                     
                     // 课程代码输入框
@@ -1279,10 +1097,7 @@ private fun EditableInfoSection(
                         modifier = Modifier.weight(1f),
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
-                        )
+                        colors = fieldColors
                     )
                 }
             }
@@ -1324,9 +1139,10 @@ private fun InfoSection(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-            )
+            colors = sheetSectionCardColors(
+                flatColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+            ),
+            border = sheetSectionCardBorder(),
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -1352,10 +1168,16 @@ private fun CourseInfoRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        val isGlass = LocalGlassMaterial.current != GlassMaterial.NONE
+        val isDark = LocalAppDarkTheme.current
         Surface(
             modifier = Modifier.size(32.dp),
             shape = RoundedCornerShape(8.dp),
-            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+            color = if (isGlass) {
+                MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.18f else 0.14f)
+            } else {
+                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+            }
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
@@ -1400,9 +1222,11 @@ private fun QuickActionsCard(
             onClick = onAdjustment,
             modifier = Modifier.weight(1f),
             shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
-            )
+            colors = sheetSectionCardColors(
+                flatColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
+                glassAccent = MaterialTheme.colorScheme.secondary,
+            ),
+            border = sheetSectionCardBorder(),
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -1428,9 +1252,11 @@ private fun QuickActionsCard(
             onClick = onAddExam,
             modifier = Modifier.weight(1f),
             shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f)
-            )
+            colors = sheetSectionCardColors(
+                flatColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f),
+                glassAccent = MaterialTheme.colorScheme.tertiary,
+            ),
+            border = sheetSectionCardBorder(),
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -1499,9 +1325,11 @@ private fun ExamInfoCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.3f)
-        )
+        colors = sheetSectionCardColors(
+            flatColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.3f),
+            glassAccent = MaterialTheme.colorScheme.tertiary,
+        ),
+        border = sheetSectionCardBorder(),
     ) {
         Row(
             modifier = Modifier
@@ -1602,9 +1430,11 @@ private fun EditableColorSection(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.3f)
-            )
+            colors = sheetSectionCardColors(
+                flatColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.3f),
+                glassAccent = MaterialTheme.colorScheme.tertiary,
+            ),
+            border = sheetSectionCardBorder(),
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -1640,7 +1470,7 @@ private fun EditableColorSection(
                                 Icon(
                                     Icons.Default.Check,
                                     contentDescription = "已选中",
-                                    tint = Color.White,
+                                    tint = contentColorForBackground(color),
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -1666,7 +1496,7 @@ private fun EditableColorSection(
     
     // 全部颜色选择器对话框
     if (showColorPicker) {
-        AlertDialog(
+        AppGlassAlertDialog(
             onDismissRequest = { showColorPicker = false },
             title = { Text("选择颜色") },
             text = {
@@ -1701,7 +1531,7 @@ private fun EditableColorSection(
                                         Icon(
                                             Icons.Default.Check,
                                             contentDescription = "已选中",
-                                            tint = Color.White,
+                                            tint = contentColorForBackground(color),
                                             modifier = Modifier.size(24.dp)
                                         )
                                     }
@@ -1758,9 +1588,11 @@ private fun EditableReminderSection(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
-            )
+            colors = sheetSectionCardColors(
+                flatColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f),
+                glassAccent = MaterialTheme.colorScheme.primary,
+            ),
+            border = sheetSectionCardBorder(),
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -1810,10 +1642,7 @@ private fun EditableReminderSection(
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         shape = RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
-                        )
+                        colors = glassOutlinedTextFieldColors()
                     )
                 }
             }
@@ -1854,9 +1683,11 @@ private fun EditableNoteSection(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
-            )
+            colors = sheetSectionCardColors(
+                flatColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f),
+                glassAccent = MaterialTheme.colorScheme.primary,
+            ),
+            border = sheetSectionCardBorder(),
         ) {
             OutlinedTextField(
                 value = note,
@@ -1868,10 +1699,7 @@ private fun EditableNoteSection(
                 minLines = 3,
                 maxLines = 6,
                 shape = RoundedCornerShape(12.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = MaterialTheme.colorScheme.primary,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
-                )
+                colors = glassOutlinedTextFieldColors()
             )
         }
     }

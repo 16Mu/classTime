@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInRoot
@@ -30,7 +31,11 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
+import com.wind.ggbond.classtime.ui.theme.LocalAppDarkTheme
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassDialog
+import com.wind.ggbond.classtime.ui.theme.glass.GlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.glassOutlinedTextFieldColors
 import com.wind.ggbond.classtime.util.WeekParser
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -53,12 +58,25 @@ fun WeekSelectorDialog(
     var pasteInputText by remember { mutableStateOf("") }
     var parseResultText by remember { mutableStateOf("") }
     
-    Dialog(onDismissRequest = onDismiss) {
-        Card(
-            modifier = Modifier.fillMaxWidth().heightIn(max = 580.dp),
-            shape = RoundedCornerShape(12.dp)
-        ) {
-            Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+    val isDark = LocalAppDarkTheme.current
+    val isGlass = LocalGlassMaterial.current != GlassMaterial.NONE
+    val unselectedCellBg = when {
+        isDark -> Color.White.copy(alpha = 0.10f)
+        isGlass -> Color.White.copy(alpha = 0.45f)
+        else -> MaterialTheme.colorScheme.surfaceVariant
+    }
+    val unselectedCellBorder = if (isDark) {
+        Color.White.copy(alpha = 0.18f)
+    } else {
+        MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+    }
+    
+    AppGlassDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.heightIn(max = 580.dp),
+        shape = RoundedCornerShape(24.dp)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 16.dp)) {
                 Text(text = "选择周次", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 
                 Spacer(modifier = Modifier.height(16.dp))
@@ -153,11 +171,11 @@ fun WeekSelectorDialog(
                                         Box(
                                             modifier = Modifier.weight(1f).aspectRatio(1f)
                                                 .onGloballyPositioned { weekItemBounds[week] = it.boundsInRoot() }
-                                                .background(if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp))
-                                                .border(width = if (isSelected) 2.dp else 1.dp, color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f), shape = RoundedCornerShape(12.dp)),
+                                                .background(if (isSelected) MaterialTheme.colorScheme.primary else unselectedCellBg, shape = RoundedCornerShape(12.dp))
+                                                .border(width = if (isSelected) 2.dp else 1.dp, color = if (isSelected) MaterialTheme.colorScheme.primary else unselectedCellBorder, shape = RoundedCornerShape(12.dp)),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            Text(text = week.toString(), style = MaterialTheme.typography.bodyMedium, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal, color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text(text = week.toString(), style = MaterialTheme.typography.bodyMedium, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal, color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
                                         }
                                     } else Spacer(modifier = Modifier.weight(1f))
                                 }
@@ -232,7 +250,8 @@ fun WeekSelectorDialog(
                             )
                         }
                     } else null,
-                    shape = RoundedCornerShape(10.dp)
+                    shape = RoundedCornerShape(10.dp),
+                    colors = glassOutlinedTextFieldColors()
                 )
                 
                 Spacer(modifier = Modifier.height(16.dp))
@@ -249,7 +268,6 @@ fun WeekSelectorDialog(
                         enabled = effectiveWeeks.isNotEmpty()
                     ) { Text("确定") }
                 }
-            }
         }
     }
 }

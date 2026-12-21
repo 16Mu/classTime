@@ -3,6 +3,7 @@ package com.wind.ggbond.classtime.ui.screen.tools
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.material.icons.filled.*
@@ -12,7 +13,6 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -35,17 +36,18 @@ import com.wind.ggbond.classtime.ui.components.PreferenceNavigationItem
 import com.wind.ggbond.classtime.ui.components.PreferenceSectionTitle
 import com.wind.ggbond.classtime.ui.screen.settings.ExportResultDialog
 import com.wind.ggbond.classtime.ui.screen.settings.SettingsViewModel
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassAlertDialog
 import com.wind.ggbond.classtime.ui.theme.glass.GlassMaterial
-import com.wind.ggbond.classtime.ui.theme.glass.GlassSurfaceRole
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelSurface
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelTier
+import com.wind.ggbond.classtime.ui.theme.glass.GlassTopAppBar
 import com.wind.ggbond.classtime.ui.theme.glass.LocalBottomBarClearance
 import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassBackdropHost
 import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassMaterial
-import com.wind.ggbond.classtime.ui.theme.glass.glassChromeSurface
 import com.wind.ggbond.classtime.ui.theme.glass.glassScrollableContentSource
 import com.wind.ggbond.classtime.widget.WidgetPinHelper
 import com.wind.ggbond.classtime.widget.WidgetPinHelper.WidgetType
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ToolsScreen(
     navController: NavController,
@@ -82,13 +84,10 @@ fun ToolsScreen(
         navController.navigate(screen.route)
     }
 
-    val glassMaterial = LocalGlassMaterial.current
-    val isGlassEnabled = glassMaterial != GlassMaterial.NONE
     val bottomClearance = LocalBottomBarClearance.current
-    val colors = MaterialTheme.colorScheme
 
     Scaffold(
-        contentWindowInsets = if (isGlassEnabled) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = {
             SnackbarHost(
                 hostState = snackbarHostState,
@@ -96,25 +95,7 @@ fun ToolsScreen(
             )
         },
         topBar = {
-            TopAppBar(
-                modifier = Modifier.glassChromeSurface(
-                    role = GlassSurfaceRole.TOP_APP_BAR,
-                    shape = RectangleShape,
-                    useDynamicContent = false,
-                    symmetricLens = false,
-                ),
-                colors = if (isGlassEnabled) {
-                    TopAppBarDefaults.topAppBarColors(
-                        containerColor = Color.Transparent,
-                        scrolledContainerColor = Color.Transparent,
-                        navigationIconContentColor = colors.onSurface,
-                        titleContentColor = colors.onSurface,
-                        actionIconContentColor = colors.onSurface,
-                    )
-                } else {
-                    com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors()
-                },
-                windowInsets = WindowInsets(0, 0, 0, 0),
+            GlassTopAppBar(
                 title = { Text("工具") },
             )
         }
@@ -143,7 +124,7 @@ fun ToolsScreen(
     }
 
     fallbackGuide?.let { widget ->
-        AlertDialog(
+        AppGlassAlertDialog(
             onDismissRequest = { fallbackGuide = null },
             title = { Text("添加${widget.displayName}") },
             text = { Text("长按桌面空白处，打开小组件列表，在「时课」下选择${widget.displayName}。") },
@@ -163,6 +144,7 @@ internal fun ToolsContent(
     val glassMaterial = LocalGlassMaterial.current
     val backdropHost = LocalGlassBackdropHost.current
     val bottomClearance = LocalBottomBarClearance.current
+    val isGlassEnabled = glassMaterial != GlassMaterial.NONE
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
@@ -172,20 +154,72 @@ internal fun ToolsContent(
                 enabled = true,
             )
             .testTag("tools-list"),
-        contentPadding = PaddingValues(bottom = 32.dp + bottomClearance),
+        contentPadding = PaddingValues(
+            top = if (isGlassEnabled) 8.dp else 0.dp,
+            bottom = 32.dp + bottomClearance,
+        ),
     ) {
-        item { ToolsTransferSection(onOpen, onExport, onShare) }
-        item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
+        if (isGlassEnabled) {
+            item { ToolsTransferSection(onOpen, onExport, onShare, useGlassPanels = true) }
+            item {
+                ToolsGlassSection(title = "课程管理") {
+                    PreferenceNavigationItem(Icons.AutoMirrored.Filled.List, "所有课程", onClick = { onOpen(Screen.CourseInfoList) })
+                    PreferenceNavigationItem(Icons.Default.SwapHoriz, "调课记录", onClick = { onOpen(Screen.AdjustmentManagement) })
+                }
+            }
+            item {
+                ToolsGlassSection(title = "桌面小组件") {
+                    PreferenceNavigationItem(Icons.Default.CalendarMonth, "日课表", onClick = { onPinWidget(WidgetType.TODAY_COURSE) })
+                    PreferenceNavigationItem(Icons.Default.Schedule, "下节课", onClick = { onPinWidget(WidgetType.NEXT_CLASS) })
+                    PreferenceNavigationItem(Icons.Default.CalendarViewWeek, "周课表", onClick = { onPinWidget(WidgetType.WEEK_GRID) })
+                }
+            }
+        } else {
+            item { ToolsTransferSection(onOpen, onExport, onShare, useGlassPanels = false) }
+            item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
 
-        item { PreferenceSectionTitle("课程管理") }
-        item { PreferenceNavigationItem(Icons.AutoMirrored.Filled.List, "所有课程", onClick = { onOpen(Screen.CourseInfoList) }) }
-        item { PreferenceNavigationItem(Icons.Default.SwapHoriz, "调课记录", onClick = { onOpen(Screen.AdjustmentManagement) }) }
-        item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
+            item { PreferenceSectionTitle("课程管理") }
+            item { PreferenceNavigationItem(Icons.AutoMirrored.Filled.List, "所有课程", onClick = { onOpen(Screen.CourseInfoList) }) }
+            item { PreferenceNavigationItem(Icons.Default.SwapHoriz, "调课记录", onClick = { onOpen(Screen.AdjustmentManagement) }) }
+            item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
 
-        item { PreferenceSectionTitle("桌面小组件") }
-        item { PreferenceNavigationItem(Icons.Default.CalendarMonth, "日课表", onClick = { onPinWidget(WidgetType.TODAY_COURSE) }) }
-        item { PreferenceNavigationItem(Icons.Default.Schedule, "下节课", onClick = { onPinWidget(WidgetType.NEXT_CLASS) }) }
-        item { PreferenceNavigationItem(Icons.Default.CalendarViewWeek, "周课表", onClick = { onPinWidget(WidgetType.WEEK_GRID) }) }
+            item { PreferenceSectionTitle("桌面小组件") }
+            item { PreferenceNavigationItem(Icons.Default.CalendarMonth, "日课表", onClick = { onPinWidget(WidgetType.TODAY_COURSE) }) }
+            item { PreferenceNavigationItem(Icons.Default.Schedule, "下节课", onClick = { onPinWidget(WidgetType.NEXT_CLASS) }) }
+            item { PreferenceNavigationItem(Icons.Default.CalendarViewWeek, "周课表", onClick = { onPinWidget(WidgetType.WEEK_GRID) }) }
+        }
+    }
+}
+
+@Composable
+private fun ToolsGlassSection(
+    title: String,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier
+                .padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 6.dp)
+                .semantics { heading() },
+        )
+        GlassPanelSurface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            shape = RoundedCornerShape(18.dp),
+            tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+                content = content,
+            )
+        }
     }
 }
 
@@ -196,6 +230,7 @@ private fun ToolsTransferSection(
     onOpen: (Screen) -> Unit,
     onExport: (IDataExporter.ExportFormat) -> Unit,
     onShare: () -> Unit,
+    useGlassPanels: Boolean = false,
 ) {
     val imports = listOf(
         ToolTransferAction(Icons.Default.School, "教务导入") { onOpen(Screen.SchoolSelection) },
@@ -214,19 +249,62 @@ private fun ToolsTransferSection(
     val labelWidth = (imports + exports).maxOf {
         textMeasurer.measure(it.title, style = textStyle, softWrap = false, maxLines = 1).size.width
     }
+    val rowStartPadding = if (useGlassPanels) 12.dp else 20.dp
     // 使用当前字体的实际宽度，给图标、间距与留白保留完整空间。
-    val minimumColumnWidth = with(LocalDensity.current) { labelWidth.toDp() } + 20.dp + 36.dp + 12.dp + 8.dp
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        if (maxWidth >= minimumColumnWidth * 2 + 8.dp) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ToolTransferGroup("导入", imports, Modifier.weight(1f))
-                ToolTransferGroup("导出", exports, Modifier.weight(1f))
+    val minimumColumnWidth = with(LocalDensity.current) { labelWidth.toDp() } + rowStartPadding + 36.dp + 12.dp + 8.dp
+    val containerModifier = if (useGlassPanels) {
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+    } else {
+        Modifier.fillMaxWidth()
+    }
+    val columnGap = if (useGlassPanels) 10.dp else 8.dp
+    BoxWithConstraints(containerModifier) {
+        if (maxWidth >= minimumColumnWidth * 2 + columnGap) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(columnGap)) {
+                if (useGlassPanels) {
+                    GlassPanelSurface(
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(18.dp),
+                        tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+                    ) {
+                        ToolTransferGroup("导入", imports, useGlassPanels = true)
+                    }
+                    GlassPanelSurface(
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(18.dp),
+                        tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+                    ) {
+                        ToolTransferGroup("导出", exports, useGlassPanels = true)
+                    }
+                } else {
+                    ToolTransferGroup("导入", imports, Modifier.weight(1f))
+                    ToolTransferGroup("导出", exports, Modifier.weight(1f))
+                }
             }
         } else {
-            Column {
-                ToolTransferGroup("导入", imports)
-                HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                ToolTransferGroup("导出", exports, isFirst = false)
+            if (useGlassPanels) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    GlassPanelSurface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+                    ) {
+                        ToolTransferGroup("导入", imports, useGlassPanels = true)
+                    }
+                    GlassPanelSurface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+                    ) {
+                        ToolTransferGroup("导出", exports, useGlassPanels = true)
+                    }
+                }
+            } else {
+                Column {
+                    ToolTransferGroup("导入", imports)
+                    HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                    ToolTransferGroup("导出", exports, isFirst = false)
+                }
             }
         }
     }
@@ -238,9 +316,27 @@ private fun ToolTransferGroup(
     actions: List<ToolTransferAction>,
     modifier: Modifier = Modifier,
     isFirst: Boolean = true,
+    useGlassPanels: Boolean = false,
 ) {
+    val iconContainer = if (useGlassPanels) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant
+    }
     Column(modifier.semantics { isTraversalGroup = true }) {
-        PreferenceSectionTitle(title, isFirst = isFirst)
+        if (useGlassPanels) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .padding(start = 14.dp, end = 12.dp, top = 12.dp, bottom = 4.dp)
+                    .semantics { heading() },
+            )
+        } else {
+            PreferenceSectionTitle(title, isFirst = isFirst)
+        }
         actions.forEach { action ->
             Surface(
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
@@ -248,14 +344,22 @@ private fun ToolTransferGroup(
                 color = Color.Transparent,
             ) {
                 Row(
-                    Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+                    Modifier.fillMaxWidth().padding(
+                        start = if (useGlassPanels) 12.dp else 20.dp,
+                        end = 8.dp,
+                        top = if (useGlassPanels) 10.dp else 12.dp,
+                        bottom = if (useGlassPanels) 10.dp else 12.dp,
+                    ),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    PreferenceIcon(action.icon, MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.primary)
+                    PreferenceIcon(action.icon, iconContainer, MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.width(12.dp))
                     PreferenceItemText(action.title, subtitle = "")
                 }
             }
+        }
+        if (useGlassPanels) {
+            Spacer(Modifier.height(6.dp))
         }
     }
 }

@@ -158,9 +158,13 @@ class AppAppearanceTest {
         val scheme = BackgroundScheme(uri = Uri.fromFile(file).toString(), seedColor = 0xFF228FC0.toInt(), name = "明暗验收壁纸")
         val themes = compose.activity.backgroundThemeManager
         assertTrue(themes.addWallpaper(scheme))
+        compose.waitUntil(5000) { compose.onAllNodesWithTag("bg-tab-wallpaper").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("bg-tab-wallpaper").performClick()
         awaitText("使用壁纸")
         awaitDark(false)
         save("wallpaper-light.png")
+        compose.onNodeWithTag("bg-tab-appearance").performClick()
+        awaitText("深色")
         compose.onNodeWithText("深色").performClick()
         awaitDark(true)
         save("wallpaper-dark.png")
@@ -187,9 +191,9 @@ class AppAppearanceTest {
         val scheme = BackgroundScheme(uri = Uri.fromFile(file).toString(), timetableOnly = true)
         val themes = compose.activity.backgroundThemeManager
         assertTrue(themes.addWallpaper(scheme))
+        compose.waitUntil(5000) { compose.onAllNodesWithTag("bg-tab-wallpaper").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("bg-tab-wallpaper").performClick()
         awaitText("使用壁纸")
-        fun scrollToPreview() = compose.onNodeWithTag("appearance-settings")
-            .performScrollToNode(hasTestTag("appearance-wallpaper-preview"))
         fun scrollToSlider() = compose.onNodeWithTag("appearance-settings")
             .performScrollToNode(hasContentDescription("壁纸模糊度"))
         fun adjust(value: Float) {
@@ -200,7 +204,6 @@ class AppAppearanceTest {
             compose.waitUntil(5000) { runBlocking { BackgroundThemeManager(context).wallpapers.first().active?.blurRadius == value.toInt() } }
         }
         fun detail(): Int {
-            scrollToPreview()
             val preview = compose.onNodeWithTag("appearance-wallpaper-preview").captureToImage().asAndroidBitmap()
             val y = preview.height * 4 / 5
             return (preview.width / 5 until preview.width * 4 / 5 step 3).sumOf { x ->
@@ -208,7 +211,6 @@ class AppAppearanceTest {
             }
         }
         compose.onAllNodesWithTag("timetable-live-preview").assertCountEquals(0)
-        scrollToPreview()
         compose.waitUntil(8000) { detail() > 1000 }
         val sharp = detail()
         save("blur-off.png")
@@ -217,6 +219,8 @@ class AppAppearanceTest {
         assertEquals(.40f, themes.wallpapers.first().active!!.lightScrimTransparency)
         save("blur-on.png")
         compose.activityRule.scenario.recreate()
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("bg-tab-wallpaper").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("bg-tab-wallpaper").performClick()
         awaitText("使用壁纸")
         scrollToSlider()
         compose.onNodeWithText("100%").assertIsDisplayed()

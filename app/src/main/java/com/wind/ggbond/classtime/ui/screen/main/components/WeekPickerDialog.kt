@@ -14,33 +14,17 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import com.wind.ggbond.classtime.ui.theme.LocalAppDarkTheme
-import com.wind.ggbond.classtime.ui.theme.LocalWallpaperEnabled
-import com.wind.ggbond.classtime.ui.theme.glass.ApplyGlassWindowBlur
-import com.wind.ggbond.classtime.ui.theme.glass.GlassMaterial
-import com.wind.ggbond.classtime.ui.theme.glass.GlassPreferences
-import com.wind.ggbond.classtime.ui.theme.glass.GlassSurfaceRole
-import com.wind.ggbond.classtime.ui.theme.glass.GlassTokens
-import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassLiveParams
-import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassMaterial
-import com.wind.ggbond.classtime.ui.theme.glass.drawGlassDirectionalRim
-import com.wind.ggbond.classtime.ui.theme.glass.glassDialogContainerColor
-import com.wind.ggbond.classtime.ui.theme.glass.rememberCrossWindowBlurSupported
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassDialog
 
 /**
  * 周次快速选择对话框
@@ -60,285 +44,174 @@ fun WeekPickerDialog(
     onWeekSelected: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
-    Dialog(
+    AppGlassDialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        shape = RoundedCornerShape(24.dp),
     ) {
-        val glassMaterial = LocalGlassMaterial.current
-        val applyGlass: Boolean
-        val glassIntensity: Float
-        if (glassMaterial == GlassMaterial.NONE) {
-            applyGlass = false
-            glassIntensity = GlassPreferences.DEFAULT_INTENSITY
-        } else {
-            val liveParams = LocalGlassLiveParams.current
-            val applyToDialogs by remember(liveParams) {
-                derivedStateOf { liveParams.value.applyToDialogs }
-            }
-            applyGlass = applyToDialogs
-            glassIntensity = if (applyToDialogs) liveParams.value.intensity else GlassPreferences.DEFAULT_INTENSITY
-        }
-
-        val cardShape = RoundedCornerShape(24.dp)
-        val defaultContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-        val cardContainerColor: Color
-        val glassRimModifier: Modifier
-        if (applyGlass) {
-            val isDark = LocalAppDarkTheme.current
-            val isWallpaperEnabled = LocalWallpaperEnabled.current
-            val surfaceColor = MaterialTheme.colorScheme.surface
-            val crossWindowBlurSupported = rememberCrossWindowBlurSupported()
-            val dialogBlurRadius: Dp
-            val rimTopColor: Color
-            val rimBottomColor: Color
-            val rimWidth: Dp
-            val outerEdgeColor: Color
-            val outerEdgeWidth: Dp
-            when (glassMaterial) {
-                GlassMaterial.FROSTED,
-                GlassMaterial.MATTE -> {
-                    val recipe = GlassTokens.hazeRecipe(
-                        material = glassMaterial,
-                        role = GlassSurfaceRole.DIALOG_PANEL,
-                        intensity = glassIntensity,
-                        isDark = isDark,
-                        isWallpaperEnabled = isWallpaperEnabled,
-                        surfaceColor = surfaceColor,
-                    )
-                    dialogBlurRadius = recipe.blurRadius
-                    rimTopColor = recipe.topHighlightColor
-                    rimBottomColor = recipe.bottomShadeColor
-                    rimWidth = recipe.borderWidth
-                    outerEdgeColor = recipe.outerEdgeColor
-                    outerEdgeWidth = recipe.outerEdgeWidth
-                }
-                GlassMaterial.LIQUID -> {
-                    val recipe = GlassTokens.liquidRecipe(
-                        role = GlassSurfaceRole.DIALOG_PANEL,
-                        intensity = glassIntensity,
-                        isDark = isDark,
-                        isWallpaperEnabled = isWallpaperEnabled,
-                        surfaceColor = surfaceColor,
-                    )
-                    dialogBlurRadius = recipe.blurRadius
-                    rimTopColor = Color.White.copy(alpha = recipe.highlightAlpha)
-                    rimBottomColor = Color.White.copy(alpha = if (isDark) 0.16f else 0.28f)
-                    rimWidth = 0.95.dp
-                    outerEdgeColor = recipe.outerContrastColor
-                    outerEdgeWidth = recipe.outerContrastWidth
-                }
-                GlassMaterial.NONE -> {
-                    dialogBlurRadius = 0.dp
-                    rimTopColor = Color.Transparent
-                    rimBottomColor = Color.Transparent
-                    rimWidth = 0.dp
-                    outerEdgeColor = Color.Transparent
-                    outerEdgeWidth = 0.dp
-                }
-            }
-            ApplyGlassWindowBlur(
-                enabled = true,
-                blurRadiusDp = dialogBlurRadius,
-            )
-            cardContainerColor = glassDialogContainerColor(
-                defaultColor = defaultContainerColor,
-                applyToDialogs = true,
-                material = glassMaterial,
-                isDark = isDark,
-                crossWindowBlurSupported = crossWindowBlurSupported,
-            )
-            glassRimModifier = Modifier.drawWithContent {
-                drawContent()
-                drawGlassDirectionalRim(
-                    shape = cardShape,
-                    topHighlightColor = rimTopColor,
-                    bottomShadeColor = rimBottomColor,
-                    borderWidth = rimWidth,
-                    outerEdgeColor = outerEdgeColor,
-                    outerEdgeWidth = outerEdgeWidth,
-                )
-            }
-        } else {
-            cardContainerColor = defaultContainerColor
-            glassRimModifier = Modifier
-        }
-
-        Card(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 32.dp)
-                .then(glassRimModifier),
-            shape = cardShape,
-            colors = CardDefaults.cardColors(
-                containerColor = cardContainerColor
-            ),
-            elevation = CardDefaults.cardElevation(defaultElevation = if (applyGlass) 0.dp else 6.dp)
+                .padding(24.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(24.dp)
+            // 标题区域：图标 + 标题 + 当前周信息
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                // 标题区域：图标 + 标题 + 当前周信息
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    // 日历图标
-                    Icon(
-                        imageVector = Icons.Outlined.CalendarMonth,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(28.dp)
-                    )
-
-                    Spacer(modifier = Modifier.width(12.dp))
-
-                    // 标题与副标题
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "选择周次",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "当前是第${actualCurrentWeek}周",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    // "回到本周"快捷按钮（仅当用户不在当前周时显示）
-                    if (currentWeek != actualCurrentWeek) {
-                        FilledTonalButton(
-                            onClick = { onWeekSelected(actualCurrentWeek) },
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                            modifier = Modifier.height(32.dp),
-                            shape = RoundedCornerShape(16.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Today,
-                                contentDescription = null,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "本周",
-                                style = MaterialTheme.typography.labelSmall
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(20.dp))
-
-                // 分隔线
-                HorizontalDivider(
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                // 日历图标
+                Icon(
+                    imageVector = Icons.Outlined.CalendarMonth,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(28.dp)
                 )
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.width(12.dp))
 
-                // 周次网格：每行5个圆形指示器
-                val columns = 5
-                val rows = (totalWeeks + columns - 1) / columns
+                // 标题与副标题
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "选择周次",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "当前是第${actualCurrentWeek}周",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
 
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    repeat(rows) { row ->
-                        Row(
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            repeat(columns) { col ->
-                                val week = row * columns + col + 1
-                                if (week <= totalWeeks) {
-                                    // 渲染圆形周次指示器
-                                    WeekCircleItem(
-                                        week = week,
-                                        isSelected = week == currentWeek,
-                                        isActualCurrent = week == actualCurrentWeek,
-                                        onClick = { onWeekSelected(week) }
-                                    )
-                                } else {
-                                    // 占位：保持网格对齐
-                                    Spacer(modifier = Modifier.size(44.dp))
-                                }
+                // "回到本周"快捷按钮（仅当用户不在当前周时显示）
+                if (currentWeek != actualCurrentWeek) {
+                    FilledTonalButton(
+                        onClick = { onWeekSelected(actualCurrentWeek) },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        modifier = Modifier.height(32.dp),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Today,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "本周",
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            // 分隔线
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            )
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            // 周次网格：每行5个圆形指示器
+            val columns = 5
+            val rows = (totalWeeks + columns - 1) / columns
+
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                repeat(rows) { row ->
+                    Row(
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        repeat(columns) { col ->
+                            val week = row * columns + col + 1
+                            if (week <= totalWeeks) {
+                                // 渲染圆形周次指示器
+                                WeekCircleItem(
+                                    week = week,
+                                    isSelected = week == currentWeek,
+                                    isActualCurrent = week == actualCurrentWeek,
+                                    onClick = { onWeekSelected(week) }
+                                )
+                            } else {
+                                // 占位：保持网格对齐
+                                Spacer(modifier = Modifier.size(44.dp))
                             }
                         }
                     }
                 }
+            }
 
-                Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
-                // 底部图例说明 + 取消按钮
+            // 底部图例说明 + 取消按钮
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // 图例
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
                 ) {
-                    // 图例
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        // 当前周图例：浅色背景 + 描边 + 底部小圆点
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(
-                                modifier = Modifier
-                                    .size(10.dp)
-                                    .background(
-                                        color = MaterialTheme.colorScheme.primaryContainer,
-                                        shape = CircleShape
-                                    )
-                                    .border(
-                                        width = 1.5.dp,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        shape = CircleShape
-                                    )
-                            )
-                            // 底部小圆点
-                            Spacer(modifier = Modifier.height(1.dp))
-                            Box(
-                                modifier = Modifier
-                                    .size(3.dp)
-                                    .background(
-                                        color = MaterialTheme.colorScheme.primary,
-                                        shape = CircleShape
-                                    )
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "本周",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-
-                        Spacer(modifier = Modifier.width(12.dp))
-
-                        // 查看中图例：实心填充
+                    // 当前周图例：浅色背景 + 描边 + 底部小圆点
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(
                             modifier = Modifier
                                 .size(10.dp)
+                                .background(
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    shape = CircleShape
+                                )
+                                .border(
+                                    width = 1.5.dp,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    shape = CircleShape
+                                )
+                        )
+                        // 底部小圆点
+                        Spacer(modifier = Modifier.height(1.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(3.dp)
                                 .background(
                                     color = MaterialTheme.colorScheme.primary,
                                     shape = CircleShape
                                 )
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "查看中",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "本周",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
 
-                    // 取消按钮
-                    TextButton(onClick = onDismiss) {
-                        Text("取消")
-                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    // 查看中图例：实心填充
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .background(
+                                color = MaterialTheme.colorScheme.primary,
+                                shape = CircleShape
+                            )
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "查看中",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                // 取消按钮
+                TextButton(onClick = onDismiss) {
+                    Text("取消")
                 }
             }
         }
@@ -369,7 +242,7 @@ private fun WeekCircleItem(
         targetValue = when {
             isSelected -> MaterialTheme.colorScheme.primary
             isActualCurrent -> MaterialTheme.colorScheme.primaryContainer
-            else -> MaterialTheme.colorScheme.surface
+            else -> Color.Transparent
         },
         animationSpec = tween(durationMillis = 200),
         label = "weekBgColor"

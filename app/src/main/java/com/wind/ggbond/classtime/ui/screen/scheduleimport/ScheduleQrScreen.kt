@@ -4,11 +4,13 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -35,6 +37,9 @@ import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import com.wind.ggbond.classtime.domain.transfer.TimetableQr
 import com.wind.ggbond.classtime.domain.transfer.TimetableTransferStore
 import com.wind.ggbond.classtime.ui.navigation.Screen
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelSurface
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelTier
+import com.wind.ggbond.classtime.ui.theme.glass.GlassTopAppBar
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -67,23 +72,40 @@ internal class ScheduleQrViewModel @Inject constructor(private val store: Timeta
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ScheduleQrScreen(nav: NavController, vm: ScheduleQrViewModel = hiltViewModel()) {
     val result by vm.frames.collectAsStateWithLifecycle()
     val frames = result?.getOrNull()
     TransferScreenAwake(enabled = frames != null, brighten = true)
-    Scaffold(topBar = { TopAppBar(
-        colors = com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors(),
-        title = { Text("面对面互传") }, navigationIcon = { TransferBack(nav::navigateUp) },
-        actions = { TextButton(onClick = { nav.navigate(Screen.ScheduleQrScan.route) }) { Text("扫一扫") } }
-    ) }) { padding ->
-        if (frames != null) ScheduleQrPlayer(frames, Modifier.padding(padding))
-        else Box(Modifier.fillMaxSize().padding(padding).padding(24.dp), contentAlignment = Alignment.Center) {
-            if (result == null) CircularProgressIndicator()
-            else Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            GlassTopAppBar(
+                title = { Text("面对面互传") },
+                navigationIcon = { TransferBack(nav::navigateUp) },
+                actions = { TextButton(onClick = { nav.navigate(Screen.ScheduleQrScan.route) }) { Text("扫一扫") } },
+            )
+        },
+    ) { padding ->
+        if (frames != null) {
+            ScheduleQrPlayer(frames, Modifier.padding(padding).navigationBarsPadding())
+        } else {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .navigationBarsPadding()
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (result == null) CircularProgressIndicator()
+                else Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
                     Text(result?.exceptionOrNull()?.message ?: "无法生成二维码")
                     OutlinedButton(onClick = vm::load) { Text("重试") }
+                }
             }
         }
     }
@@ -108,15 +130,33 @@ internal fun ScheduleQrPlayer(frames: List<String>, modifier: Modifier = Modifie
         }
     }
     TransferVisualLayout(modifier, visual = { visualModifier ->
-        Box(visualModifier.background(Color.White), contentAlignment = Alignment.Center) {
-            if (image == null) CircularProgressIndicator()
-            Canvas(Modifier.fillMaxSize().testTag("transfer-qr").semantics { contentDescription = "课表二维码" }) {
-                image?.bitmap?.let { bitmap ->
-                    val scale = (size.minDimension / bitmap.width).toInt().coerceAtLeast(1)
-                    val side = bitmap.width * scale
-                    drawImage(bitmap,
-                        dstOffset = IntOffset(((size.width - side) / 2).toInt(), ((size.height - side) / 2).toInt()),
-                        dstSize = IntSize(side, side), filterQuality = FilterQuality.None)
+        GlassPanelSurface(
+            modifier = visualModifier,
+            shape = RoundedCornerShape(24.dp),
+            tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+            borderWhenFlat = true,
+        ) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(14.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color.White)
+                    .padding(8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (image == null) CircularProgressIndicator()
+                Canvas(Modifier.fillMaxSize().testTag("transfer-qr").semantics { contentDescription = "课表二维码" }) {
+                    image?.bitmap?.let { bitmap ->
+                        val scale = (size.minDimension / bitmap.width).toInt().coerceAtLeast(1)
+                        val side = bitmap.width * scale
+                        drawImage(
+                            bitmap,
+                            dstOffset = IntOffset(((size.width - side) / 2).toInt(), ((size.height - side) / 2).toInt()),
+                            dstSize = IntSize(side, side),
+                            filterQuality = FilterQuality.None,
+                        )
+                    }
                 }
             }
         }

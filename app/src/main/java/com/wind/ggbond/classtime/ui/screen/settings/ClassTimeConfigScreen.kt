@@ -32,6 +32,10 @@ import androidx.navigation.NavController
 import com.wind.ggbond.classtime.data.local.entity.ClassTime
 import com.wind.ggbond.classtime.ui.components.NumberStepper
 import com.wind.ggbond.classtime.ui.navigation.BottomNavItem
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassBottomSheet
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelSurface
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelTier
+import com.wind.ggbond.classtime.ui.theme.glass.GlassTopAppBar
 import com.wind.ggbond.classtime.util.Constants
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -68,30 +72,12 @@ fun ClassTimeConfigScreen(
     val currentConfigName by viewModel.currentConfigName.collectAsState()
     val haptic = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
-    
-    // 底部弹窗状态
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    
-    // 当显示对话框时，显示底部弹窗
-    LaunchedEffect(showEditDialog) {
-        if (showEditDialog) {
-            sheetState.show()
-        }
-    }
-    
-    // 监听弹窗关闭
-    LaunchedEffect(sheetState.isVisible) {
-        if (!sheetState.isVisible && showEditDialog) {
-            viewModel.hideEditDialog()
-        }
-    }
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            TopAppBar(
-                colors = com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors(),
-                // 外层 Scaffold 已处理状态栏 insets，此处置空避免双重添加
-                windowInsets = WindowInsets(0, 0, 0, 0),
+            GlassTopAppBar(
                 title = { 
                     Column {
                         Text(if (fromImport) "设置上课时间" else "课程时间设置")
@@ -152,16 +138,22 @@ fun ClassTimeConfigScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                top = 16.dp,
+                end = 16.dp,
+                bottom = 16.dp + navBarBottom
+            ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // 每节课时长相同和课间时长设置（紧凑布局）
             item {
-                Card(
+                GlassPanelSurface(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surface
-                    )
+                    shape = RoundedCornerShape(18.dp),
+                    tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+                    tonalFallbackColor = MaterialTheme.colorScheme.surface,
+                    borderWhenFlat = true,
                 ) {
                     Column(
                         modifier = Modifier
@@ -355,27 +347,10 @@ fun ClassTimeConfigScreen(
     
     // 编辑时间底部弹窗
     if (showEditDialog && editingClassTime != null) {
-        ModalBottomSheet(
-            onDismissRequest = { 
+        AppGlassBottomSheet(
+            onDismissRequest = {
                 viewModel.hideEditDialog()
             },
-            sheetState = sheetState,  // ✅ 添加 sheetState 参数
-            containerColor = MaterialTheme.colorScheme.surface,
-            dragHandle = {
-                HorizontalDivider(
-                    modifier = Modifier
-                        .width(40.dp)
-                        .padding(vertical = 12.dp),
-                    thickness = 4.dp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-                )
-            },
-            shape = RoundedCornerShape(
-                topStart = 16.dp,
-                topEnd = 16.dp,
-                bottomStart = 0.dp,
-                bottomEnd = 0.dp
-            )
         ) {
             ClassTimeEditBottomSheet(
                 classTime = editingClassTime!!,
@@ -647,33 +622,15 @@ fun ClassDurationDialog(
     val haptic = LocalHapticFeedback.current
     val dialogKey = remember(currentDuration) { Any() }
     var selectedDuration by remember(currentDuration) { mutableIntStateOf(currentDuration) }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     
-    ModalBottomSheet(
+    AppGlassBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
-        dragHandle = {
-            HorizontalDivider(
-                modifier = Modifier
-                    .width(40.dp)
-                    .padding(vertical = 12.dp),
-                thickness = 4.dp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-            )
-        },
-        shape = RoundedCornerShape(
-            topStart = 16.dp,
-            topEnd = 16.dp,
-            bottomStart = 0.dp,
-            bottomEnd = 0.dp
-        )
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
-                .padding(bottom = 32.dp),
+                .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // 标题
@@ -776,33 +733,15 @@ fun BreakDurationDialog(
     val haptic = LocalHapticFeedback.current
     val dialogKey = remember(currentDuration) { Any() }
     var selectedDuration by remember(currentDuration) { mutableIntStateOf(currentDuration) }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     
-    ModalBottomSheet(
+    AppGlassBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
-        dragHandle = {
-            HorizontalDivider(
-                modifier = Modifier
-                    .width(40.dp)
-                    .padding(vertical = 12.dp),
-                thickness = 4.dp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-            )
-        },
-        shape = RoundedCornerShape(
-            topStart = 16.dp,
-            topEnd = 16.dp,
-            bottomStart = 0.dp,
-            bottomEnd = 0.dp
-        )
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
-                .padding(bottom = 32.dp),
+                .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // 标题
@@ -911,36 +850,18 @@ fun SectionCountDialog(
     var selectedSections by remember(currentSections, minSections) { 
         mutableIntStateOf(maxOf(currentSections, minSections))
     }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     
     val totalAfterChange = selectedSections + otherSections
     val isBelowMin = maxCourseSection > 0 && totalAfterChange < maxCourseSection
     
-    ModalBottomSheet(
+    AppGlassBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
-        dragHandle = {
-            HorizontalDivider(
-                modifier = Modifier
-                    .width(40.dp)
-                    .padding(vertical = 12.dp),
-                thickness = 4.dp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-            )
-        },
-        shape = RoundedCornerShape(
-            topStart = 16.dp,
-            topEnd = 16.dp,
-            bottomStart = 0.dp,
-            bottomEnd = 0.dp
-        )
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
-                .padding(bottom = 32.dp),
+                .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // 标题
@@ -1690,7 +1611,13 @@ internal fun ClassTimePeriodList(
                 }
             }
         }
-        Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        GlassPanelSurface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+            tonalFallbackColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            borderWhenFlat = true,
+        ) {
             Column {
                 groups[active].orEmpty().forEachIndexed { index, time ->
                     if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))

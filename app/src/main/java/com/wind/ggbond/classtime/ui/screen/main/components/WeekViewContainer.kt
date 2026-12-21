@@ -26,7 +26,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -66,6 +65,7 @@ import com.wind.ggbond.classtime.ui.screen.main.MainViewModel
 import com.wind.ggbond.classtime.ui.screen.main.components.grid.CourseCardCell
 import com.wind.ggbond.classtime.ui.screen.main.components.grid.PreparedGridCardStyle
 import com.wind.ggbond.classtime.ui.screen.main.components.grid.rememberPreparedGridCardStyle
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassAlertDialog
 import com.wind.ggbond.classtime.ui.theme.glass.GlassMaterial
 import com.wind.ggbond.classtime.ui.theme.glass.GlassSurfaceRole
 import com.wind.ggbond.classtime.ui.theme.glass.LocalBottomBarClearance
@@ -406,7 +406,7 @@ internal fun WeekViewContainer(
     }
 
     deletingCourse?.let { course ->
-        AlertDialog(
+        AppGlassAlertDialog(
             onDismissRequest = { if (!deleting) deletingCourse = null },
             title = { Text("删除课程") },
             text = { Text("删除「${course.courseName}」的全部周次安排及关联提醒？此操作无法撤销。") },
@@ -452,6 +452,7 @@ private fun BoxScope.ActiveCourseDragOverlays(
 ) {
     val page = pagerState.currentPage
     val activeWeek = page + 1
+    val isGlassEnabled = LocalGlassMaterial.current != GlassMaterial.NONE
     CourseDragOverlay(drag, activeWeek) { cardModifier ->
         CourseCardCell(
             weekNumber = source.week,
@@ -506,11 +507,32 @@ private fun BoxScope.ActiveCourseDragOverlays(
             else -> "拖动到目标节次松手 · 靠边缘换周"
         }
         val colors = MaterialTheme.colorScheme
+        val bannerShape = if (isGlassEnabled) ReturnToCurrentWeekCapsuleShape else RoundedCornerShape(16.dp)
+        val bannerContainerColor = if (isGlassEnabled) {
+            if (isConflict) colors.errorContainer.copy(alpha = 0.58f) else Color.Transparent
+        } else {
+            if (isConflict) colors.errorContainer else colors.inverseSurface
+        }
+        val bannerContentColor = if (isGlassEnabled) {
+            if (isConflict) colors.onErrorContainer else colors.onSurface
+        } else {
+            if (isConflict) colors.onErrorContainer else colors.inverseOnSurface
+        }
         Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = if (isConflict) colors.errorContainer else colors.inverseSurface,
-            contentColor = if (isConflict) colors.onErrorContainer else colors.inverseOnSurface,
-            shadowElevation = 4.dp,
+            modifier = if (isGlassEnabled) {
+                Modifier.glassChromeSurface(
+                    role = GlassSurfaceRole.FLOATING_PILL,
+                    shape = bannerShape,
+                    useDynamicContent = false,
+                    symmetricLens = true,
+                )
+            } else {
+                Modifier
+            },
+            shape = bannerShape,
+            color = bannerContainerColor,
+            contentColor = bannerContentColor,
+            shadowElevation = if (isGlassEnabled) 0.dp else 4.dp,
             border = if (isConflict) BorderStroke(1.dp, colors.error.copy(alpha = 0.6f)) else null
         ) {
             Row(
@@ -521,13 +543,13 @@ private fun BoxScope.ActiveCourseDragOverlays(
                 Icon(
                     imageVector = if (isConflict) Icons.Default.Warning else Icons.Default.OpenWith,
                     contentDescription = null,
-                    tint = if (isConflict) colors.error else colors.inverseOnSurface,
+                    tint = if (isConflict) colors.error else if (isGlassEnabled) colors.primary else colors.inverseOnSurface,
                     modifier = Modifier.size(15.dp)
                 )
                 Text(
                     text = bannerText,
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (isConflict) colors.onErrorContainer else colors.inverseOnSurface,
+                    color = bannerContentColor,
                     maxLines = 1
                 )
             }
@@ -542,17 +564,33 @@ private fun BoxScope.ActiveCourseDragOverlays(
             .align(Alignment.CenterStart)
             .padding(start = 8.dp)
     ) {
+        val navPillShape = if (isGlassEnabled) ReturnToCurrentWeekCapsuleShape else RoundedCornerShape(16.dp)
+        val navPillContentColor = if (isGlassEnabled) {
+            MaterialTheme.colorScheme.onSurface
+        } else {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        }
         Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f),
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            shadowElevation = 4.dp,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+            modifier = if (isGlassEnabled) {
+                Modifier.glassChromeSurface(
+                    role = GlassSurfaceRole.FLOATING_PILL,
+                    shape = navPillShape,
+                    useDynamicContent = false,
+                    symmetricLens = true,
+                )
+            } else {
+                Modifier
+            },
+            shape = navPillShape,
+            color = if (isGlassEnabled) Color.Transparent else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f),
+            contentColor = navPillContentColor,
+            shadowElevation = if (isGlassEnabled) 0.dp else 4.dp,
+            border = if (isGlassEnabled) null else BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
         ) {
             Text(
                 text = "← 上一周",
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                color = navPillContentColor,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                 maxLines = 1
             )
@@ -567,17 +605,33 @@ private fun BoxScope.ActiveCourseDragOverlays(
             .align(Alignment.CenterEnd)
             .padding(end = 8.dp)
     ) {
+        val navPillShape = if (isGlassEnabled) ReturnToCurrentWeekCapsuleShape else RoundedCornerShape(16.dp)
+        val navPillContentColor = if (isGlassEnabled) {
+            MaterialTheme.colorScheme.onSurface
+        } else {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        }
         Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f),
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            shadowElevation = 4.dp,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+            modifier = if (isGlassEnabled) {
+                Modifier.glassChromeSurface(
+                    role = GlassSurfaceRole.FLOATING_PILL,
+                    shape = navPillShape,
+                    useDynamicContent = false,
+                    symmetricLens = true,
+                )
+            } else {
+                Modifier
+            },
+            shape = navPillShape,
+            color = if (isGlassEnabled) Color.Transparent else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f),
+            contentColor = navPillContentColor,
+            shadowElevation = if (isGlassEnabled) 0.dp else 4.dp,
+            border = if (isGlassEnabled) null else BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
         ) {
             Text(
                 text = "下一周 →",
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                color = navPillContentColor,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                 maxLines = 1
             )

@@ -351,27 +351,27 @@ fun FloatingGlassBottomBar(
     val indicatorFillColor = remember(colors, isDark, material) {
         when (material) {
             GlassMaterial.LIQUID -> if (isDark) {
-                colors.primary.copy(alpha = 0.24f)
+                colors.primary.copy(alpha = 0.28f)
             } else {
                 Color.White.copy(alpha = 0.52f)
             }
             GlassMaterial.MATTE -> if (isDark) {
-                colors.primaryContainer.copy(alpha = 0.44f)
+                colors.primaryContainer.copy(alpha = 0.42f)
             } else {
                 colors.primaryContainer.copy(alpha = 0.72f)
             }
             else -> if (isDark) {
-                colors.primaryContainer.copy(alpha = 0.48f)
+                colors.primaryContainer.copy(alpha = 0.44f)
             } else {
                 colors.primaryContainer.copy(alpha = 0.76f)
             }
         }
     }
     val indicatorRimTop = remember(isDark) {
-        if (isDark) Color.White.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.85f)
+        if (isDark) Color.White.copy(alpha = 0.34f) else Color.White.copy(alpha = 0.85f)
     }
     val indicatorRimBottom = remember(isDark) {
-        if (isDark) Color.Black.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.08f)
+        if (isDark) Color.Black.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.08f)
     }
 
     Box(
@@ -524,12 +524,12 @@ fun FloatingGlassBottomBar(
                         val iconTint = if (selected) {
                             if (material == GlassMaterial.LIQUID) colors.primary else colors.onPrimaryContainer
                         } else {
-                            colors.onSurfaceVariant
+                            if (isDark) colors.onSurface.copy(alpha = 0.72f) else colors.onSurfaceVariant
                         }
                         val labelTint = if (selected) {
                             if (material == GlassMaterial.LIQUID) colors.primary else colors.onSurface
                         } else {
-                            colors.onSurfaceVariant
+                            if (isDark) colors.onSurface.copy(alpha = 0.72f) else colors.onSurfaceVariant
                         }
 
                         Box(

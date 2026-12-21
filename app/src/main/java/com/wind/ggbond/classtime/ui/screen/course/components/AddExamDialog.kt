@@ -1,7 +1,9 @@
 package com.wind.ggbond.classtime.ui.screen.course.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -9,10 +11,14 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.wind.ggbond.classtime.data.local.entity.Course
 import com.wind.ggbond.classtime.data.local.entity.Exam
+import com.wind.ggbond.classtime.ui.theme.LocalAppDarkTheme
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassAlertDialog
+import com.wind.ggbond.classtime.ui.theme.glass.glassOutlinedTextFieldColors
 import com.wind.ggbond.classtime.util.DateUtils
 import java.time.LocalDate
 import androidx.compose.foundation.text.KeyboardOptions
@@ -50,8 +56,15 @@ fun AddExamDialog(
     
     // 展开的部分
     var showAdvancedOptions by remember { mutableStateOf(false) }
+    val isDark = LocalAppDarkTheme.current
+    val fieldColors = glassOutlinedTextFieldColors()
+    val subtleCardColor = if (isDark) Color.White.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+    val subtleCardBorder = BorderStroke(
+        width = 0.5.dp,
+        color = if (isDark) Color.White.copy(alpha = 0.14f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+    )
     
-    AlertDialog(
+    AppGlassAlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
@@ -68,11 +81,11 @@ fun AddExamDialog(
                     .verticalScroll(rememberScrollState())
             ) {
                 // 课程名称显示
-                Card(
+                Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-                    )
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (isDark) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f))
                 ) {
                     Row(
                         modifier = Modifier.padding(12.dp),
@@ -88,7 +101,8 @@ fun AddExamDialog(
                         Text(
                             text = course.courseName,
                             style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                 }
@@ -142,20 +156,26 @@ fun AddExamDialog(
                     leadingIcon = { Icon(Icons.Default.DateRange, null) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
+                    colors = fieldColors,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                 )
                 
                 Spacer(modifier = Modifier.height(16.dp))
                 
                 // 精确模式开关
-                Card(
+                Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (isPreciseMode) 
-                            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
-                        else 
-                            MaterialTheme.colorScheme.surfaceVariant
-                    )
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (isPreciseMode) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.18f else 0.12f)
+                    } else {
+                        subtleCardColor
+                    },
+                    border = if (isPreciseMode) {
+                        BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+                    } else {
+                        subtleCardBorder
+                    }
                 ) {
                     Row(
                         modifier = Modifier
@@ -235,6 +255,7 @@ fun AddExamDialog(
                             leadingIcon = { Icon(Icons.Default.AccessTime, null) },
                             modifier = Modifier.weight(1f),
                             singleLine = true,
+                            colors = fieldColors,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                         )
                         
@@ -249,6 +270,7 @@ fun AddExamDialog(
                             label = { Text("持续节数") },
                             modifier = Modifier.weight(1f),
                             singleLine = true,
+                            colors = fieldColors,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                         )
                     }
@@ -264,7 +286,8 @@ fun AddExamDialog(
                     placeholder = { Text("如：09:00-11:00") },
                     leadingIcon = { Icon(Icons.Default.Schedule, null) },
                     modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
+                    singleLine = true,
+                    colors = fieldColors
                 )
                 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -277,7 +300,8 @@ fun AddExamDialog(
                     placeholder = { Text("如：教学楼A101") },
                     leadingIcon = { Icon(Icons.Default.Place, null) },
                     modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
+                    singleLine = true,
+                    colors = fieldColors
                 )
                 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -290,7 +314,8 @@ fun AddExamDialog(
                     placeholder = { Text("如：第3排15号") },
                     leadingIcon = { Icon(Icons.Default.EventSeat, null) },
                     modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
+                    singleLine = true,
+                    colors = fieldColors
                 )
                 
                 Spacer(modifier = Modifier.height(16.dp))
@@ -311,11 +336,11 @@ fun AddExamDialog(
                     Spacer(modifier = Modifier.height(8.dp))
                     
                     // 提醒设置
-                    Card(
+                    Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant
-                        )
+                        shape = RoundedCornerShape(12.dp),
+                        color = subtleCardColor,
+                        border = subtleCardBorder
                     ) {
                         Column(
                             modifier = Modifier.padding(12.dp)
@@ -363,7 +388,8 @@ fun AddExamDialog(
                         placeholder = { Text("如：开卷、可带计算器等") },
                         modifier = Modifier.fillMaxWidth(),
                         minLines = 2,
-                        maxLines = 4
+                        maxLines = 4,
+                        colors = fieldColors
                     )
                 }
             }

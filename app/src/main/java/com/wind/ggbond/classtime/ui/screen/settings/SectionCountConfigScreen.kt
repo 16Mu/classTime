@@ -1,6 +1,5 @@
 package com.wind.ggbond.classtime.ui.screen.settings
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -21,7 +20,9 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.wind.ggbond.classtime.ui.components.rememberAppHapticFeedback
-import com.wind.ggbond.classtime.ui.theme.LocalWallpaperEnabled
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelSurface
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelTier
+import com.wind.ggbond.classtime.ui.theme.glass.GlassTopAppBar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -42,12 +43,12 @@ fun SectionCountConfigScreen(
     val haptic = rememberAppHapticFeedback()
     
     val totalSections = morningSectionCount + afternoonSectionCount
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            TopAppBar(
-                colors = com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors(),
-                windowInsets = WindowInsets(0, 0, 0, 0),
+            GlassTopAppBar(
                 title = { Text("课表设置") },
                 navigationIcon = {
                     IconButton(onClick = { navController.navigateUp() }) {
@@ -61,7 +62,12 @@ fun SectionCountConfigScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                top = 16.dp,
+                end = 16.dp,
+                bottom = 16.dp + navBarBottom,
+            ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (sectionWarning != null) {
@@ -91,13 +97,12 @@ fun SectionCountConfigScreen(
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(start = 6.dp, bottom = 8.dp).semantics { heading() },
                 )
-                val cardBg = if (LocalWallpaperEnabled.current) MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.84f)
-                    else MaterialTheme.colorScheme.surfaceContainerLow
-                Surface(
+                GlassPanelSurface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(18.dp),
-                    color = cardBg,
-                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                    tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+                    tonalFallbackColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    borderWhenFlat = true,
                 ) {
                     Column {
                         SectionSettingRow("上午节次", morningSectionCount) {
@@ -138,13 +143,12 @@ fun SectionCountConfigScreen(
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(start = 6.dp, top = 4.dp, bottom = 8.dp).semantics { heading() },
                 )
-                val cardBg = if (LocalWallpaperEnabled.current) MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.84f)
-                    else MaterialTheme.colorScheme.surfaceContainerLow
-                Surface(
+                GlassPanelSurface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(18.dp),
-                    color = cardBg,
-                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                    tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+                    tonalFallbackColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    borderWhenFlat = true,
                 ) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(

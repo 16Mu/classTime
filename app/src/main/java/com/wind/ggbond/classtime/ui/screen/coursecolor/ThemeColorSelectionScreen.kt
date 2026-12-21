@@ -23,6 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -38,6 +39,19 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import kotlin.math.roundToInt
 import com.wind.ggbond.classtime.ui.components.rememberAppHapticFeedback
+import com.wind.ggbond.classtime.ui.theme.LocalAppDarkTheme
+import com.wind.ggbond.classtime.ui.theme.LocalWallpaperEnabled
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassAlertDialog
+import com.wind.ggbond.classtime.ui.theme.glass.GlassCardSpec
+import com.wind.ggbond.classtime.ui.theme.glass.GlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelSurface
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelTier
+import com.wind.ggbond.classtime.ui.theme.glass.GlassSurfaceRole
+import com.wind.ggbond.classtime.ui.theme.glass.GlassTopAppBar
+import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassLiveParams
+import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.glassOutlinedTextFieldColors
+import com.wind.ggbond.classtime.ui.theme.glass.lightweightGlassCard
 import com.wind.ggbond.classtime.util.AppLogger
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -63,11 +77,10 @@ fun ThemeColorSelectionScreen(
     }
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            TopAppBar(
-                colors = com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors(),
-                windowInsets = WindowInsets(0, 0, 0, 0),
+            GlassTopAppBar(
                 title = { Text("课程主题配色") },
                 navigationIcon = {
                     IconButton(onClick = { navController.navigateUp() }) {
@@ -77,11 +90,29 @@ fun ThemeColorSelectionScreen(
             )
         },
         bottomBar = {
-            Button(onClick = { haptic.click(); viewModel.applyThemeColors() },
-                enabled = !isApplying && previewCourses.isNotEmpty(),
-                modifier = Modifier.fillMaxWidth().padding(20.dp).heightIn(min = 48.dp)) {
-                if (isApplying) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                else Text("应用课程配色")
+            GlassPanelSurface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RectangleShape,
+                tier = GlassPanelTier.REAL_GLASS,
+                role = GlassSurfaceRole.BOTTOM_NAV_BAR,
+                symmetricLens = false,
+                tonalFallbackColor = MaterialTheme.colorScheme.surface
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp, vertical = 14.dp)
+                ) {
+                    Button(
+                        onClick = { haptic.click(); viewModel.applyThemeColors() },
+                        enabled = !isApplying && previewCourses.isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    ) {
+                        if (isApplying) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        else Text("应用课程配色")
+                    }
+                }
             }
         },
     ) { padding ->
@@ -131,12 +162,11 @@ private fun PresetThemeSection(
 
         }
         Spacer(modifier = Modifier.height(12.dp))
-        Card(
+        GlassPanelSurface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-            )
+            tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+            tonalFallbackColor = MaterialTheme.colorScheme.surfaceContainerLow
         ) {
             FlowRow(
                 modifier = Modifier
@@ -243,6 +273,18 @@ private fun PresetColorItem(
 
 @Composable
 internal fun CoursePalettePreview(courses: List<Pair<String, String>>) {
+    val glassMaterial = LocalGlassMaterial.current
+    val liveParams = LocalGlassLiveParams.current
+    val isDark = LocalAppDarkTheme.current
+    val isWallpaperEnabled = LocalWallpaperEnabled.current
+    val applyToCards by remember(liveParams) {
+        derivedStateOf { liveParams.value.applyToCourseCards }
+    }
+    val glassIntensity by remember(liveParams) {
+        derivedStateOf { liveParams.value.intensity }
+    }
+    val effectiveMaterial = if (applyToCards) glassMaterial else GlassMaterial.NONE
+
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("课程预览", style = MaterialTheme.typography.titleMedium)
         if (courses.isEmpty()) Text("当前课表没有课程", style = MaterialTheme.typography.bodyMedium)
@@ -250,10 +292,26 @@ internal fun CoursePalettePreview(courses: List<Pair<String, String>>) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 pair.forEach { (name, hex) ->
                     val color = Color(android.graphics.Color.parseColor(hex))
-                    Surface(color = color,
-                        contentColor = com.wind.ggbond.classtime.ui.theme.contentColorForBackground(color),
-                        shape = RoundedCornerShape(10.dp), modifier = Modifier.weight(1f)) {
-                        Text(name, Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
+                    val contentColor = com.wind.ggbond.classtime.ui.theme.contentColorForBackground(color)
+                    val spec = GlassCardSpec(
+                        material = effectiveMaterial,
+                        intensity = glassIntensity,
+                        baseColor = color,
+                        cornerRadius = 10.dp,
+                        isDark = isDark,
+                        isWallpaperEnabled = isWallpaperEnabled,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .lightweightGlassCard(spec)
+                    ) {
+                        Text(
+                            text = name,
+                            modifier = Modifier.padding(12.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = contentColor,
+                        )
                     }
                 }
                 if (pair.size == 1) Spacer(Modifier.weight(1f))
@@ -271,7 +329,7 @@ private fun CustomColorPickerDialog(
     onApply: () -> Unit,
     isApplying: Boolean
 ) {
-    AlertDialog(
+    AppGlassAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("自定义颜色") },
         text = {
@@ -366,6 +424,11 @@ private fun SaturationValuePanel(
             .fillMaxWidth()
             .aspectRatio(16f / 9f)
             .clip(RoundedCornerShape(10.dp))
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                shape = RoundedCornerShape(10.dp)
+            )
     ) {
         Canvas(
             modifier = Modifier
@@ -550,7 +613,7 @@ private fun HexInputWithPreview(
                     text = "#",
                     style = MaterialTheme.typography.bodyMedium,
                     fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                 )
             },
             textStyle = MaterialTheme.typography.bodyMedium.copy(
@@ -559,10 +622,7 @@ private fun HexInputWithPreview(
             ),
             shape = RoundedCornerShape(12.dp),
             singleLine = true,
-            colors = OutlinedTextFieldDefaults.colors(
-                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
-                focusedBorderColor = MaterialTheme.colorScheme.primary
-            )
+            colors = glassOutlinedTextFieldColors()
         )
         if (showPreview) Box(
             modifier = Modifier

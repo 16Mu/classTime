@@ -2,7 +2,6 @@ package com.wind.ggbond.classtime.ui.screen.settings
 
 import android.graphics.Bitmap
 import android.net.Uri
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,12 +33,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.palette.graphics.Palette
 import com.wind.ggbond.classtime.ui.components.ThemePalettePreview
 import com.wind.ggbond.classtime.ui.components.rememberAppHapticFeedback
 import com.wind.ggbond.classtime.ui.theme.contentColorForBackground
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassDialog
+import com.wind.ggbond.classtime.ui.theme.glass.GlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassMaterial
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
@@ -84,25 +85,20 @@ internal fun WallpaperColorDialog(
         ) or (0xFF shl 24)
     }
 
-    Dialog(
+    AppGlassDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier
+            .fillMaxWidth(0.93f)
+            .heightIn(max = 700.dp),
+        shape = RoundedCornerShape(24.dp),
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Surface(
+        Column(
             modifier = Modifier
-                .fillMaxWidth(0.93f)
-                .heightIn(max = 700.dp),
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 6.dp,
-            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -245,9 +241,14 @@ internal fun WallpaperColorDialog(
                                 }
                             }
 
+                            val isGlass = LocalGlassMaterial.current != GlassMaterial.NONE
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                color = if (isGlass) {
+                                    MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.55f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerLow
+                                },
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Row(
@@ -368,7 +369,6 @@ internal fun WallpaperColorDialog(
                         Text("应用")
                     }
                 }
-            }
         }
     }
 }

@@ -166,8 +166,9 @@ private data class SinglePassLayerBackdropElement(
 
     override fun update(node: SinglePassLayerBackdropNode) {
         if (node.backdrop !== backdrop) {
-            node.backdrop.layerCoordinates = null
+            node.clearOwnedCoordinates()
             node.backdrop = backdrop
+            node.rebindOwnedCoordinates()
         }
     }
 
@@ -177,9 +178,11 @@ private data class SinglePassLayerBackdropElement(
     }
 }
 
-private class SinglePassLayerBackdropNode(
+internal class SinglePassLayerBackdropNode(
     var backdrop: SinglePassLayerBackdrop,
 ) : Modifier.Node(), DrawModifierNode, GlobalPositionAwareModifierNode {
+
+    private var lastCoordinates: LayoutCoordinates? = null
 
     override fun ContentDrawScope.draw() {
         val layer = backdrop.graphicsLayer
@@ -196,11 +199,27 @@ private class SinglePassLayerBackdropNode(
 
     override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
         if (coordinates.isAttached) {
+            lastCoordinates = coordinates
             backdrop.layerCoordinates = coordinates
         }
     }
 
     override fun onDetach() {
-        backdrop.layerCoordinates = null
+        clearOwnedCoordinates()
+        lastCoordinates = null
+    }
+
+    fun clearOwnedCoordinates() {
+        val owned = lastCoordinates
+        if (owned != null && backdrop.layerCoordinates === owned) {
+            backdrop.layerCoordinates = null
+        }
+    }
+
+    fun rebindOwnedCoordinates() {
+        val owned = lastCoordinates
+        if (owned != null && owned.isAttached) {
+            backdrop.layerCoordinates = owned
+        }
     }
 }

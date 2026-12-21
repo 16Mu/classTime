@@ -47,6 +47,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import com.wind.ggbond.classtime.ui.screen.main.components.safeParseColor
+import com.wind.ggbond.classtime.ui.theme.LocalAppDarkTheme
+import com.wind.ggbond.classtime.ui.theme.glass.GlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelSurface
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelTier
+import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassMaterial
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlin.math.abs
@@ -126,20 +131,25 @@ private fun ModePreviewCard(
 ) {
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(14.dp)
-    Surface(
-        modifier = modifier
-            .clip(shape)
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-            .testTag(if (adaptive) "display-mode-overview" else "display-mode-scroll"),
-        shape = shape,
-        color = if (selected) colors.secondaryContainer else colors.surfaceVariant.copy(alpha = 0.35f),
-        border = BorderStroke(
-            if (selected) 2.dp else 1.dp,
-            if (selected) colors.primary else colors.outlineVariant,
-        ),
-    ) {
+    val isGlass = LocalGlassMaterial.current != GlassMaterial.NONE
+    val isDark = LocalAppDarkTheme.current
+    val cardModifier = modifier
+        .clip(shape)
+        .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+        .testTag(if (adaptive) "display-mode-overview" else "display-mode-scroll")
+
+    val cardContent: @Composable () -> Unit = {
         Column(
-            modifier = Modifier.padding(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (isGlass && selected) {
+                        Modifier.background(colors.primary.copy(alpha = if (isDark) 0.16f else 0.12f))
+                    } else {
+                        Modifier
+                    }
+                )
+                .padding(8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             TimetableModeAnimation(adaptive, focusProgress, scrollProgress)
@@ -151,6 +161,35 @@ private fun ModePreviewCard(
                 Text(title, style = MaterialTheme.typography.titleSmall)
                 RadioButton(selected = selected, onClick = null)
             }
+        }
+    }
+
+    if (isGlass) {
+        GlassPanelSurface(
+            modifier = cardModifier.then(
+                if (selected) {
+                    Modifier.border(2.dp, colors.primary, shape)
+                } else {
+                    Modifier
+                }
+            ),
+            shape = shape,
+            tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+            tonalFallbackColor = if (selected) colors.secondaryContainer else colors.surfaceContainerLow,
+        ) {
+            cardContent()
+        }
+    } else {
+        Surface(
+            modifier = cardModifier,
+            shape = shape,
+            color = if (selected) colors.secondaryContainer else colors.surfaceVariant.copy(alpha = 0.35f),
+            border = BorderStroke(
+                if (selected) 2.dp else 1.dp,
+                if (selected) colors.primary else colors.outlineVariant,
+            ),
+        ) {
+            cardContent()
         }
     }
 }

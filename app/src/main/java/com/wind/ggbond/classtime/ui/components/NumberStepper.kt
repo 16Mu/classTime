@@ -31,6 +31,9 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.wind.ggbond.classtime.ui.theme.LocalWallpaperEnabled
+import com.wind.ggbond.classtime.ui.theme.glass.GlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassMaterial
 import com.wind.ggbond.classtime.util.Constants
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -145,6 +148,12 @@ private fun StepperButton(
     val interactionSource = remember { MutableInteractionSource() }
     val coroutineScope = rememberCoroutineScope()
     var longPressJob by remember { mutableStateOf<Job?>(null) }
+    val decrementContainerColor =
+        if (LocalGlassMaterial.current != GlassMaterial.NONE || LocalWallpaperEnabled.current) {
+            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f)
+        } else {
+            MaterialTheme.colorScheme.surface
+        }
 
     Surface(
         modifier = Modifier
@@ -166,7 +175,7 @@ private fun StepperButton(
             if (enabled) MaterialTheme.colorScheme.primary
             else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
         } else {
-            MaterialTheme.colorScheme.surface
+            decrementContainerColor
         },
         border = if (!isIncrement && enabled) {
             BorderStroke(1.dp, MaterialTheme.colorScheme.outline)

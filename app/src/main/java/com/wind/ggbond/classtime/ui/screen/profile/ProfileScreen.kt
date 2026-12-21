@@ -3,6 +3,7 @@ package com.wind.ggbond.classtime.ui.screen.profile
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -10,12 +11,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -27,12 +29,15 @@ import com.wind.ggbond.classtime.ui.components.PreferenceNavigationItem
 import com.wind.ggbond.classtime.ui.components.PreferenceSectionTitle
 import com.wind.ggbond.classtime.ui.navigation.Screen
 import com.wind.ggbond.classtime.ui.screen.settings.SettingsViewModel
+import com.wind.ggbond.classtime.ui.theme.LocalWallpaperEnabled
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassAlertDialog
 import com.wind.ggbond.classtime.ui.theme.glass.GlassMaterial
-import com.wind.ggbond.classtime.ui.theme.glass.GlassSurfaceRole
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelSurface
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelTier
+import com.wind.ggbond.classtime.ui.theme.glass.GlassTopAppBar
 import com.wind.ggbond.classtime.ui.theme.glass.LocalBottomBarClearance
 import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassBackdropHost
 import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassMaterial
-import com.wind.ggbond.classtime.ui.theme.glass.glassChromeSurface
 import com.wind.ggbond.classtime.ui.theme.glass.glassScrollableContentSource
 import com.wind.ggbond.classtime.util.AppLogger
 import kotlinx.coroutines.launch
@@ -73,10 +78,10 @@ fun ProfileScreen(
     val backdropHost = LocalGlassBackdropHost.current
     val bottomClearance = LocalBottomBarClearance.current
     val isGlassEnabled = glassMaterial != GlassMaterial.NONE
-    val colors = MaterialTheme.colorScheme
+    val useGlassCards = isGlassEnabled || LocalWallpaperEnabled.current
 
     Scaffold(
-        contentWindowInsets = if (isGlassEnabled) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = {
             SnackbarHost(
                 hostState = snackbarHostState,
@@ -84,25 +89,7 @@ fun ProfileScreen(
             )
         },
         topBar = {
-            TopAppBar(
-                modifier = Modifier.glassChromeSurface(
-                    role = GlassSurfaceRole.TOP_APP_BAR,
-                    shape = RectangleShape,
-                    useDynamicContent = false,
-                    symmetricLens = false,
-                ),
-                colors = if (isGlassEnabled) {
-                    TopAppBarDefaults.topAppBarColors(
-                        containerColor = Color.Transparent,
-                        scrolledContainerColor = Color.Transparent,
-                        navigationIconContentColor = colors.onSurface,
-                        titleContentColor = colors.onSurface,
-                        actionIconContentColor = colors.onSurface,
-                    )
-                } else {
-                    com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors()
-                },
-                windowInsets = WindowInsets(0, 0, 0, 0),
+            GlassTopAppBar(
                 title = { Text("我的") },
             )
         }
@@ -116,48 +103,89 @@ fun ProfileScreen(
                     material = glassMaterial,
                     enabled = true,
                 ),
-            contentPadding = PaddingValues(bottom = 32.dp + bottomClearance)
+            contentPadding = PaddingValues(
+                top = if (useGlassCards) 4.dp else 0.dp,
+                bottom = 32.dp + bottomClearance,
+            )
         ) {
             // === 课表配置 ===
-            item { PreferenceSectionTitle("课表配置", isFirst = true) }
-            item { PreferenceNavigationItem(Icons.Default.CalendarToday, "课表管理", "管理课表信息和学期日期", hapticClick { navController.navigate(Screen.SemesterManagement.createRoute()) }) }
-            item { PreferenceNavigationItem(Icons.Default.Numbers, "课表设置", "", hapticClick { navController.navigate(Screen.SectionCountConfig.route) }) }
-            item { PreferenceNavigationItem(Icons.Default.Schedule, "上下课时间", "配置每节课的起止时间", hapticClick { navController.navigate(Screen.ClassTimeConfig.createRoute()) }) }
-            item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
+            item {
+                ProfileSectionGroup(title = "课表配置", useGlassCards = useGlassCards, isFirst = true) {
+                    PreferenceNavigationItem(Icons.Default.CalendarToday, "课表管理", "管理课表信息和学期日期", hapticClick { navController.navigate(Screen.SemesterManagement.createRoute()) })
+                    PreferenceNavigationItem(Icons.Default.Numbers, "课表设置", "", hapticClick { navController.navigate(Screen.SectionCountConfig.route) })
+                    PreferenceNavigationItem(Icons.Default.Schedule, "上下课时间", "配置每节课的起止时间", hapticClick { navController.navigate(Screen.ClassTimeConfig.createRoute()) })
+                }
+            }
 
             // === 显示偏好 ===
-            item { PreferenceSectionTitle("显示偏好") }
-            item { PreferenceNavigationItem(Icons.Default.Style, "课表外观", "", hapticClick { navController.navigate(Screen.CourseCardStyle.route) }) }
-            item { ProfileSwitchItem(Icons.Default.ViewCompact, "课程聚焦", "收缩空白行列，放大课程内容", compactModeEnabled, hapticToggle { settingsViewModel.updateCompactModeEnabled(it) }) }
-            item { ProfileSwitchItem(Icons.Default.Weekend, "显示周末", if (showWeekendEnabled) "周一到周日" else "周一到周五", showWeekendEnabled, hapticToggle { settingsViewModel.updateShowWeekendEnabled(it) }) }
-            item { PreferenceNavigationItem(Icons.Default.Wallpaper, "背景与主题", "", hapticClick { navController.navigate(Screen.BackgroundSettings.route) }) }
-            item { PreferenceNavigationItem(Icons.Default.Palette, "课程颜色", "", hapticClick { navController.navigate(Screen.CourseColorSettings.route) }) }
-            item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
+            item {
+                ProfileSectionGroup(title = "显示偏好", useGlassCards = useGlassCards) {
+                    PreferenceNavigationItem(Icons.Default.Style, "课表外观", "", hapticClick { navController.navigate(Screen.CourseCardStyle.route) })
+                    ProfileSwitchItem(Icons.Default.ViewCompact, "课程聚焦", "收缩空白行列，放大课程内容", compactModeEnabled, hapticToggle { settingsViewModel.updateCompactModeEnabled(it) })
+                    ProfileSwitchItem(Icons.Default.Weekend, "显示周末", if (showWeekendEnabled) "周一到周日" else "周一到周五", showWeekendEnabled, hapticToggle { settingsViewModel.updateShowWeekendEnabled(it) })
+                    PreferenceNavigationItem(Icons.Default.Wallpaper, "背景与主题", "", hapticClick { navController.navigate(Screen.BackgroundSettings.route) })
+                    PreferenceNavigationItem(Icons.Default.Palette, "课程颜色", "", hapticClick { navController.navigate(Screen.CourseColorSettings.route) })
+                }
+            }
 
             // === 提醒设置 ===
-            item { PreferenceSectionTitle("提醒设置") }
-            item { PreferenceNavigationItem(Icons.Default.Notifications, "课程提醒", if (reminderEnabled) "已开启，提前 $defaultReminderMinutes 分钟通知" else "点击配置提醒选项", hapticClick { navController.navigate(Screen.ReminderSettings.route) }) }
-            item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
+            item {
+                ProfileSectionGroup(title = "提醒设置", useGlassCards = useGlassCards) {
+                    PreferenceNavigationItem(Icons.Default.Notifications, "课程提醒", if (reminderEnabled) "已开启，提前 $defaultReminderMinutes 分钟通知" else "点击配置提醒选项", hapticClick { navController.navigate(Screen.ReminderSettings.route) })
+                }
+            }
 
-            item { PreferenceSectionTitle("教务同步") }
-            item { PreferenceNavigationItem(Icons.Default.Sync, "教务自动同步", "设置同步间隔与课程变化通知", hapticClick { navController.navigate(Screen.ShiguangAutoSync.route) }) }
-            item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
+            // === 教务同步 ===
+            item {
+                ProfileSectionGroup(title = "教务同步", useGlassCards = useGlassCards) {
+                    PreferenceNavigationItem(Icons.Default.Sync, "教务自动同步", "设置同步间隔与课程变化通知", hapticClick { navController.navigate(Screen.ShiguangAutoSync.route) })
+                }
+            }
 
             // === 关于 ===
-            item { PreferenceSectionTitle("关于") }
-            item { PreferenceNavigationItem(Icons.Default.Info, "关于时课", "v${com.wind.ggbond.classtime.BuildConfig.VERSION_NAME}",
-                hapticClick { navController.navigate(Screen.About.route) }) }
-            item { PreferenceNavigationItem(Icons.Default.WarningAmber, stringResource(id = R.string.disclaimer_title), stringResource(id = R.string.disclaimer_subtitle), { settingsViewModel.showDisclaimerDialog() }) }
+            item {
+                ProfileSectionGroup(title = "关于", useGlassCards = useGlassCards, showBottomDivider = false) {
+                    PreferenceNavigationItem(
+                        Icons.Default.Info,
+                        "关于时课",
+                        "v${com.wind.ggbond.classtime.BuildConfig.VERSION_NAME}",
+                        hapticClick { navController.navigate(Screen.About.route) }
+                    )
+                    PreferenceNavigationItem(
+                        Icons.Default.WarningAmber,
+                        stringResource(id = R.string.disclaimer_title),
+                        stringResource(id = R.string.disclaimer_subtitle),
+                        { settingsViewModel.showDisclaimerDialog() }
+                    )
+                }
+            }
 
             // === 危险区域 ===
-            item { Spacer(Modifier.height(24.dp)) }
-            item { HorizontalDivider(color = MaterialTheme.colorScheme.error.copy(alpha = 0.2f)) }
-            item { ProfileDangerItem(Icons.Default.DeleteForever, "清除所有数据", "删除所有课程、学期和设置，不可恢复", { settingsViewModel.showClearDataDialog() }) }
+            item {
+                if (useGlassCards) {
+                    Spacer(Modifier.height(14.dp))
+                    GlassPanelSurface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        shape = RoundedCornerShape(18.dp),
+                        tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+                    ) {
+                        ProfileDangerItem(Icons.Default.DeleteForever, "清除所有数据", "删除所有课程、学期和设置，不可恢复", { settingsViewModel.showClearDataDialog() })
+                    }
+                } else {
+                    Column(Modifier.fillMaxWidth()) {
+                        Spacer(Modifier.height(24.dp))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.error.copy(alpha = 0.2f))
+                        ProfileDangerItem(Icons.Default.DeleteForever, "清除所有数据", "删除所有课程、学期和设置，不可恢复", { settingsViewModel.showClearDataDialog() })
+                    }
+                }
+            }
         }
     }
 
     if (settingsViewModel.showClearDataDialog.collectAsState().value) {
-        AlertDialog(
+        AppGlassAlertDialog(
             onDismissRequest = { settingsViewModel.hideClearDataDialog() },
             title = { Text("清除所有数据") },
             text = { Text("此操作将删除所有课程、学期和设置信息，且无法恢复。确定要继续吗？") },
@@ -181,7 +209,7 @@ fun ProfileScreen(
                 }
             } catch (_: Exception) { context.getString(R.string.disclaimer_content) }
         }
-        AlertDialog(
+        AppGlassAlertDialog(
             onDismissRequest = { settingsViewModel.hideDisclaimerDialog() },
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -207,6 +235,56 @@ fun ProfileScreen(
 // ==================== 共享子组件 ====================
 
 @Composable
+private fun ProfileSectionGroup(
+    title: String,
+    useGlassCards: Boolean,
+    isFirst: Boolean = false,
+    showBottomDivider: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    if (useGlassCards) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .padding(
+                        start = 24.dp,
+                        end = 24.dp,
+                        top = if (isFirst) 8.dp else 14.dp,
+                        bottom = 6.dp,
+                    )
+                    .semantics { heading() },
+            )
+            GlassPanelSurface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                shape = RoundedCornerShape(18.dp),
+                tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    content = content,
+                )
+            }
+        }
+    } else {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            PreferenceSectionTitle(title, isFirst = isFirst)
+            content()
+            if (showBottomDivider) {
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            }
+        }
+    }
+}
+
+@Composable
 private fun ProfileRowContent(
     icon: ImageVector, iconContainerColor: Color, iconTint: Color,
     title: String, subtitle: String, titleColor: Color = MaterialTheme.colorScheme.onSurface,
@@ -229,7 +307,13 @@ private fun ProfileRowContent(
 
 @Composable
 private fun ProfileSwitchItem(icon: ImageVector, title: String, subtitle: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit, enabled: Boolean = true) {
-    ProfileRowContent(icon, MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.primary, title, subtitle,
+    val isGlassEnabled = LocalGlassMaterial.current != GlassMaterial.NONE
+    val iconContainer = if (isGlassEnabled) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant
+    }
+    ProfileRowContent(icon, iconContainer, MaterialTheme.colorScheme.primary, title, subtitle,
         titleColor = if (!enabled) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f) else MaterialTheme.colorScheme.onSurface
     ) {
         Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
@@ -238,12 +322,18 @@ private fun ProfileSwitchItem(icon: ImageVector, title: String, subtitle: String
 
 @Composable
 private fun ProfileDangerItem(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
+    val isGlassEnabled = LocalGlassMaterial.current != GlassMaterial.NONE
+    val iconContainer = if (isGlassEnabled) {
+        MaterialTheme.colorScheme.error.copy(alpha = 0.14f)
+    } else {
+        MaterialTheme.colorScheme.errorContainer
+    }
     Surface(Modifier.fillMaxWidth().clickable(onClick = onClick), color = Color.Transparent) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            PreferenceIcon(icon, MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.error)
+            PreferenceIcon(icon, iconContainer, MaterialTheme.colorScheme.error)
             Spacer(Modifier.width(12.dp))
             PreferenceItemText(title, subtitle, MaterialTheme.colorScheme.error)
             Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f))

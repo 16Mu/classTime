@@ -28,6 +28,13 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.wind.ggbond.classtime.data.local.entity.Course
 import com.wind.ggbond.classtime.data.local.entity.Reminder
+import com.wind.ggbond.classtime.ui.theme.LocalWallpaperEnabled
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassAlertDialog
+import com.wind.ggbond.classtime.ui.theme.glass.GlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelSurface
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelTier
+import com.wind.ggbond.classtime.ui.theme.glass.GlassTopAppBar
+import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassMaterial
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -56,11 +63,9 @@ fun ReminderManagementScreen(
     val selectedReminder by viewModel.selectedReminder.collectAsState()
     
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            TopAppBar(
-                colors = com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors(),
-                // 外层 Scaffold 已处理状态栏 insets，此处置空避免双重添加
-                windowInsets = WindowInsets(0, 0, 0, 0),
+            GlassTopAppBar(
                 title = { Text("提醒管理") },
                 navigationIcon = {
                     IconButton(onClick = {
@@ -115,7 +120,7 @@ fun ReminderManagementScreen(
     // 删除单条确认对话框
     if (showDeleteDialog && selectedReminder != null) {
         val courseName = courseMap[selectedReminder?.courseId]?.courseName ?: "未知课程"
-        AlertDialog(
+        AppGlassAlertDialog(
             onDismissRequest = { viewModel.hideDeleteDialog() },
             icon = {
                 Icon(
@@ -149,7 +154,7 @@ fun ReminderManagementScreen(
     
     // 清除全部确认对话框
     if (showClearAllDialog) {
-        AlertDialog(
+        AppGlassAlertDialog(
             onDismissRequest = { viewModel.hideClearAllDialog() },
             icon = {
                 Icon(
@@ -184,57 +189,65 @@ fun ReminderManagementScreen(
  */
 @Composable
 private fun ReminderStatsSummary(stats: ReminderStats) {
-    Row(
+    GlassPanelSurface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalAlignment = Alignment.CenterVertically
+        shape = RoundedCornerShape(16.dp),
+        tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
     ) {
-        // 总数指示器
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = "共 ${stats.totalReminders} 条",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-        }
-        // 活跃指示器
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = "活跃 ${stats.activeReminders}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        // 今日指示器
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.tertiary)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = "今天 ${stats.todayReminders}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // 总数指示器
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "共 ${stats.totalReminders} 条",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+            // 活跃指示器
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "活跃 ${stats.activeReminders}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            // 今日指示器
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.tertiary)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "今天 ${stats.todayReminders}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }
@@ -248,6 +261,7 @@ private fun ReminderFilterBar(
     stats: ReminderStats?,
     onFilterSelected: (ReminderFilterType) -> Unit
 ) {
+    val isGlassOrWallpaper = LocalGlassMaterial.current != GlassMaterial.NONE || LocalWallpaperEnabled.current
     // 筛选标签配置
     val filters = listOf(
         ReminderFilterType.ALL to "全部",
@@ -282,6 +296,11 @@ private fun ReminderFilterBar(
                     )
                 },
                 colors = FilterChipDefaults.filterChipColors(
+                    containerColor = if (isGlassOrWallpaper) {
+                        MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.48f)
+                    } else {
+                        Color.Transparent
+                    },
                     selectedContainerColor = MaterialTheme.colorScheme.primary,
                     selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                 )
@@ -300,10 +319,11 @@ private fun ReminderGroupedList(
     onDelete: (Reminder) -> Unit,
     onToggle: (Reminder) -> Unit
 ) {
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp + navBarBottom),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         groupedReminders.forEach { (date, dateReminders) ->
             // 日期分组头
@@ -427,7 +447,7 @@ private fun ReminderCompactCard(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(14.dp))
                     .background(color)
                     .padding(horizontal = 20.dp),
                 contentAlignment = Alignment.CenterEnd
@@ -442,15 +462,12 @@ private fun ReminderCompactCard(
         enableDismissFromStartToEnd = false
     ) {
         // 卡片主体
-        Card(
+        GlassPanelSurface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surface
-            ),
-            elevation = CardDefaults.cardElevation(
-                defaultElevation = if (isExpired) 0.dp else 1.dp
-            )
+            shape = RoundedCornerShape(14.dp),
+            tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+            tonalFallbackColor = MaterialTheme.colorScheme.surface,
+            shadowElevation = if (isExpired) 0.dp else 1.dp,
         ) {
             Row(
                 modifier = Modifier
@@ -593,36 +610,44 @@ private fun EmptyReminderView(filterType: ReminderFilterType) {
     }
     
     Box(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .navigationBarsPadding(),
         contentAlignment = Alignment.Center
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(32.dp)
+        GlassPanelSurface(
+            modifier = Modifier.padding(horizontal = 24.dp),
+            shape = RoundedCornerShape(22.dp),
+            tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
         ) {
-            Icon(
-                imageVector = when (filterType) {
-                    ReminderFilterType.ALL -> Icons.Default.NotificationsOff
-                    ReminderFilterType.TODAY -> Icons.Default.Today
-                    ReminderFilterType.THIS_WEEK -> Icons.Default.CalendarMonth
-                    ReminderFilterType.EXPIRED -> Icons.Default.CheckCircle
-                },
-                contentDescription = null,
-                modifier = Modifier.size(56.dp),
-                tint = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-            )
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.padding(32.dp)
+            ) {
+                Icon(
+                    imageVector = when (filterType) {
+                        ReminderFilterType.ALL -> Icons.Default.NotificationsOff
+                        ReminderFilterType.TODAY -> Icons.Default.Today
+                        ReminderFilterType.THIS_WEEK -> Icons.Default.CalendarMonth
+                        ReminderFilterType.EXPIRED -> Icons.Default.CheckCircle
+                    },
+                    contentDescription = null,
+                    modifier = Modifier.size(56.dp),
+                    tint = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                )
+            }
         }
     }
 }
