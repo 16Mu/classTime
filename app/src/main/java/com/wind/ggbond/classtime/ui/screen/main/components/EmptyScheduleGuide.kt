@@ -1,5 +1,6 @@
 package com.wind.ggbond.classtime.ui.screen.main.components
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -21,6 +22,8 @@ import androidx.compose.ui.res.stringResource
 import com.wind.ggbond.classtime.R
 import androidx.navigation.NavController
 import com.wind.ggbond.classtime.ui.navigation.Screen
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelSurface
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelTier
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -100,16 +103,16 @@ fun EmptyScheduleGuide(
 
 @Composable
 private fun ImportScheduleCard(onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
+    GlassPanelSurface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
-        tonalElevation = 0.dp
+        tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+        tonalFallbackColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .clickable(onClick = onClick)
                 .padding(18.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -155,16 +158,16 @@ private fun ImportScheduleCard(onClick: () -> Unit) {
 
 @Composable
 private fun ManualCreateCard(onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
+    GlassPanelSurface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-        tonalElevation = 0.dp
+        tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+        tonalFallbackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .clickable(onClick = onClick)
                 .padding(18.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {

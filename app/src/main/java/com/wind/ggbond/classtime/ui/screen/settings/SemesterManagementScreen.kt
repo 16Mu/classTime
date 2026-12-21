@@ -1,8 +1,8 @@
 package com.wind.ggbond.classtime.ui.screen.settings
 
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -25,6 +26,15 @@ import com.wind.ggbond.classtime.data.local.entity.Schedule
 import com.wind.ggbond.classtime.ui.components.NumberStepper
 import com.wind.ggbond.classtime.ui.components.rememberAppHapticFeedback
 import com.wind.ggbond.classtime.ui.navigation.Screen
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassAlertDialog
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassDatePickerDialog
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassDropdownMenu
+import com.wind.ggbond.classtime.ui.theme.glass.GlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelSurface
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelTier
+import com.wind.ggbond.classtime.ui.theme.glass.GlassTopAppBar
+import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.glassOutlinedTextFieldColors
 import com.wind.ggbond.classtime.util.Constants
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
@@ -58,12 +68,12 @@ fun SemesterManagementScreen(
         }
     }
     
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            TopAppBar(
-                colors = com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors(),
-                // 外层 Scaffold 已处理状态栏 insets，此处置空避免双重添加
-                windowInsets = WindowInsets(0, 0, 0, 0),
+            GlassTopAppBar(
                 title = { Text(if (fromImport) "设置课表信息" else "课表管理") },
                 navigationIcon = {
                     IconButton(onClick = { navController.navigateUp() }) {
@@ -78,7 +88,13 @@ fun SemesterManagementScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues),
-            contentPadding = PaddingValues(vertical = 8.dp)
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                top = 12.dp,
+                end = 16.dp,
+                bottom = 16.dp + navBarBottom,
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             items(schedules, key = { it.id }) { schedule ->
                 ScheduleCard(
@@ -87,7 +103,6 @@ fun SemesterManagementScreen(
                     onDelete = { haptic.reject(); viewModel.showDeleteDialog(schedule) },
                     onSetCurrent = { haptic.tick(); viewModel.setCurrentSchedule(schedule) }
                 )
-                HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
             }
             
             if (schedules.isEmpty()) {
@@ -170,7 +185,7 @@ fun SemesterManagementScreen(
     
     // 删除确认对话框
     if (showDeleteDialog && deletingSchedule != null) {
-        AlertDialog(
+        AppGlassAlertDialog(
             onDismissRequest = { viewModel.hideDeleteDialog() },
             title = { Text("删除课表") },
             text = { Text("删除「${deletingSchedule?.name}」及其中全部课程和调课记录？此操作无法撤销。") },
@@ -202,21 +217,32 @@ fun ScheduleCard(
     onSetCurrent: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
-        verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        RadioButton(selected = schedule.isCurrent, onClick = onSetCurrent,
-            modifier = Modifier.semantics { contentDescription = if (schedule.isCurrent) "当前课表" else "使用${schedule.name}" })
-        Column(Modifier.weight(1f).padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(schedule.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-            Text("${schedule.startDate.format(DateTimeFormatter.ofPattern("yyyy.MM.dd"))} — ${schedule.endDate.format(DateTimeFormatter.ofPattern("yyyy.MM.dd"))}",
-                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("${schedule.totalWeeks} 周", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                if (schedule.isCurrent) Text("当前课表", style = MaterialTheme.typography.labelSmall, color = colors.primary)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onEdit, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("编辑") }
-                TextButton(onClick = onDelete, contentPadding = PaddingValues(horizontal = 8.dp), colors = ButtonDefaults.textButtonColors(contentColor = colors.error)) { Text("删除") }
+    GlassPanelSurface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+        tonalFallbackColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        borderWhenFlat = true,
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 12.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            RadioButton(selected = schedule.isCurrent, onClick = onSetCurrent,
+                modifier = Modifier.semantics { contentDescription = if (schedule.isCurrent) "当前课表" else "使用${schedule.name}" })
+            Column(Modifier.weight(1f).padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(schedule.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                Text("${schedule.startDate.format(DateTimeFormatter.ofPattern("yyyy.MM.dd"))} — ${schedule.endDate.format(DateTimeFormatter.ofPattern("yyyy.MM.dd"))}",
+                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("${schedule.totalWeeks} 周", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    if (schedule.isCurrent) Text("当前课表", style = MaterialTheme.typography.labelSmall, color = colors.primary)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = onEdit, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("编辑") }
+                    TextButton(onClick = onDelete, contentPadding = PaddingValues(horizontal = 8.dp), colors = ButtonDefaults.textButtonColors(contentColor = colors.error)) { Text("删除") }
+                }
             }
         }
     }
@@ -318,7 +344,10 @@ fun ScheduleDialog(
         initialSelectedDateMillis = startDate.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
     )
     
-    AlertDialog(
+    val fieldColors = glassOutlinedTextFieldColors()
+    val isGlass = LocalGlassMaterial.current != GlassMaterial.NONE
+    
+    AppGlassAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
@@ -343,11 +372,12 @@ fun ScheduleDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .menuAnchor(MenuAnchorType.PrimaryNotEditable),
-                        colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors()
+                        colors = fieldColors
                     )
-                    ExposedDropdownMenu(
+                    AppGlassDropdownMenu(
                         expanded = showSemesterOptions,
-                        onDismissRequest = { showSemesterOptions = false }
+                        onDismissRequest = { showSemesterOptions = false },
+                        matchAnchorWidth = true,
                     ) {
                         val currentYear = LocalDate.now().year
                         listOf(
@@ -378,9 +408,11 @@ fun ScheduleDialog(
                     readOnly = true,
                     enabled = false,
                     colors = OutlinedTextFieldDefaults.colors(
+                        disabledContainerColor = fieldColors.unfocusedContainerColor,
                         disabledTextColor = MaterialTheme.colorScheme.onSurface,
-                        disabledBorderColor = MaterialTheme.colorScheme.outline,
+                        disabledBorderColor = fieldColors.unfocusedIndicatorColor,
                         disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        disabledTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     ),
                     trailingIcon = {
                         IconButton(onClick = { showDatePicker = true }) {
@@ -422,7 +454,8 @@ fun ScheduleDialog(
                     supportingText = weeksError?.let { { Text(it) } },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    colors = fieldColors
                 )
 
                 // 快速选择
@@ -490,7 +523,7 @@ fun ScheduleDialog(
     
     // 日期选择器对话框
     if (showDatePicker) {
-        DatePickerDialog(
+        AppGlassDatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
                 TextButton(
@@ -512,7 +545,14 @@ fun ScheduleDialog(
                 }
             }
         ) {
-            DatePicker(state = datePickerState)
+            DatePicker(
+                state = datePickerState,
+                colors = if (isGlass) {
+                    DatePickerDefaults.colors(containerColor = Color.Transparent)
+                } else {
+                    DatePickerDefaults.colors()
+                },
+            )
         }
     }
 }

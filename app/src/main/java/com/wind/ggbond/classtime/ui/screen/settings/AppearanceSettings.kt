@@ -18,10 +18,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.BrightnessAuto
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -45,6 +45,10 @@ import com.wind.ggbond.classtime.ui.components.rememberAppHapticFeedback
 import com.wind.ggbond.classtime.ui.theme.LocalWallpaperEnabled
 import com.wind.ggbond.classtime.ui.theme.ThemeMode
 import com.wind.ggbond.classtime.ui.theme.ThemePreferences
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassAlertDialog
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelSurface
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelTier
+import com.wind.ggbond.classtime.ui.theme.glass.glassOutlinedTextFieldColors
 import java.time.Duration
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -54,10 +58,10 @@ private enum class AppearanceChoice(
     val subtitle: String,
     val icon: ImageVector,
 ) {
-    SYSTEM("跟随系统", "自动同步系统", Icons.Outlined.BrightnessAuto),
-    LIGHT("浅色", "始终明亮清晰", Icons.Outlined.LightMode),
-    DARK("深色", "低光舒适护眼", Icons.Outlined.DarkMode),
-    SCHEDULED("定时", "按时段自动切换", Icons.Outlined.Schedule),
+    SYSTEM("跟随系统", "自动同步系统明暗外观", Icons.Outlined.BrightnessAuto),
+    LIGHT("浅色", "始终保持明亮清晰界面", Icons.Outlined.LightMode),
+    DARK("深色", "低光环境烟熏护眼适配", Icons.Outlined.DarkMode),
+    SCHEDULED("定时", "按自定义时段自动切换深浅色", Icons.Outlined.Schedule),
 }
 
 @Composable
@@ -68,6 +72,7 @@ internal fun AppearanceSettings(
     onModeChange: (ThemeMode) -> Unit,
     onManualThemeChange: (Boolean) -> Unit,
     onPeriodChange: (LocalTime, LocalTime) -> Unit,
+    onOpenCourseColors: (() -> Unit)? = null,
 ) {
     var editingPeriod by rememberSaveable { mutableStateOf(false) }
     val haptic = rememberAppHapticFeedback()
@@ -76,19 +81,17 @@ internal fun AppearanceSettings(
         ThemeMode.MANUAL -> if (preferences.manualDark) AppearanceChoice.DARK else AppearanceChoice.LIGHT
         ThemeMode.SCHEDULED -> AppearanceChoice.SCHEDULED
     }
-    val cardContainer = settingsSectionContainerColor()
-    val cardBorder = settingsSectionBorderColor()
 
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = cardContainer,
-        border = BorderStroke(0.5.dp, cardBorder),
+    GlassPanelSurface(
+        shape = RoundedCornerShape(20.dp),
+        tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+        borderWhenFlat = true,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -97,67 +100,63 @@ internal fun AppearanceSettings(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-                    modifier = Modifier.size(32.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+                    modifier = Modifier.size(30.dp),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Outlined.Contrast,
                             contentDescription = null,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(16.dp),
                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
                         )
                     }
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "外观",
-                        style = MaterialTheme.typography.titleMedium,
+                        text = "明暗外观",
+                        style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
                         text = choice.subtitle,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 Box(
                     Modifier
                         .size(12.dp)
                         .clip(CircleShape)
-                        .background(Color(seedColor))
+                        .background(Color(seedColor)),
                 )
             }
 
-            Column(
+            // 紧凑单行 4 选 1 胶囊分段（高度 ~56dp，较原 2×2 双行大磁贴节省 ~80dp）
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .selectableGroup(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                AppearanceChoice.entries.chunked(2).forEach { rowItems ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        rowItems.forEach { item ->
-                            val selected = item == choice
-                            AppearanceModeTile(
-                                item = item,
-                                selected = selected,
-                                enabled = enabled,
-                                modifier = Modifier.weight(1f),
-                                onClick = {
-                                    when (item) {
-                                        AppearanceChoice.SYSTEM -> onModeChange(ThemeMode.SYSTEM)
-                                        AppearanceChoice.LIGHT -> onManualThemeChange(false)
-                                        AppearanceChoice.DARK -> onManualThemeChange(true)
-                                        AppearanceChoice.SCHEDULED -> onModeChange(ThemeMode.SCHEDULED)
-                                    }
-                                },
-                            )
-                        }
-                    }
+                AppearanceChoice.entries.forEach { item ->
+                    val selected = item == choice
+                    CompactAppearanceChip(
+                        item = item,
+                        selected = selected,
+                        enabled = enabled,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            when (item) {
+                                AppearanceChoice.SYSTEM -> onModeChange(ThemeMode.SYSTEM)
+                                AppearanceChoice.LIGHT -> onManualThemeChange(false)
+                                AppearanceChoice.DARK -> onManualThemeChange(true)
+                                AppearanceChoice.SCHEDULED -> onModeChange(ThemeMode.SCHEDULED)
+                            }
+                        },
+                    )
                 }
             }
 
@@ -170,14 +169,14 @@ internal fun AppearanceSettings(
                 val periodText = preferences.darkStart.format(formatter) + " – " +
                     (if (preferences.darkEnd < preferences.darkStart) "次日 " else "") +
                     preferences.darkEnd.format(formatter)
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     HorizontalDivider(
                         thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
                     )
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.45f),
                     ) {
                         Row(
                             modifier = Modifier
@@ -187,20 +186,17 @@ internal fun AppearanceSettings(
                                     haptic.click()
                                     editingPeriod = true
                                 }
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Schedule,
                                 contentDescription = null,
-                                modifier = Modifier.size(20.dp),
+                                modifier = Modifier.size(18.dp),
                                 tint = MaterialTheme.colorScheme.primary,
                             )
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "深色时段",
                                     style = MaterialTheme.typography.bodyMedium,
@@ -208,18 +204,64 @@ internal fun AppearanceSettings(
                                 )
                                 Text(
                                     text = periodText,
-                                    style = MaterialTheme.typography.labelLarge,
+                                    style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                             Icon(
                                 imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
                                 contentDescription = null,
-                                modifier = Modifier.size(20.dp),
+                                modifier = Modifier.size(18.dp),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
+                }
+            }
+
+            if (onOpenCourseColors != null) {
+                HorizontalDivider(
+                    thickness = 0.5.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(enabled = enabled) {
+                            haptic.click()
+                            onOpenCourseColors()
+                        }
+                        .padding(horizontal = 4.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Palette,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "课程颜色方案",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            text = "自定义预设色系、随机配色或单门课程调色",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }
@@ -239,7 +281,7 @@ internal fun AppearanceSettings(
 }
 
 @Composable
-private fun AppearanceModeTile(
+private fun CompactAppearanceChip(
     item: AppearanceChoice,
     selected: Boolean,
     enabled: Boolean,
@@ -248,103 +290,63 @@ private fun AppearanceModeTile(
 ) {
     val containerColor by animateColorAsState(
         targetValue = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.78f)
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.82f)
         } else {
-            MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.45f)
+            MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.38f)
         },
-        label = "modeTileContainer",
+        label = "compactAppearanceContainer",
     )
     val borderColor by animateColorAsState(
         targetValue = if (selected) {
             MaterialTheme.colorScheme.primary
         } else {
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.38f)
         },
-        label = "modeTileBorder",
+        label = "compactAppearanceBorder",
     )
-    val iconBg by animateColorAsState(
+    val contentColor by animateColorAsState(
         targetValue = if (selected) {
-            MaterialTheme.colorScheme.primary
+            MaterialTheme.colorScheme.onPrimaryContainer
         } else {
-            MaterialTheme.colorScheme.surface.copy(alpha = 0.75f)
+            MaterialTheme.colorScheme.onSurface
         },
-        label = "modeTileIconBg",
-    )
-    val iconTint by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.onPrimary
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        label = "modeTileIconTint",
+        label = "compactAppearanceContent",
     )
 
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(14.dp))
             .selectable(
                 selected = selected,
                 enabled = enabled,
                 role = Role.RadioButton,
                 onClick = onClick,
             ),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         color = containerColor,
         border = BorderStroke(if (selected) 1.5.dp else 0.5.dp, borderColor),
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(horizontal = 4.dp, vertical = 9.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(iconBg),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = item.icon,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                    tint = iconTint,
-                )
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = item.label,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = item.subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (selected) {
-                        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (selected) {
-                Icon(
-                    imageVector = Icons.Outlined.Check,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-            }
+            Icon(
+                imageVector = item.icon,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = item.label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -408,7 +410,7 @@ private fun DarkPeriodDialog(
         } else null
     }
 
-    AlertDialog(
+    AppGlassAlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Outlined.Schedule, contentDescription = null) },
         title = { Text("深色时段", style = MaterialTheme.typography.titleLarge) },
@@ -511,6 +513,7 @@ private fun PeriodTimeField(
         textStyle = MaterialTheme.typography.titleLarge,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         shape = RoundedCornerShape(14.dp),
+        colors = glassOutlinedTextFieldColors(),
         visualTransformation = VisualTransformation { text ->
             val formatted = if (text.length > 2) text.text.take(2) + ":" + text.text.drop(2) else text.text
             TransformedText(

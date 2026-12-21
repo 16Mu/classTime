@@ -8,6 +8,7 @@ import androidx.compose.material3.TopAppBarColors
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
@@ -20,7 +21,7 @@ import com.wind.ggbond.classtime.data.local.entity.Course
 
 val LocalWallpaperEnabled = staticCompositionLocalOf { false }
 internal val LocalPaletteCourses = staticCompositionLocalOf<List<Course>> { emptyList() }
-internal val LocalCourseColors = staticCompositionLocalOf<Map<String, String>> { emptyMap() }
+internal val LocalCourseColors = compositionLocalOf<Map<String, String>> { emptyMap() }
 internal val LocalWallpaperLibrary = staticCompositionLocalOf { WallpaperLibrary() }
 
 @Composable

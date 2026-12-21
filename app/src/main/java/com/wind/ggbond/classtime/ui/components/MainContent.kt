@@ -5,13 +5,12 @@ import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -200,11 +199,8 @@ private fun SuccessContent(
             com.wind.ggbond.classtime.ui.theme.LocalCourseColors provides courseColors,
             LocalContentColor provides colors.onSurface,
         ) {
-            val rootModifier = if (visibleWallpaper == null) {
-                Modifier.fillMaxSize().background(colors.background)
-            } else {
-                Modifier.fillMaxSize()
-            }
+            // 始终在最底层铺设不透明主题底色，防止壁纸首帧异步加载或玻璃采样边界露出透明黑
+            val rootModifier = Modifier.fillMaxSize().background(colors.background)
             GlassAppShell(
                 glassPreferencesRepository = glassPreferencesRepository,
                 initialGlassPreferences = initialGlassPreferences,
@@ -225,20 +221,24 @@ private fun SuccessContent(
                     if (immersive || isGlassEnabled) colors.copy(background = Color.Transparent) else colors
                 }
                 MaterialTheme(colorScheme = effectiveColors) {
+                    // 全应用边到边布局：外层不再硬扣 statusBars / navigationBars，由各页 GlassTopAppBar
+                    // 统一融合状态栏与顶栏，并由内层页面列表/操作栏各自精准处理 navigationBars insets；
+                    // 仅在关闭玻璃并展示传统 BottomNavigationBar 时由外层 Scaffold 预留底栏高度并消费 insets。
                     Scaffold(
                         containerColor = if (isGlassEnabled) Color.Transparent else MaterialTheme.colorScheme.background,
-                        contentWindowInsets = if (isGlassEnabled && showBottomBar) {
-                            WindowInsets.statusBars
-                        } else {
-                            ScaffoldDefaults.contentWindowInsets
-                        },
+                        contentWindowInsets = WindowInsets(0, 0, 0, 0),
                         bottomBar = {
                             if (!isGlassEnabled && showBottomBar) {
                                 BottomNavigationBar(navController, currentRoute)
                             }
                         },
                     ) { innerPadding ->
-                        Box(Modifier.padding(innerPadding)) {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .padding(innerPadding)
+                                .consumeWindowInsets(innerPadding),
+                        ) {
                             NavGraph(navController)
                         }
                     }

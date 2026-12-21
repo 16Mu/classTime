@@ -9,7 +9,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.*
@@ -32,6 +31,13 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.wind.ggbond.classtime.ui.navigation.Screen
+import com.wind.ggbond.classtime.ui.theme.LocalWallpaperEnabled
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassAlertDialog
+import com.wind.ggbond.classtime.ui.theme.glass.GlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelSurface
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelTier
+import com.wind.ggbond.classtime.ui.theme.glass.GlassTopAppBar
+import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassMaterial
 
 /**
  * 课程提醒设置页面（二级页面）
@@ -66,13 +72,13 @@ fun ReminderSettingsScreen(
         onPauseOrDispose { }
     }
 
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        snackbarHost = { SnackbarHost(snackbarHostState, modifier = Modifier.navigationBarsPadding()) },
         topBar = {
-            TopAppBar(
-                colors = com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors(),
-                // 外层 Scaffold 已处理状态栏 insets，此处置空避免双重添加
-                windowInsets = WindowInsets(0, 0, 0, 0),
+            GlassTopAppBar(
                 title = { Text("课程提醒") },
                 navigationIcon = {
                     IconButton(onClick = {
@@ -89,17 +95,25 @@ fun ReminderSettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
-            contentPadding = PaddingValues(bottom = 32.dp)
+            contentPadding = PaddingValues(top = 12.dp, bottom = 32.dp + navBarBottom)
         ) {
             // ==================== 总开关 ====================
             item {
-                ReminderMasterSwitch(
-                    enabled = reminderEnabled,
-                    onCheckedChange = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        viewModel.updateReminderEnabled(it)
-                    }
-                )
+                GlassPanelSurface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+                ) {
+                    ReminderMasterSwitch(
+                        enabled = reminderEnabled,
+                        onCheckedChange = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.updateReminderEnabled(it)
+                        }
+                    )
+                }
             }
 
             // ==================== 提醒偏好（开启后显示）====================
@@ -110,33 +124,45 @@ fun ReminderSettingsScreen(
                     exit = shrinkVertically() + fadeOut()
                 ) {
                     Column {
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-
                         // 分类标题
                         SectionTitle("提醒偏好")
 
-                        // 提前提醒时间
-                        ReminderSettingsItem(
-                            icon = Icons.Default.Timer,
-                            title = "提前提醒时间",
-                            subtitle = "${defaultReminderMinutes}分钟",
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                viewModel.showMinutesSelector()
-                            }
-                        )
+                        GlassPanelSurface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                            shape = RoundedCornerShape(18.dp),
+                            tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp)
+                            ) {
+                                // 提前提醒时间
+                                ReminderSettingsItem(
+                                    icon = Icons.Default.Timer,
+                                    title = "提前提醒时间",
+                                    subtitle = "${defaultReminderMinutes}分钟",
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        viewModel.showMinutesSelector()
+                                    }
+                                )
 
-                        // 悬浮通知
-                        ReminderSettingsSwitchItem(
-                            icon = Icons.Default.NotificationsActive,
-                            title = "普通横幅通知",
-                            subtitle = "普通提醒显示为横幅",
-                            checked = headsUpNotificationEnabled,
-                            onCheckedChange = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                viewModel.updateHeadsUpNotificationEnabled(it)
+                                // 悬浮通知
+                                ReminderSettingsSwitchItem(
+                                    icon = Icons.Default.NotificationsActive,
+                                    title = "普通横幅通知",
+                                    subtitle = "普通提醒显示为横幅",
+                                    checked = headsUpNotificationEnabled,
+                                    onCheckedChange = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        viewModel.updateHeadsUpNotificationEnabled(it)
+                                    }
+                                )
                             }
-                        )
+                        }
                     }
                 }
             }
@@ -149,28 +175,38 @@ fun ReminderSettingsScreen(
                     exit = shrinkVertically() + fadeOut()
                 ) {
                     Column {
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-
                         // 分类标题
                         SectionTitle("权限状态")
 
-                    }
-                }
-            }
-
-            // 权限列表项（开启后显示）
-            if (reminderEnabled) {
-                items(permissionStates, key = { it.type.name }) { permission ->
-                    PermissionStatusItem(
-                        permission = permission,
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            // 点击跳转到权限教程页面
-                            navController.navigate(
-                                Screen.PermissionTutorial.createRoute(permission.type.name)
-                            )
+                        if (permissionStates.isNotEmpty()) {
+                            GlassPanelSurface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp),
+                                shape = RoundedCornerShape(18.dp),
+                                tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 4.dp)
+                                ) {
+                                    permissionStates.forEach { permission ->
+                                        PermissionStatusItem(
+                                            permission = permission,
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                // 点击跳转到权限教程页面
+                                                navController.navigate(
+                                                    Screen.PermissionTutorial.createRoute(permission.type.name)
+                                                )
+                                            }
+                                        )
+                                    }
+                                }
+                            }
                         }
-                    )
+                    }
                 }
             }
 
@@ -182,21 +218,33 @@ fun ReminderSettingsScreen(
                     exit = shrinkVertically() + fadeOut()
                 ) {
                     Column {
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-
                         // 分类标题
                         SectionTitle("工具")
 
-                        // 提醒测试
-                        ReminderSettingsItem(
-                            icon = Icons.Default.BugReport,
-                            title = "提醒测试",
-                            subtitle = "测试提醒功能是否正常",
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                viewModel.showReminderTestDialog()
+                        GlassPanelSurface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                            shape = RoundedCornerShape(18.dp),
+                            tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp)
+                            ) {
+                                // 提醒测试
+                                ReminderSettingsItem(
+                                    icon = Icons.Default.BugReport,
+                                    title = "提醒测试",
+                                    subtitle = "测试提醒功能是否正常",
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        viewModel.showReminderTestDialog()
+                                    }
+                                )
                             }
-                        )
+                        }
                     }
                 }
             }
@@ -233,6 +281,20 @@ fun ReminderSettingsScreen(
 
 // ==================== 子组件 ====================
 
+@Composable
+private fun reminderIconContainerColor(
+    highlighted: Boolean = false,
+    muted: Boolean = false,
+): Color {
+    val isGlassOrWallpaper = LocalGlassMaterial.current != GlassMaterial.NONE || LocalWallpaperEnabled.current
+    val colors = MaterialTheme.colorScheme
+    return when {
+        muted -> if (isGlassOrWallpaper) colors.onSurface.copy(alpha = 0.08f) else colors.surfaceVariant
+        highlighted -> if (isGlassOrWallpaper) colors.primary.copy(alpha = 0.18f) else colors.primaryContainer
+        else -> if (isGlassOrWallpaper) colors.primary.copy(alpha = 0.12f) else colors.surfaceVariant
+    }
+}
+
 /**
  * 提醒总开关区域
  * 顶部大开关，带说明文字
@@ -249,18 +311,14 @@ private fun ReminderMasterSwitch(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 16.dp),
+                .padding(horizontal = 16.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // 图标容器
             Surface(
                 modifier = Modifier.size(40.dp),
                 shape = RoundedCornerShape(10.dp),
-                color = if (enabled) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surfaceVariant
-                }
+                color = reminderIconContainerColor(highlighted = enabled, muted = !enabled)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
@@ -314,7 +372,7 @@ private fun SectionTitle(title: String) {
         style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 8.dp)
+        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 8.dp)
     )
 }
 
@@ -337,14 +395,14 @@ private fun ReminderSettingsItem(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // 图标容器
             Surface(
                 modifier = Modifier.size(36.dp),
                 shape = RoundedCornerShape(8.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant
+                color = reminderIconContainerColor()
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
@@ -400,14 +458,14 @@ private fun ReminderSettingsSwitchItem(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // 图标容器
             Surface(
                 modifier = Modifier.size(36.dp),
                 shape = RoundedCornerShape(8.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant
+                color = reminderIconContainerColor()
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
@@ -462,7 +520,7 @@ private fun PermissionStatusItem(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 10.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // 状态指示圆点
@@ -534,7 +592,7 @@ private fun MinutesSelectorDialog(
     // 可选的分钟数列表
     val options = listOf(5, 10, 15, 20, 30)
 
-    AlertDialog(
+    AppGlassAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("提前提醒时间") },
         text = {
@@ -572,7 +630,6 @@ private fun MinutesSelectorDialog(
  * 提醒测试对话框
  * 提供各类提醒测试和诊断功能
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ReminderTestDialog(
     onDismiss: () -> Unit,
@@ -583,7 +640,7 @@ private fun ReminderTestDialog(
     onTestAllReminders: () -> Unit,
     onRunDiagnostic: () -> Unit
 ) {
-    AlertDialog(
+    AppGlassAlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {

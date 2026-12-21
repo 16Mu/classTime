@@ -9,7 +9,6 @@ import android.provider.Settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.*
@@ -29,6 +28,10 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.wind.ggbond.classtime.util.AppLogger
 import com.wind.ggbond.classtime.service.CourseReminderNotifications
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassDropdownMenu
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelSurface
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelTier
+import com.wind.ggbond.classtime.ui.theme.glass.GlassTopAppBar
 
 /**
  * 手机品牌枚举
@@ -95,12 +98,12 @@ fun PermissionTutorialScreen(
         getPermissionTitle(permissionType)
     }
 
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            TopAppBar(
-                colors = com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors(),
-                // 外层 Scaffold 已处理状态栏 insets，此处置空避免双重添加
-                windowInsets = WindowInsets(0, 0, 0, 0),
+            GlassTopAppBar(
                 title = { Text(pageTitle) },
                 navigationIcon = {
                     IconButton(onClick = {
@@ -120,7 +123,7 @@ fun PermissionTutorialScreen(
                             Icon(Icons.Default.PhoneAndroid, "切换品牌")
                         }
                         // 品牌选择下拉菜单
-                        DropdownMenu(
+                        AppGlassDropdownMenu(
                             expanded = showBrandMenu,
                             onDismissRequest = { showBrandMenu = false }
                         ) {
@@ -165,15 +168,15 @@ fun PermissionTutorialScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp + navBarBottom),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // 当前系统信息
             item {
-                Surface(
+                GlassPanelSurface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                    shape = RoundedCornerShape(16.dp),
+                    tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
                 ) {
                     Row(
                         modifier = Modifier.padding(14.dp),
@@ -223,12 +226,27 @@ fun PermissionTutorialScreen(
                 )
             }
 
-            // 步骤列表
-            itemsIndexed(tutorialData.steps) { index, step ->
-                TutorialStepItem(
-                    stepNumber = index + 1,
-                    content = step
-                )
+            // 步骤列表外框
+            item {
+                GlassPanelSurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        tutorialData.steps.forEachIndexed { index, step ->
+                            TutorialStepItem(
+                                stepNumber = index + 1,
+                                content = step
+                            )
+                        }
+                    }
+                }
             }
 
             // 一键跳转按钮

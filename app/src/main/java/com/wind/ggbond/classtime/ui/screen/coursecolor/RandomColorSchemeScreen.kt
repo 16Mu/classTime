@@ -9,11 +9,15 @@ import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.wind.ggbond.classtime.ui.components.rememberAppHapticFeedback
-import com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelSurface
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelTier
+import com.wind.ggbond.classtime.ui.theme.glass.GlassSurfaceRole
+import com.wind.ggbond.classtime.ui.theme.glass.GlassTopAppBar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -37,11 +41,10 @@ fun RandomColorSchemeScreen(
     }
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            TopAppBar(
-                colors = wallpaperTopAppBarColors(),
-                windowInsets = WindowInsets(0, 0, 0, 0),
+            GlassTopAppBar(
                 title = { Text("随机课程配色") },
                 navigationIcon = {
                     IconButton(onClick = { navController.navigateUp() }) {
@@ -51,13 +54,29 @@ fun RandomColorSchemeScreen(
             )
         },
         bottomBar = {
-            Button(
-                onClick = { haptic.click(); viewModel.applyRandomColors() },
-                enabled = !isApplying && pendingColors.isNotEmpty(),
-                modifier = Modifier.fillMaxWidth().padding(20.dp).heightIn(min = 48.dp),
+            GlassPanelSurface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RectangleShape,
+                tier = GlassPanelTier.REAL_GLASS,
+                role = GlassSurfaceRole.BOTTOM_NAV_BAR,
+                symmetricLens = false,
+                tonalFallbackColor = MaterialTheme.colorScheme.surface
             ) {
-                if (isApplying) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                else Text("应用课程配色")
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp, vertical = 14.dp)
+                ) {
+                    Button(
+                        onClick = { haptic.click(); viewModel.applyRandomColors() },
+                        enabled = !isApplying && pendingColors.isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    ) {
+                        if (isApplying) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        else Text("应用课程配色")
+                    }
+                }
             }
         },
     ) { padding ->

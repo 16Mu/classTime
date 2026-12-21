@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -37,11 +35,10 @@ import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.WarningAmber
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -51,7 +48,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
@@ -59,7 +55,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -71,6 +66,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -79,15 +75,20 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.wind.ggbond.classtime.data.local.entity.ClassTime
 import com.wind.ggbond.classtime.data.local.entity.Schedule
 import com.wind.ggbond.classtime.ui.components.AppHapticFeedback
 import com.wind.ggbond.classtime.ui.screen.course.components.WeekSelectorDialog
 import com.wind.ggbond.classtime.ui.screen.settings.TimeRangePicker
-import com.wind.ggbond.classtime.ui.theme.LocalWallpaperEnabled
-import com.wind.ggbond.classtime.ui.theme.wallpaperDialogColor
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassAlertDialog
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassBottomSheet
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassDatePickerDialog
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassDialog
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassDropdownMenu
+import com.wind.ggbond.classtime.ui.theme.glass.GlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.glassOutlinedTextFieldColors
 import com.wind.ggbond.classtime.util.CourseDisplayFormatter
 import com.wind.ggbond.classtime.util.DateUtils
 import com.wind.ggbond.classtime.util.WeekParser
@@ -117,7 +118,7 @@ internal fun CourseBasicInfoDialog(
 ) {
     val isEdit = initialCourse != null
     val colors = MaterialTheme.colorScheme
-    val fieldColors = batchFieldColors()
+    val fieldColors = glassOutlinedTextFieldColors()
     val fieldShape = RoundedCornerShape(12.dp)
 
     var courseName by remember(initialCourse?.id) { mutableStateOf(initialCourse?.courseName.orEmpty()) }
@@ -148,25 +149,18 @@ internal fun CourseBasicInfoDialog(
 
     val nameMissing = attemptedSubmit && courseName.isBlank()
 
-    Dialog(
+    AppGlassDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.padding(horizontal = 4.dp),
+        shape = RoundedCornerShape(24.dp),
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .imePadding(),
-            shape = RoundedCornerShape(20.dp),
-            color = wallpaperDialogColor(),
-            tonalElevation = 0.dp
+                .padding(horizontal = 20.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
                 Text(
                     text = if (isEdit) "编辑课程信息" else "添加课程",
                     style = MaterialTheme.typography.titleLarge,
@@ -371,15 +365,14 @@ internal fun CourseBasicInfoDialog(
                     }
                 }
             }
-        }
     }
 }
 
 /**
- * 底部半屏弹窗（ModalBottomSheet）：添加或编辑单个时间段。
- * 修复暖色主题星期反白问题、对齐壁纸透明与输入框配色，并按两级冲突区分强警告与旧课表重叠提示。
+ * 底部半屏弹窗（AppGlassBottomSheet）：添加或编辑单个时间段。
+ * 修复暖色主题星期反白问题、对齐玻璃材质与输入框配色，并按两级冲突区分强警告与旧课表重叠提示。
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun TimeSlotEditorBottomSheet(
     courseName: String,
@@ -396,9 +389,8 @@ internal fun TimeSlotEditorBottomSheet(
 ) {
     val isEdit = initialSlot != null
     val colors = MaterialTheme.colorScheme
-    val fieldColors = batchFieldColors()
-    val immersive = LocalWallpaperEnabled.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val fieldColors = glassOutlinedTextFieldColors()
+    val isGlass = LocalGlassMaterial.current != GlassMaterial.NONE
     val safeMaxSection = maxSectionCount.coerceAtLeast(1)
     val safeTotalWeeks = totalWeeks.coerceAtLeast(1)
 
@@ -476,33 +468,12 @@ internal fun TimeSlotEditorBottomSheet(
     val oddWeeks = remember(safeTotalWeeks) { (1..safeTotalWeeks).filter { it % 2 == 1 } }
     val evenWeeks = remember(safeTotalWeeks) { (1..safeTotalWeeks).filter { it % 2 == 0 } }
 
-    ModalBottomSheet(
+    AppGlassBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = if (immersive) wallpaperDialogColor() else colors.surface,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Spacer(modifier = Modifier.height(10.dp))
-                Surface(
-                    modifier = Modifier
-                        .width(40.dp)
-                        .height(4.dp),
-                    shape = RoundedCornerShape(2.dp),
-                    color = colors.onSurfaceVariant.copy(alpha = 0.35f)
-                ) {}
-                Spacer(modifier = Modifier.height(8.dp))
-            }
-        }
+        containerColor = colors.surface,
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .imePadding()
+            modifier = Modifier.fillMaxWidth()
         ) {
             // 简洁标题行（去除了冗余右上角 X 按钮，底部取消与下拉均可退出）
             Row(
@@ -567,7 +538,7 @@ internal fun TimeSlotEditorBottomSheet(
                                     .weight(1f)
                                     .height(42.dp),
                                 shape = RoundedCornerShape(10.dp),
-                                color = if (selected) colors.primary else colors.surfaceContainerHigh,
+                                color = if (selected) colors.primary else if (isGlass) colors.surfaceContainerHigh.copy(alpha = 0.55f) else colors.surfaceContainerHigh,
                                 border = if (selected) null else BorderStroke(0.5.dp, colors.outlineVariant.copy(alpha = 0.45f))
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
@@ -652,7 +623,7 @@ internal fun TimeSlotEditorBottomSheet(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
-                    color = colors.surfaceContainerLow,
+                    color = if (isGlass) colors.surfaceContainerLow.copy(alpha = 0.50f) else colors.surfaceContainerLow,
                     border = BorderStroke(
                         width = if (!customClockValid) 1.dp else 0.5.dp,
                         color = if (!customClockValid) colors.error else colors.outlineVariant.copy(alpha = 0.45f)
@@ -797,7 +768,7 @@ internal fun TimeSlotEditorBottomSheet(
                                 showWeekDialog = true
                             },
                         shape = RoundedCornerShape(12.dp),
-                        color = colors.surfaceContainerLow,
+                        color = if (isGlass) colors.surfaceContainerLow.copy(alpha = 0.50f) else colors.surfaceContainerLow,
                         border = BorderStroke(
                             width = if (selectedWeeks.isEmpty()) 1.dp else 0.5.dp,
                             color = if (selectedWeeks.isEmpty()) colors.error else colors.outlineVariant.copy(alpha = 0.45f)
@@ -958,14 +929,15 @@ private fun SectionDropdownField(
             label = { Text(label) },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
             shape = RoundedCornerShape(12.dp),
-            colors = batchFieldColors(),
+            colors = glassOutlinedTextFieldColors(),
             modifier = Modifier
                 .fillMaxWidth()
                 .menuAnchor(MenuAnchorType.PrimaryNotEditable)
         )
-        ExposedDropdownMenu(
+        AppGlassDropdownMenu(
             expanded = expanded,
-            onDismissRequest = { expanded = false }
+            onDismissRequest = { expanded = false },
+            matchAnchorWidth = true,
         ) {
             options.forEach { sec ->
                 DropdownMenuItem(
@@ -999,7 +971,8 @@ internal fun BatchSaveConfirmDialog(
     onConfirm: (BatchSaveTarget) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    val fieldColors = batchFieldColors()
+    val fieldColors = glassOutlinedTextFieldColors()
+    val isGlass = LocalGlassMaterial.current != GlassMaterial.NONE
     val totalSlots = courses.sumOf { it.timeSlots.size }
     val hasExistingCourses = existingCourseCount > 0 || currentSchedule == null
     val maxBatchWeek = remember(courses) {
@@ -1036,25 +1009,18 @@ internal fun BatchSaveConfirmDialog(
         currentSchedule != null && !mergeBlockedByConflict
     }
 
-    Dialog(
+    AppGlassDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.padding(horizontal = 4.dp),
+        shape = RoundedCornerShape(24.dp),
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .imePadding(),
-            shape = RoundedCornerShape(20.dp),
-            color = wallpaperDialogColor(),
-            tonalElevation = 0.dp
+                .padding(horizontal = 20.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = "保存到课表",
@@ -1255,7 +1221,7 @@ internal fun BatchSaveConfirmDialog(
                                         },
                                         modifier = Modifier.weight(1.25f),
                                         shape = RoundedCornerShape(12.dp),
-                                        color = colors.surfaceContainerLow,
+                                        color = if (isGlass) colors.surfaceContainerLow.copy(alpha = 0.50f) else colors.surfaceContainerLow,
                                         border = BorderStroke(0.5.dp, colors.outlineVariant.copy(alpha = 0.6f))
                                     ) {
                                         Row(
@@ -1422,7 +1388,6 @@ internal fun BatchSaveConfirmDialog(
                     }
                 }
             }
-        }
     }
 
     if (showDatePicker) {
@@ -1430,7 +1395,7 @@ internal fun BatchSaveConfirmDialog(
             newStartDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
         }
         val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
-        DatePickerDialog(
+        AppGlassDatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
                 TextButton(
@@ -1456,7 +1421,14 @@ internal fun BatchSaveConfirmDialog(
                 }
             }
         ) {
-            DatePicker(state = datePickerState)
+            DatePicker(
+                state = datePickerState,
+                colors = if (isGlass) {
+                    DatePickerDefaults.colors(containerColor = Color.Transparent)
+                } else {
+                    DatePickerDefaults.colors()
+                }
+            )
         }
     }
 }
@@ -1489,14 +1461,15 @@ private fun WeeksDropdownField(
             label = { Text("总周数") },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
             shape = RoundedCornerShape(12.dp),
-            colors = batchFieldColors(),
+            colors = glassOutlinedTextFieldColors(),
             modifier = Modifier
                 .fillMaxWidth()
                 .menuAnchor(MenuAnchorType.PrimaryNotEditable)
         )
-        ExposedDropdownMenu(
+        AppGlassDropdownMenu(
             expanded = expanded,
-            onDismissRequest = { expanded = false }
+            onDismissRequest = { expanded = false },
+            matchAnchorWidth = true,
         ) {
             options.forEach { w ->
                 DropdownMenuItem(
@@ -1527,11 +1500,8 @@ internal fun BatchClipboardImportDialog(
         clipboardManager.getText()?.let { text = it.toString() }
     }
 
-    AlertDialog(
+    AppGlassAlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = wallpaperDialogColor(),
-        tonalElevation = 0.dp,
-        shape = MaterialTheme.shapes.large,
         title = { Text("从剪贴板导入") },
         text = {
             OutlinedTextField(
@@ -1543,7 +1513,7 @@ internal fun BatchClipboardImportDialog(
                 minLines = 4,
                 maxLines = 8,
                 shape = RoundedCornerShape(12.dp),
-                colors = batchFieldColors()
+                colors = glassOutlinedTextFieldColors()
             )
         },
         confirmButton = {

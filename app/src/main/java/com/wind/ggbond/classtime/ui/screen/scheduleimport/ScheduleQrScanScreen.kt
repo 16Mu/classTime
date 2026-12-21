@@ -48,8 +48,8 @@ import com.journeyapps.barcodescanner.BarcodeView
 import com.journeyapps.barcodescanner.CameraPreview
 import com.journeyapps.barcodescanner.DefaultDecoderFactory
 import com.journeyapps.barcodescanner.camera.CameraSettings
+import com.wind.ggbond.classtime.ui.theme.glass.GlassTopAppBar
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ScheduleQrScanScreen(nav: NavController, vm: TransferImportViewModel = hiltViewModel()) {
     val context = LocalContext.current
@@ -93,12 +93,17 @@ internal fun ScheduleQrScanScreen(nav: NavController, vm: TransferImportViewMode
     }
     val scanning = granted && !paused && preview == null && imported == null && cameraError == null
     TransferScreenAwake(enabled = scanning)
-    Scaffold(topBar = { TopAppBar(
-        colors = com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors(),
-        title = { Text("面对面扫一扫") }, navigationIcon = { TransferBack(nav::navigateUp) }
-    ) }) { padding ->
+    Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            GlassTopAppBar(
+                title = { Text("面对面扫一扫") },
+                navigationIcon = { TransferBack(nav::navigateUp) },
+            )
+        },
+    ) { padding ->
         if (hasCamera && granted && imported == null && cameraError == null) {
-            TransferVisualLayout(Modifier.padding(padding), visual = { visualModifier ->
+            TransferVisualLayout(Modifier.padding(padding).navigationBarsPadding(), visual = { visualModifier ->
                 Box(visualModifier.clip(RoundedCornerShape(24.dp)).background(Color.Black).testTag("transfer-camera")) {
                     key(cameraSession) {
                         ContinuousQrCamera(scanning, torch, vm::receiveQr,
@@ -129,9 +134,16 @@ internal fun ScheduleQrScanScreen(nav: NavController, vm: TransferImportViewMode
                     OutlinedButton(onClick = vm::resetQr, enabled = !busy) { Text("重新扫描") }
                 }
             }
-        } else Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(24.dp),
+        } else Column(
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(24.dp)
+                .navigationBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically)) {
+            verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
+        ) {
             when {
                 imported != null -> {
                     Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(64.dp))

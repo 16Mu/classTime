@@ -16,7 +16,10 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.wind.ggbond.classtime.ui.theme.LocalAppDarkTheme
 import com.wind.ggbond.classtime.ui.theme.LocalWallpaperEnabled
+import com.wind.ggbond.classtime.ui.theme.glass.GlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassMaterial
 
 /** 「我的」与「工具」共用的分组、行间距和主题颜色。 */
 @Composable
@@ -31,8 +34,20 @@ internal fun PreferenceSectionTitle(text: String, isFirst: Boolean = false) {
 
 @Composable
 internal fun PreferenceIcon(icon: ImageVector, containerColor: Color, tint: Color) {
-    Surface(Modifier.size(36.dp), shape = RoundedCornerShape(8.dp),
-        color = if (LocalWallpaperEnabled.current) Color.Transparent else containerColor) {
+    val isWallpaper = LocalWallpaperEnabled.current
+    val isGlass = LocalGlassMaterial.current != GlassMaterial.NONE
+    val isDark = LocalAppDarkTheme.current
+    val resolvedColor = when {
+        containerColor == Color.Transparent -> Color.Transparent
+        isGlass -> tint.copy(alpha = if (isDark) 0.14f else 0.12f)
+        isWallpaper -> Color.Transparent
+        else -> containerColor
+    }
+    Surface(
+        Modifier.size(36.dp),
+        shape = RoundedCornerShape(8.dp),
+        color = resolvedColor,
+    ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(icon, contentDescription = null, Modifier.size(18.dp), tint = tint)
         }

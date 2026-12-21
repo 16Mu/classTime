@@ -54,7 +54,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -65,10 +67,10 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
-import androidx.compose.ui.window.PopupProperties
+import com.kyant.shapes.Capsule
 import com.wind.ggbond.classtime.data.local.entity.Course
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassOverlayPopup
 import com.wind.ggbond.classtime.ui.theme.glass.GlassMaterial
 import com.wind.ggbond.classtime.ui.theme.glass.GlassSurfaceRole
 import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassBackdropHost
@@ -236,42 +238,74 @@ internal fun CourseSlotActionPopup(
     waitingForDrag: Boolean = false
 ) {
     val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
     val anchorGap = with(density) { 6.dp.roundToPx() }
     val edgeMargin = with(density) { 6.dp.roundToPx() }
-    var lastPlacement by remember(anchor) { mutableStateOf<CourseActionPlacement?>(null) }
+    var parentBoundsInRoot by remember { mutableStateOf<IntRect?>(null) }
+    var placementSide by remember(anchor) { mutableStateOf(PlacementSide.ABOVE) }
     val holdProgress by rememberHoldProgress(waitingForDrag, anchor)
-    val provider = remember(anchor, anchorGap, edgeMargin) {
-        val delegate = CourseActionPositionProvider(
+    val delegate = remember(anchor, anchorGap, edgeMargin) {
+        CourseActionPositionProvider(
             anchor = anchor,
             anchorGap = anchorGap,
             edgeMargin = edgeMargin
         )
-        object : PopupPositionProvider {
-            override fun calculatePosition(
-                anchorBounds: IntRect,
-                windowSize: IntSize,
-                layoutDirection: LayoutDirection,
-                popupContentSize: IntSize
-            ): IntOffset {
-                val placement = delegate.calculatePlacement(anchorBounds, windowSize, layoutDirection, popupContentSize)
-                lastPlacement = placement
-                return placement.offset
-            }
-        }
     }
-    Popup(
-        popupPositionProvider = provider,
+
+    // 零尺寸探针：捕获父容器在根坐标系中的边界，确保同窗浮层精确定位在目标课格旁
+    Box(
+        modifier = Modifier
+            .size(0.dp)
+            .onGloballyPositioned { coords ->
+                val target = coords.parentLayoutCoordinates ?: coords
+                if (target.isAttached) {
+                    val rect = target.boundsInRoot()
+                    val intRect = IntRect(
+                        left = rect.left.roundToInt(),
+                        top = rect.top.roundToInt(),
+                        right = rect.right.roundToInt(),
+                        bottom = rect.bottom.roundToInt(),
+                    )
+                    if (intRect != parentBoundsInRoot) {
+                        parentBoundsInRoot = intRect
+                    }
+                }
+            }
+    )
+
+    AppGlassOverlayPopup(
         onDismissRequest = onDismiss,
         // 按住期间保留原窗口的手势，松手后让菜单接收返回键和外部点击。
-        properties = PopupProperties(focusable = !waitingForDrag)
+        dismissOnBackPress = !waitingForDrag,
+        dismissOnClickOutside = !waitingForDrag,
+        positionProvider = { hostSize, contentSize ->
+            val anchorBounds = parentBoundsInRoot ?: IntRect(0, 0, hostSize.width, hostSize.height)
+            val placement = delegate.calculatePlacement(
+                anchorBounds = anchorBounds,
+                windowSize = hostSize,
+                layoutDirection = layoutDirection,
+                popupContentSize = contentSize,
+            )
+            if (contentSize != IntSize.Zero && placementSide != placement.side) {
+                placementSide = placement.side
+            }
+            val minX = if (hostSize.width >= contentSize.width + edgeMargin * 2) edgeMargin else 0
+            val minY = if (hostSize.height >= contentSize.height + edgeMargin * 2) edgeMargin else 0
+            val maxX = (hostSize.width - contentSize.width - minX).coerceAtLeast(minX)
+            val maxY = (hostSize.height - contentSize.height - minY).coerceAtLeast(minY)
+            IntOffset(
+                x = placement.offset.x.coerceIn(minX, maxX),
+                y = placement.offset.y.coerceIn(minY, maxY),
+            )
+        },
     ) {
-        val side = lastPlacement?.side ?: PlacementSide.ABOVE
+        val side = placementSide
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             if (waitingForDrag && side != PlacementSide.BELOW) {
-                AwaitingDragHintPill(progress = holdProgress)
+                AwaitingDragHintPill(progress = holdProgress, useOverlayBackdrop = true)
             }
             if (course != null) {
                 CourseToolbar(
@@ -287,7 +321,7 @@ internal fun CourseSlotActionPopup(
                 }
             }
             if (waitingForDrag && side == PlacementSide.BELOW) {
-                AwaitingDragHintPill(progress = holdProgress)
+                AwaitingDragHintPill(progress = holdProgress, useOverlayBackdrop = true)
             }
         }
     }
@@ -581,17 +615,33 @@ private fun rememberHoldProgress(active: Boolean, key: Any?): State<Float> {
 @Composable
 private fun AwaitingDragHintPill(
     progress: Float,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    useOverlayBackdrop: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(14.dp)
+    val isGlassEnabled = LocalGlassMaterial.current != GlassMaterial.NONE
+    val shape = if (isGlassEnabled) Capsule() else RoundedCornerShape(14.dp)
+    val contentColor = if (isGlassEnabled) colors.onSurface else colors.onPrimaryContainer
+    val iconTint = if (isGlassEnabled) colors.primary else colors.onPrimaryContainer
     Surface(
-        modifier = modifier,
+        modifier = modifier.then(
+            if (isGlassEnabled) {
+                Modifier.glassChromeSurface(
+                    role = GlassSurfaceRole.FLOATING_PILL,
+                    shape = shape,
+                    useDynamicContent = false,
+                    symmetricLens = true,
+                    useOverlayBackdrop = useOverlayBackdrop,
+                )
+            } else {
+                Modifier
+            }
+        ),
         shape = shape,
-        color = colors.primaryContainer,
-        contentColor = colors.onPrimaryContainer,
-        shadowElevation = 4.dp,
-        border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.5f))
+        color = if (isGlassEnabled) Color.Transparent else colors.primaryContainer,
+        contentColor = contentColor,
+        shadowElevation = if (isGlassEnabled) 0.dp else 4.dp,
+        border = if (isGlassEnabled) null else BorderStroke(1.dp, colors.primary.copy(alpha = 0.5f))
     ) {
         Box(
             modifier = Modifier
@@ -621,12 +671,12 @@ private fun AwaitingDragHintPill(
                     imageVector = Icons.Default.OpenWith,
                     contentDescription = null,
                     modifier = Modifier.size(14.dp),
-                    tint = colors.onPrimaryContainer
+                    tint = iconTint
                 )
                 Text(
                     text = "继续按住以拖动",
                     style = MaterialTheme.typography.labelMedium,
-                    color = colors.onPrimaryContainer,
+                    color = contentColor,
                     maxLines = 1
                 )
             }
@@ -641,18 +691,42 @@ private fun ResizeStatusPill(
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
+    val isGlassEnabled = LocalGlassMaterial.current != GlassMaterial.NONE
+    val shape = if (isGlassEnabled) Capsule() else RoundedCornerShape(10.dp)
+    val pillColor = if (isGlassEnabled) {
+        if (isConflict) colors.errorContainer.copy(alpha = 0.58f) else Color.Transparent
+    } else {
+        if (isConflict) colors.errorContainer else colors.inverseSurface
+    }
+    val pillContentColor = if (isGlassEnabled) {
+        if (isConflict) colors.onErrorContainer else colors.onSurface
+    } else {
+        if (isConflict) colors.onErrorContainer else colors.inverseOnSurface
+    }
     Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(10.dp),
-        color = if (isConflict) colors.errorContainer else colors.inverseSurface,
-        contentColor = if (isConflict) colors.onErrorContainer else colors.inverseOnSurface,
-        shadowElevation = 4.dp,
+        modifier = modifier.then(
+            if (isGlassEnabled) {
+                Modifier.glassChromeSurface(
+                    role = GlassSurfaceRole.FLOATING_PILL,
+                    shape = shape,
+                    useDynamicContent = false,
+                    symmetricLens = true,
+                    useOverlayBackdrop = false,
+                )
+            } else {
+                Modifier
+            }
+        ),
+        shape = shape,
+        color = pillColor,
+        contentColor = pillContentColor,
+        shadowElevation = if (isGlassEnabled) 0.dp else 4.dp,
         border = if (isConflict) BorderStroke(1.dp, colors.error.copy(alpha = 0.6f)) else null
     ) {
         Text(
             text = text,
             style = MaterialTheme.typography.labelMedium,
-            color = if (isConflict) colors.onErrorContainer else colors.inverseOnSurface,
+            color = pillContentColor,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
             maxLines = 1
         )
@@ -686,7 +760,7 @@ private fun ActionStrip(
     val colors = MaterialTheme.colorScheme
     val glassMaterial = LocalGlassMaterial.current
     val isGlassEnabled = glassMaterial != GlassMaterial.NONE
-    val backdropHost = if (inPopup) null else LocalGlassBackdropHost.current
+    val backdropHost = LocalGlassBackdropHost.current
     Surface(
         modifier = Modifier
             .testTag("course-action-strip")
@@ -698,6 +772,7 @@ private fun ActionStrip(
                         host = backdropHost,
                         useDynamicContent = false,
                         symmetricLens = true,
+                        useOverlayBackdrop = inPopup,
                     )
                 } else {
                     Modifier

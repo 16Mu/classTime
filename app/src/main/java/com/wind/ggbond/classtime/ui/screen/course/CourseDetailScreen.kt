@@ -39,6 +39,10 @@ import com.wind.ggbond.classtime.ui.theme.contentColorForBackground
 import com.wind.ggbond.classtime.ui.theme.topGradientOverlayAlpha
 import com.wind.ggbond.classtime.ui.theme.wallpaperAwareBackground
 import com.wind.ggbond.classtime.util.CourseColorProvider
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassAlertDialog
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelSurface
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelTier
+import com.wind.ggbond.classtime.ui.theme.glass.GlassTopAppBar
 
 /**
  * 课程详情页面
@@ -69,16 +73,19 @@ fun CourseDetailScreen(
     val adjustmentSaveState by adjustmentViewModel.saveState.collectAsState()
     
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.navigationBarsPadding()
+            )
+        },
         topBar = {
-            TopAppBar(
-                colors = com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors(),
-                // 外层 Scaffold 已处理状态栏 insets，此处置空避免双重添加
-                windowInsets = WindowInsets(0, 0, 0, 0),
+            GlassTopAppBar(
                 title = { Text("课程详情") },
                 navigationIcon = {
-                IconButton(onClick = { navController.navigateUp() }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回")
+                    IconButton(onClick = { navController.navigateUp() }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回")
                     }
                 },
                 actions = {
@@ -104,6 +111,7 @@ fun CourseDetailScreen(
                     .fillMaxSize()
                     .padding(paddingValues)
                     .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
                     .padding(16.dp)
             ) {
                 // 课程颜色卡片 - 现代化设计
@@ -212,15 +220,16 @@ fun CourseDetailScreen(
                 Spacer(modifier = Modifier.height(16.dp))
                 
                 // 临时调课功能卡片
-                Card(
+                GlassPanelSurface(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer
-                    ),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(16.dp),
+                    tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+                    tonalFallbackColor = MaterialTheme.colorScheme.surfaceContainerLow
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically
@@ -235,7 +244,7 @@ fun CourseDetailScreen(
                                 text = "临时调课",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                         }
                         
@@ -244,7 +253,7 @@ fun CourseDetailScreen(
                         Text(
                             text = "如遇临时调课，可快速调整本周或其他周次的上课时间",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         
                         Spacer(modifier = Modifier.height(12.dp))
@@ -253,7 +262,8 @@ fun CourseDetailScreen(
                             onClick = { viewModel.showAdjustmentDialog() },
                             modifier = Modifier.fillMaxWidth(),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.secondary
+                                containerColor = MaterialTheme.colorScheme.secondary,
+                                contentColor = MaterialTheme.colorScheme.onSecondary
                             )
                         ) {
                             Icon(Icons.Default.Schedule, contentDescription = null)
@@ -400,7 +410,7 @@ internal fun CourseDetailWriteDialogs(
     val saving = state.status == DetailWriteStatus.Saving
     val failed = state.status == DetailWriteStatus.Failed
     if (state.action == DetailAction.DeleteCourse) {
-        AlertDialog(
+        AppGlassAlertDialog(
             onDismissRequest = viewModel::hideDeleteDialog,
             title = { Text("删除课程") },
             text = {
@@ -428,7 +438,7 @@ internal fun CourseDetailWriteDialogs(
     } else if (state.action == DetailAction.DeleteExam) {
         val exams by viewModel.exams.collectAsState()
         val examName = exams.firstOrNull { it.id == state.examId }?.examType ?: "考试"
-        AlertDialog(
+        AppGlassAlertDialog(
             onDismissRequest = viewModel::hideDeleteExamDialog,
             title = { Text("删除考试") },
             text = {
@@ -488,15 +498,11 @@ fun InfoSection(
     title: String,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Card(
+    GlassPanelSurface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
-        ),
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = 0.dp
-        )
+        shape = RoundedCornerShape(16.dp),
+        tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+        tonalFallbackColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
             modifier = Modifier
@@ -556,15 +562,16 @@ fun ExamInfoSection(
 ) {
     val exams by viewModel.exams.collectAsState()
     
-    Card(
+    GlassPanelSurface(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.6f)
-        ),
-        shape = RoundedCornerShape(12.dp)
+        shape = RoundedCornerShape(16.dp),
+        tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+        tonalFallbackColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
-            modifier = Modifier.padding(16.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -585,7 +592,7 @@ fun ExamInfoSection(
                         text = "考试安排",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
                 
@@ -606,7 +613,7 @@ fun ExamInfoSection(
                 Text(
                     text = "暂无考试安排",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.6f)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
                 Spacer(modifier = Modifier.height(12.dp))
@@ -628,16 +635,17 @@ fun ExamInfoItem(
     exam: com.wind.ggbond.classtime.data.local.entity.Exam,
     onDelete: () -> Unit
 ) {
-    Card(
+    GlassPanelSurface(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        shape = RoundedCornerShape(8.dp)
+        shape = RoundedCornerShape(12.dp),
+        tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+        tonalFallbackColor = MaterialTheme.colorScheme.surfaceContainer,
+        borderWhenFlat = true
     ) {
         Column(
-            modifier = Modifier.padding(12.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),

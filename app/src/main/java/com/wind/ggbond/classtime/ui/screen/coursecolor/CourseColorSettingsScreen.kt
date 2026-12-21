@@ -1,6 +1,7 @@
 package com.wind.ggbond.classtime.ui.screen.coursecolor
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -22,6 +23,10 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.wind.ggbond.classtime.ui.components.rememberAppHapticFeedback
 import com.wind.ggbond.classtime.ui.navigation.Screen
+import com.wind.ggbond.classtime.ui.theme.LocalAppDarkTheme
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelSurface
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelTier
+import com.wind.ggbond.classtime.ui.theme.glass.GlassTopAppBar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -33,10 +38,9 @@ fun CourseColorSettingsScreen(
     val haptic = rememberAppHapticFeedback()
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            TopAppBar(
-                colors = com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors(),
-                windowInsets = WindowInsets(0, 0, 0, 0),
+            GlassTopAppBar(
                 title = { Text("课程颜色") },
                 navigationIcon = {
                     IconButton(onClick = { navController.navigateUp() }) {
@@ -46,13 +50,14 @@ fun CourseColorSettingsScreen(
             )
         }
     ) { paddingValues ->
+        val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
                 .padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(vertical = 16.dp)
+            contentPadding = PaddingValues(top = 16.dp, bottom = 16.dp + navBarBottom)
         ) {
 
             if (previewColors.isNotEmpty()) item { PreviewSection(previewColors) }
@@ -92,21 +97,24 @@ private fun ColorOptionCard(
     title: String,
     onClick: () -> Unit
 ) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
+    GlassPanelSurface(
+        modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = if (com.wind.ggbond.classtime.ui.theme.LocalWallpaperEnabled.current) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerLow,
+        tier = GlassPanelTier.LIGHTWEIGHT_GLASS
     ) {
         ListItem(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick),
             headlineContent = { Text(title) },
             leadingContent = { Icon(icon, null, tint = MaterialTheme.colorScheme.primary) },
-            trailingContent = { Icon(
-                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            ) },
+            trailingContent = {
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         )
     }
@@ -114,33 +122,53 @@ private fun ColorOptionCard(
 
 @Composable
 private fun PreviewSection(colors: List<String>) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = "当前配色",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(
+    val isDark = LocalAppDarkTheme.current
+    GlassPanelSurface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        tier = GlassPanelTier.LIGHTWEIGHT_GLASS
+    ) {
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(40.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                .padding(16.dp)
         ) {
-            colors.take(8).forEach { colorHex ->
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(
-                            try { Color(android.graphics.Color.parseColor(colorHex)) }
-                            catch (_: Exception) { Color.Gray }
-                        )
-                )
+            Text(
+                text = "当前配色",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(
+                        if (isDark) Color.White.copy(alpha = 0.08f)
+                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                    )
+                    .border(
+                        0.5.dp,
+                        if (isDark) Color.White.copy(alpha = 0.16f)
+                        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                        RoundedCornerShape(12.dp)
+                    ),
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                colors.take(8).forEach { colorHex ->
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(
+                                try { Color(android.graphics.Color.parseColor(colorHex)) }
+                                catch (_: Exception) { Color.Gray }
+                            )
+                    )
+                }
             }
         }
     }

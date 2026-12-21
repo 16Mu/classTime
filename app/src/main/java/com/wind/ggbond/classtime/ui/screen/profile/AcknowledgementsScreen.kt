@@ -42,7 +42,9 @@ import com.wind.ggbond.classtime.service.contributors.RepoContributor
 import com.wind.ggbond.classtime.service.contributors.RepoContributorsRepository
 import com.wind.ggbond.classtime.ui.navigation.Screen
 import com.wind.ggbond.classtime.ui.screen.scheduleimport.TransferBack
-import com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelSurface
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelTier
+import com.wind.ggbond.classtime.ui.theme.glass.GlassTopAppBar
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -51,22 +53,21 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /** 二级页面：致谢名单（展示各致谢开源仓库，点击进入对应仓库贡献者列表）。 */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AcknowledgementsScreen(nav: NavController) {
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            TopAppBar(
-                windowInsets = WindowInsets(0, 0, 0, 0),
-                colors = wallpaperTopAppBarColors(),
+            GlassTopAppBar(
                 title = { Text("开源致谢") },
-                navigationIcon = { TransferBack(nav::navigateUp) }
+                navigationIcon = { TransferBack(nav::navigateUp) },
             )
         }
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 16.dp + navBarBottom),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item {
@@ -78,9 +79,10 @@ internal fun AcknowledgementsScreen(nav: NavController) {
                 )
             }
             items(AcknowledgementCatalog.repositories, key = { it.id }) { repo ->
-                Surface(
+                GlassPanelSurface(
+                    modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow
+                    tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
                 ) {
                     ListItem(
                         headlineContent = { Text(repo.name, fontWeight = FontWeight.Medium) },
@@ -189,16 +191,21 @@ internal fun RepoContributorsScreen(
 
     if (repo == null) {
         Scaffold(
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
-                TopAppBar(
-                    windowInsets = WindowInsets(0, 0, 0, 0),
-                    colors = wallpaperTopAppBarColors(),
+                GlassTopAppBar(
                     title = { Text("仓库贡献者") },
-                    navigationIcon = { TransferBack(nav::navigateUp) }
+                    navigationIcon = { TransferBack(nav::navigateUp) },
                 )
             }
         ) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .navigationBarsPadding(),
+                contentAlignment = Alignment.Center,
+            ) {
                 Text("未找到对应仓库信息", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -218,7 +225,6 @@ internal fun RepoContributorsScreen(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun RepoContributorsContent(
     repo: AcknowledgedRepo,
@@ -231,13 +237,13 @@ internal fun RepoContributorsContent(
 ) {
     val refreshing = uiState is RepoContributorsViewModel.UiState.Loading ||
         (uiState as? RepoContributorsViewModel.UiState.Ready)?.refreshing == true
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        snackbarHost = { SnackbarHost(snackbarHostState, modifier = Modifier.navigationBarsPadding()) },
         topBar = {
-            TopAppBar(
-                windowInsets = WindowInsets(0, 0, 0, 0),
-                colors = wallpaperTopAppBarColors(),
+            GlassTopAppBar(
                 title = {
                     Column {
                         Text(
@@ -273,7 +279,7 @@ internal fun RepoContributorsContent(
             }
             when (uiState) {
                 RepoContributorsViewModel.UiState.Loading -> {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Box(Modifier.fillMaxSize().navigationBarsPadding(), contentAlignment = Alignment.Center) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -290,7 +296,7 @@ internal fun RepoContributorsContent(
 
                 is RepoContributorsViewModel.UiState.Error -> {
                     Box(
-                        Modifier.fillMaxSize().padding(horizontal = 24.dp),
+                        Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal = 24.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Column(
@@ -315,7 +321,7 @@ internal fun RepoContributorsContent(
                     LazyVerticalGrid(
                         columns = GridCells.Adaptive(minSize = 84.dp),
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp + navBarBottom),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
@@ -350,10 +356,10 @@ private fun RepoHeaderCard(
     source: String,
     onOpenRepo: () -> Unit
 ) {
-    Surface(
+    GlassPanelSurface(
+        modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth()
+        tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
     ) {
         Column(
             Modifier.fillMaxWidth().padding(16.dp),

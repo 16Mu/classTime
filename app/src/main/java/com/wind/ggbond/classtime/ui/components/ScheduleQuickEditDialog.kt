@@ -10,6 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -17,6 +18,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.wind.ggbond.classtime.data.local.entity.Schedule
 import com.wind.ggbond.classtime.ui.theme.Spacing
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassDatePickerDialog
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassDropdownMenu
+import com.wind.ggbond.classtime.ui.theme.glass.GlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.glassOutlinedTextFieldColors
 import com.wind.ggbond.classtime.util.Constants
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -52,6 +58,8 @@ fun ScheduleQuickEditDialog(
     val datePickerState = rememberDatePickerState(
         initialSelectedDateMillis = startDate.atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
     )
+    val fieldColors = glassOutlinedTextFieldColors()
+    val isGlassEnabled = LocalGlassMaterial.current != GlassMaterial.NONE
     
     AppDialog(
         onDismissRequest = onDismiss,
@@ -90,12 +98,13 @@ fun ScheduleQuickEditDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .menuAnchor(MenuAnchorType.PrimaryNotEditable),
-                        colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
+                        colors = fieldColors,
                         singleLine = true
                     )
-                    ExposedDropdownMenu(
+                    AppGlassDropdownMenu(
                         expanded = showSemesterOptions,
-                        onDismissRequest = { showSemesterOptions = false }
+                        onDismissRequest = { showSemesterOptions = false },
+                        matchAnchorWidth = true
                     ) {
                         // 生成学期选项
                         val currentYear = LocalDate.now().year
@@ -124,11 +133,7 @@ fun ScheduleQuickEditDialog(
                     modifier = Modifier
                         .fillMaxWidth(),
                     readOnly = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        disabledTextColor = MaterialTheme.colorScheme.onSurface,
-                        disabledBorderColor = MaterialTheme.colorScheme.outline,
-                        disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    ),
+                    colors = fieldColors,
                     trailingIcon = {
                         IconButton(onClick = { showDatePicker = true }) {
                             Icon(Icons.Default.CalendarMonth, "选择日期")
@@ -152,6 +157,7 @@ fun ScheduleQuickEditDialog(
                         if (weeksError == null) totalWeeks = requireNotNull(parsed)
                     }, modifier = Modifier.width(64.dp), singleLine = true, isError = weeksError != null,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        colors = fieldColors,
                         textStyle = MaterialTheme.typography.bodyLarge.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center))
                     IconButton(onClick = {
                         totalWeeks++; weeksInput = totalWeeks.toString(); weeksError = null
@@ -219,7 +225,7 @@ fun ScheduleQuickEditDialog(
     
     // 日期选择器对话框
     if (showDatePicker) {
-        DatePickerDialog(
+        AppGlassDatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
                 TextButton(
@@ -241,7 +247,14 @@ fun ScheduleQuickEditDialog(
                 }
             }
         ) {
-            DatePicker(state = datePickerState)
+            DatePicker(
+                state = datePickerState,
+                colors = if (isGlassEnabled) {
+                    DatePickerDefaults.colors(containerColor = Color.Transparent)
+                } else {
+                    DatePickerDefaults.colors()
+                }
+            )
         }
     }
 }

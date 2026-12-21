@@ -18,6 +18,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.Role
@@ -28,10 +29,14 @@ import androidx.navigation.NavController
 import com.wind.ggbond.classtime.domain.transfer.TimetableJson
 import com.wind.ggbond.classtime.domain.transfer.TimetableTransfer
 import com.wind.ggbond.classtime.domain.transfer.TimetableTransferStore
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassAlertDialog
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelSurface
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelTier
+import com.wind.ggbond.classtime.ui.theme.glass.GlassTopAppBar
+import com.wind.ggbond.classtime.ui.theme.glass.glassOutlinedTextFieldColors
 import com.wind.ggbond.classtime.util.CourseDisplayFormatter
 import com.wind.ggbond.classtime.util.DateUtils
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun TransferImportScreen(nav: NavController, vm: TransferImportViewModel = hiltViewModel()) {
     val clipboard = LocalClipboardManager.current
@@ -47,16 +52,43 @@ internal fun TransferImportScreen(nav: NavController, vm: TransferImportViewMode
     }) { uri -> uri?.let(vm::openFile) }
     LaunchedEffect(message) { message?.let { snackbars.showSnackbar(it); vm.takeMessage() } }
 
-    Scaffold(topBar = { TopAppBar(
-                colors = com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors(),title = { Text("JSON / AI 导入") }, navigationIcon = { TransferBack(nav::navigateUp) }) },
-        snackbarHost = { SnackbarHost(snackbars) }) { padding ->
-        Column(Modifier.padding(padding).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            TransferAction("JSON 文件", Icons.Outlined.FolderOpen, !busy) { open.launch(arrayOf("application/json", "text/*", "application/octet-stream")) }
-            TransferAction("粘贴 AI 解析结果", Icons.Outlined.ContentPaste, !busy) { showAi = true }
+    Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            GlassTopAppBar(
+                title = { Text("JSON / AI 导入") },
+                navigationIcon = { TransferBack(nav::navigateUp) },
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbars, modifier = Modifier.navigationBarsPadding()) },
+    ) { padding ->
+        Column(
+            Modifier
+                .padding(padding)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            GlassPanelSurface(
+                modifier = Modifier.fillMaxWidth(),
+                tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+            ) {
+                Column(Modifier.fillMaxWidth()) {
+                    TransferAction("JSON 文件", Icons.Outlined.FolderOpen, !busy) { open.launch(arrayOf("application/json", "text/*", "application/octet-stream")) }
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                    )
+                    TransferAction("粘贴 AI 解析结果", Icons.Outlined.ContentPaste, !busy) { showAi = true }
+                }
+            }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         }
     }
-    if (showAi) AlertDialog(
+    if (showAi) AppGlassAlertDialog(
         onDismissRequest = { showAi = false },
         title = { Text("粘贴 AI 解析结果") },
         text = {
@@ -67,8 +99,15 @@ internal fun TransferImportScreen(nav: NavController, vm: TransferImportViewMode
                     Text("复制提示词到剪贴板")
                 }
                 Text("将提示词和课表交给你的 AI 软件，再粘贴它返回的 JSON。", style = MaterialTheme.typography.bodyMedium)
-                OutlinedTextField(value = json, onValueChange = { json = it }, minLines = 4, maxLines = 8,
-                    label = { Text("JSON 结果") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(
+                    value = json,
+                    onValueChange = { json = it },
+                    minLines = 4,
+                    maxLines = 8,
+                    label = { Text("JSON 结果") },
+                    colors = glassOutlinedTextFieldColors(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         },
         confirmButton = { TextButton(enabled = json.isNotBlank() && !busy, onClick = { showAi = false; vm.paste(json) }) { Text("预览") } },
@@ -90,6 +129,7 @@ internal fun TransferAction(label: String, icon: ImageVector, enabled: Boolean =
         headlineContent = { Text(label, color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant) },
         leadingContent = { Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
         trailingContent = state?.let { detail -> { Text(detail, style = MaterialTheme.typography.labelMedium) } },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier.clickable(enabled = enabled, role = Role.Button, onClick = action)
     )
 }
@@ -117,7 +157,7 @@ internal fun TransferPreviewDialog(
         else onSaveOptions(TimetableTransferStore.ImportOptions(create, create || syncSemester, create || syncTimes))
     }
     if (confirmReplace && replacing) {
-        AlertDialog(
+        AppGlassAlertDialog(
             onDismissRequest = { confirmReplace = false },
             title = { Text("覆盖「${target?.schedule?.name}」？") },
             text = { Text("将用本次读取的 ${timetable.courses.size} 条课程替换全部原课程。原课程的调课和考试也会删除，无法撤销。") },
@@ -130,7 +170,7 @@ internal fun TransferPreviewDialog(
         )
         return
     }
-    AlertDialog(
+    AppGlassAlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text(timetable.schedule?.name ?: "确认导入") },
         text = {

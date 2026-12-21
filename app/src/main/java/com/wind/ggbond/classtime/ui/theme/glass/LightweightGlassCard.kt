@@ -192,19 +192,19 @@ fun Modifier.lightweightGlassCard(spec: GlassCardSpec): Modifier = this.drawWith
         val bodyAlpha = (presence * alphaScale).coerceIn(0f, 1f)
 
         val topMixAmount = when (spec.material) {
-            GlassMaterial.FROSTED -> if (spec.isDark) lerpFloat(0.08f, 0.14f, factor) else lerpFloat(0.14f, 0.22f, factor)
-            GlassMaterial.MATTE -> if (spec.isDark) lerpFloat(0.05f, 0.09f, factor) else lerpFloat(0.08f, 0.14f, factor)
-            GlassMaterial.LIQUID -> if (spec.isDark) lerpFloat(0.14f, 0.22f, factor) else lerpFloat(0.20f, 0.30f, factor)
+            GlassMaterial.FROSTED -> if (spec.isDark) lerpFloat(0.11f, 0.18f, factor) else lerpFloat(0.14f, 0.22f, factor)
+            GlassMaterial.MATTE -> if (spec.isDark) lerpFloat(0.08f, 0.13f, factor) else lerpFloat(0.08f, 0.14f, factor)
+            GlassMaterial.LIQUID -> if (spec.isDark) lerpFloat(0.16f, 0.26f, factor) else lerpFloat(0.20f, 0.30f, factor)
             GlassMaterial.NONE -> 0f
         }
         val bottomTintTarget = when (spec.material) {
             GlassMaterial.LIQUID -> Color.White
-            else -> Color.Black
+            else -> if (spec.isDark) Color.White else Color.Black
         }
         val bottomMixAmount = when (spec.material) {
-            GlassMaterial.FROSTED -> if (spec.isDark) 0.10f else 0.05f
-            GlassMaterial.MATTE -> if (spec.isDark) 0.12f else 0.06f
-            GlassMaterial.LIQUID -> if (spec.isDark) 0.06f else 0.10f
+            GlassMaterial.FROSTED -> if (spec.isDark) 0.04f else 0.05f
+            GlassMaterial.MATTE -> if (spec.isDark) 0.03f else 0.06f
+            GlassMaterial.LIQUID -> if (spec.isDark) 0.08f else 0.10f
             GlassMaterial.NONE -> 0f
         }
 
@@ -241,15 +241,15 @@ fun Modifier.lightweightGlassCard(spec: GlassCardSpec): Modifier = this.drawWith
         val rimStroke = Stroke(width = rimWidthPx)
 
         val rimHighlightAlpha = when (spec.material) {
-            GlassMaterial.FROSTED -> if (spec.isDark) lerpFloat(0.22f, 0.34f, factor) else lerpFloat(0.46f, 0.66f, factor)
-            GlassMaterial.MATTE -> if (spec.isDark) lerpFloat(0.16f, 0.24f, factor) else lerpFloat(0.38f, 0.54f, factor)
-            GlassMaterial.LIQUID -> if (spec.isDark) lerpFloat(0.36f, 0.54f, factor) else lerpFloat(0.62f, 0.84f, factor)
+            GlassMaterial.FROSTED -> if (spec.isDark) lerpFloat(0.28f, 0.42f, factor) else lerpFloat(0.46f, 0.66f, factor)
+            GlassMaterial.MATTE -> if (spec.isDark) lerpFloat(0.22f, 0.32f, factor) else lerpFloat(0.38f, 0.54f, factor)
+            GlassMaterial.LIQUID -> if (spec.isDark) lerpFloat(0.42f, 0.60f, factor) else lerpFloat(0.62f, 0.84f, factor)
             GlassMaterial.NONE -> 0f
         } * presence
 
         val rimBottomColor = when (spec.material) {
-            GlassMaterial.LIQUID -> Color.White.copy(alpha = (if (spec.isDark) 0.18f else 0.28f) * presence)
-            else -> Color.Black.copy(alpha = (if (spec.isDark) 0.28f else 0.09f) * presence)
+            GlassMaterial.LIQUID -> Color.White.copy(alpha = (if (spec.isDark) 0.20f else 0.28f) * presence)
+            else -> Color.Black.copy(alpha = (if (spec.isDark) 0.18f else 0.09f) * presence)
         }
         val rimBrush = Brush.linearGradient(
             colorStops = arrayOf(

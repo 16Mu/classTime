@@ -276,8 +276,7 @@ fun CourseCard(
             }
         } else {
             val isWallpaperEnabled = LocalWallpaperEnabled.current
-            val wallpaperAlpha = if (isWallpaperEnabled) 0.90f else 1f
-            val glassBaseColor = fill.copy(alpha = (fill.alpha * wallpaperAlpha * style.opacity).coerceIn(0f, 1f))
+            val glassBaseColor = fill.copy(alpha = (fill.alpha * style.opacity).coerceIn(0f, 1f))
             val glassSpec = GlassCardSpec(
                 material = effectiveCardMaterial,
                 intensity = glassIntensity,

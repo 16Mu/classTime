@@ -10,8 +10,8 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -42,11 +42,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,7 +57,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -68,8 +65,10 @@ import androidx.compose.ui.unit.dp
 import com.wind.ggbond.classtime.data.local.entity.ClassTime
 import com.wind.ggbond.classtime.ui.components.AppHapticFeedback
 import com.wind.ggbond.classtime.ui.theme.CourseColors
-import com.wind.ggbond.classtime.ui.theme.LocalWallpaperEnabled
+import com.wind.ggbond.classtime.ui.theme.LocalAppDarkTheme
 import com.wind.ggbond.classtime.ui.theme.adjustColorForTheme
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelSurface
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelTier
 import com.wind.ggbond.classtime.util.CourseDisplayFormatter
 import com.wind.ggbond.classtime.util.DateUtils
 import com.wind.ggbond.classtime.util.WeekParser
@@ -77,45 +76,8 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 /**
- * 与全应用暖纸墨色/壁纸动态主题对齐的表单输入框配色，避免暖浅色 primary 作为描边对比度偏低。
- */
-@Composable
-internal fun batchFieldColors(): TextFieldColors {
-    val colors = MaterialTheme.colorScheme
-    return OutlinedTextFieldDefaults.colors(
-        focusedBorderColor = colors.onSurfaceVariant,
-        unfocusedBorderColor = colors.outline,
-        focusedLabelColor = colors.onSurfaceVariant,
-        cursorColor = colors.onSurfaceVariant,
-        errorLabelColor = colors.error,
-        errorSupportingTextColor = colors.error
-    )
-}
-
-@Composable
-internal fun batchCardContainerColor(): Color {
-    val colors = MaterialTheme.colorScheme
-    return if (LocalWallpaperEnabled.current) {
-        colors.surfaceContainerLow.copy(alpha = 0.86f)
-    } else {
-        colors.surfaceContainerLow
-    }
-}
-
-@Composable
-internal fun batchCardBorder(hasHardConflict: Boolean): BorderStroke {
-    val colors = MaterialTheme.colorScheme
-    val immersive = LocalWallpaperEnabled.current
-    return if (hasHardConflict) {
-        BorderStroke(1.dp, colors.error.copy(alpha = 0.6f))
-    } else {
-        BorderStroke(0.5.dp, colors.outlineVariant.copy(alpha = if (immersive) 0.5f else 0.38f))
-    }
-}
-
-/**
  * 批量添加课程页的单门课程可展开卡片。
- * 视觉严格遵循应用现代扁平无阴影暖色表面层级与壁纸透明体系，
+ * 视觉严格遵循应用现代扁平无阴影暖色表面层级与玻璃材质体系，
  * 保留完整的单次入场滑入、弹簧按压、三段联动展开/收缩与时间段入场动效。
  */
 @Composable
@@ -139,7 +101,7 @@ internal fun BatchCourseCard(
 ) {
     val colors = MaterialTheme.colorScheme
     val density = LocalDensity.current
-    val isDark = colors.background.luminance() < 0.5f
+    val isDark = LocalAppDarkTheme.current
 
     val accentColor = remember(course.courseName, courseColorHex, isDark) {
         val raw = if (!courseColorHex.isNullOrBlank()) {
@@ -198,7 +160,8 @@ internal fun BatchCourseCard(
     val needsTimeSlots = course.timeSlots.isEmpty()
     val slideOffsetPx = with(density) { (-22).dp.toPx() }
 
-    Surface(
+    val cardShape = RoundedCornerShape(16.dp)
+    GlassPanelSurface(
         modifier = modifier
             .fillMaxWidth()
             .graphicsLayer {
@@ -208,10 +171,22 @@ internal fun BatchCourseCard(
                 val combinedScale = pressScale * (0.97f + 0.03f * p)
                 scaleX = combinedScale
                 scaleY = combinedScale
-            },
-        shape = RoundedCornerShape(16.dp),
-        color = batchCardContainerColor(),
-        border = batchCardBorder(hasHardConflict = hardConflictCount > 0),
+            }
+            .then(
+                if (hardConflictCount > 0) {
+                    Modifier.border(
+                        width = 1.dp,
+                        color = colors.error.copy(alpha = 0.6f),
+                        shape = cardShape
+                    )
+                } else {
+                    Modifier
+                }
+            ),
+        shape = cardShape,
+        tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+        tonalFallbackColor = colors.surfaceContainerLow,
+        borderWhenFlat = hardConflictCount == 0,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp
     ) {

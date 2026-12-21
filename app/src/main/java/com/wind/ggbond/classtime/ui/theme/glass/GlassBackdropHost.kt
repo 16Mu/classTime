@@ -30,11 +30,17 @@ class GlassBackdropHost(
     val dynamicHazeState: HazeState,
     val staticLiquidBackdrop: SinglePassLayerBackdrop,
     val dynamicLiquidContentBackdrop: SinglePassLayerBackdrop,
+    val overlayHazeState: HazeState = HazeState(),
+    val overlayLiquidBackdrop: SinglePassLayerBackdrop = staticLiquidBackdrop,
 ) {
     /** 当前导航栈中是否存在位于底栏后方的动态滚动采集源。 */
     var hasDynamicContentBehindBottomBar: Boolean by mutableStateOf(false)
 
+    /** 当前 `[Z=3]` 应用内玻璃弹层宿主是否处于活跃状态（有弹窗/面板/菜单打开）。 */
+    var hasActiveOverlay: Boolean by mutableStateOf(false)
+
     private var activeDynamicSourceCount: Int = 0
+    private var activeOverlayCount: Int = 0
 
     internal fun registerDynamicSource() {
         activeDynamicSourceCount += 1
@@ -46,11 +52,28 @@ class GlassBackdropHost(
         hasDynamicContentBehindBottomBar = activeDynamicSourceCount > 0
     }
 
+    internal fun registerOverlay() {
+        activeOverlayCount += 1
+        hasActiveOverlay = activeOverlayCount > 0
+    }
+
+    internal fun unregisterOverlay() {
+        activeOverlayCount = (activeOverlayCount - 1).coerceAtLeast(0)
+        hasActiveOverlay = activeOverlayCount > 0
+    }
+
     /**
      * 按场景选择应采样的 [HazeState]：
-     * - API 31（Android 12）强制回落到 [staticHazeState]，规避 Haze 在 API 31 的 PreDraw 逐帧失效抖动。
+     * - 同窗覆盖层（`useOverlayBackdrop = true`）优先采样包含完整场景 `[Z=0..2]` 的 [overlayHazeState]；
+     * - API 31（Android 12）滚动底栏强制回落到 [staticHazeState]，规避 Haze 在 API 31 的 PreDraw 逐帧失效抖动。
      */
-    fun hazeStateFor(useDynamicContent: Boolean): HazeState {
+    fun hazeStateFor(
+        useDynamicContent: Boolean,
+        useOverlayBackdrop: Boolean = false,
+    ): HazeState {
+        if (useOverlayBackdrop && hasActiveOverlay) {
+            return overlayHazeState
+        }
         val allowDynamicHaze = useDynamicContent &&
             hasDynamicContentBehindBottomBar &&
             Build.VERSION.SDK_INT != Build.VERSION_CODES.S
@@ -58,10 +81,16 @@ class GlassBackdropHost(
     }
 
     /**
-     * 按场景选择应采样的液态 [Backdrop]（静态层或静态+动态合并层）。
+     * 按场景选择应采样的液态 [Backdrop]（全屏覆盖层源、静态层或静态+动态合并层）。
      */
     @Composable
-    fun liquidBackdropFor(useDynamicContent: Boolean): Backdrop {
+    fun liquidBackdropFor(
+        useDynamicContent: Boolean,
+        useOverlayBackdrop: Boolean = false,
+    ): Backdrop {
+        if (useOverlayBackdrop && hasActiveOverlay) {
+            return overlayLiquidBackdrop
+        }
         return if (useDynamicContent && hasDynamicContentBehindBottomBar) {
             rememberCombinedBackdrop(staticLiquidBackdrop, dynamicLiquidContentBackdrop)
         } else {
@@ -77,20 +106,44 @@ class GlassBackdropHost(
 fun rememberGlassBackdropHost(): GlassBackdropHost {
     val staticHazeState = remember { HazeState() }
     val dynamicHazeState = remember { HazeState() }
+    val overlayHazeState = remember { HazeState() }
     val staticLiquidBackdrop = rememberSinglePassLayerBackdrop()
     val dynamicLiquidContentBackdrop = rememberSinglePassLayerBackdrop()
+    val overlayLiquidBackdrop = rememberSinglePassLayerBackdrop()
     return remember(
         staticHazeState,
         dynamicHazeState,
+        overlayHazeState,
         staticLiquidBackdrop,
         dynamicLiquidContentBackdrop,
+        overlayLiquidBackdrop,
     ) {
         GlassBackdropHost(
             staticHazeState = staticHazeState,
             dynamicHazeState = dynamicHazeState,
             staticLiquidBackdrop = staticLiquidBackdrop,
             dynamicLiquidContentBackdrop = dynamicLiquidContentBackdrop,
+            overlayHazeState = overlayHazeState,
+            overlayLiquidBackdrop = overlayLiquidBackdrop,
         )
+    }
+}
+
+/**
+ * 按需全屏覆盖层捕获源：仅当 `[Z=3]` 有弹层打开（`host.hasActiveOverlay == true`）且玻璃开启时挂载，
+ * 将 `[Z=0..2]`（壁纸 + 页面内容 + 顶栏 + 底栏）录入弹层专用采集层；无弹窗时返回原 Modifier，0 额外图层开销。
+ */
+fun Modifier.glassOverlayCaptureSource(
+    host: GlassBackdropHost?,
+    material: GlassMaterial,
+): Modifier {
+    if (host == null || material == GlassMaterial.NONE || !host.hasActiveOverlay) return this
+    return when (material) {
+        GlassMaterial.NONE -> this
+        GlassMaterial.FROSTED,
+        GlassMaterial.MATTE,
+        -> this.hazeSource(state = host.overlayHazeState, zIndex = 0f)
+        GlassMaterial.LIQUID -> this.singlePassLayerBackdrop(host.overlayLiquidBackdrop)
     }
 }
 

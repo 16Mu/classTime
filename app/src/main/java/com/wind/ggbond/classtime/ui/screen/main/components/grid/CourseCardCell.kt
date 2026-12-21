@@ -208,13 +208,20 @@ internal fun CourseCardCell(
             .then(outlineModifier)
             .then(borderModifier)
     } else {
+        val isWallpaperEnabled = preparedStyle?.isWallpaperEnabled ?: LocalWallpaperEnabled.current
+        // 还原 PreparedGridCardStyle / 回退分支的 0.88f 壁纸预衰减，避免与 lightweightGlassCard 叠加双重发灰
+        val glassBaseColor = if (isWallpaperEnabled) {
+            displayColor.copy(alpha = (displayColor.alpha / 0.88f).coerceAtMost(1f))
+        } else {
+            displayColor
+        }
         val glassSpec = GlassCardSpec(
             material = effectiveCardMaterial,
             intensity = glassIntensity,
-            baseColor = displayColor,
+            baseColor = glassBaseColor,
             cornerRadius = style.cornerRadiusDp.dp,
             isDark = LocalAppDarkTheme.current,
-            isWallpaperEnabled = preparedStyle?.isWallpaperEnabled ?: LocalWallpaperEnabled.current,
+            isWallpaperEnabled = isWallpaperEnabled,
             outlineStyle = style.outline,
             outlineColor = if (style.outline != 0) textColor.copy(alpha = 0.8f) else Color.Unspecified,
             ongoingBorderColor = if (isOngoing) MaterialTheme.colorScheme.primary else null,

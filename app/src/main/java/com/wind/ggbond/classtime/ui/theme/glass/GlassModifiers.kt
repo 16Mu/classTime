@@ -65,6 +65,7 @@ fun Modifier.glassChromeSurface(
     useDynamicContent: Boolean = false,
     symmetricLens: Boolean = true,
     drawRim: Boolean = true,
+    useOverlayBackdrop: Boolean = false,
 ): Modifier {
     val material = LocalGlassMaterial.current
     if (material == GlassMaterial.NONE) return this
@@ -75,6 +76,11 @@ fun Modifier.glassChromeSurface(
     }
     val capability = rememberGlassCapability(reduceOnLowPower)
     val surfaceColor = MaterialTheme.colorScheme.surface
+    val hazeEdgeFillColor = if (isDark) {
+        androidx.compose.ui.graphics.lerp(surfaceColor, Color.White, 0.08f)
+    } else {
+        surfaceColor
+    }
 
     return when (material) {
         GlassMaterial.NONE -> this
@@ -94,7 +100,10 @@ fun Modifier.glassChromeSurface(
                     drawRim = drawRim,
                 )
             } else {
-                val targetHazeState = host.hazeStateFor(useDynamicContent)
+                val targetHazeState = host.hazeStateFor(
+                    useDynamicContent = useDynamicContent,
+                    useOverlayBackdrop = useOverlayBackdrop,
+                )
                 val blurSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
                 this
                     .clip(shape)
@@ -109,13 +118,13 @@ fun Modifier.glassChromeSurface(
                             surfaceColor = surfaceColor,
                         )
                         style = HazeStyle(
-                            backgroundColor = surfaceColor,
+                            backgroundColor = hazeEdgeFillColor,
                             tints = recipe.tints,
                             blurRadius = recipe.blurRadius,
                             noiseFactor = recipe.noiseFactor,
                             fallbackTint = recipe.fallbackTint,
                         )
-                        backgroundColor = surfaceColor
+                        backgroundColor = hazeEdgeFillColor
                         inputScale = HazeInputScale.Auto
                         progressive = null
                         blurEnabled = blurSupported
@@ -168,7 +177,10 @@ fun Modifier.glassChromeSurface(
                     drawRim = drawRim,
                 )
             } else {
-                val backdrop = host.liquidBackdropFor(useDynamicContent)
+                val backdrop = host.liquidBackdropFor(
+                    useDynamicContent = useDynamicContent,
+                    useOverlayBackdrop = useOverlayBackdrop,
+                )
                 val enableAgslLensAndHighlight =
                     symmetricLens && capability == GlassCapabilityLevel.FULL_LIQUID_AGSL
                 val cachedLiquidModifier = remember(
@@ -193,15 +205,17 @@ fun Modifier.glassChromeSurface(
                                 isWallpaperEnabled = isWallpaperEnabled,
                                 surfaceColor = surfaceColor,
                             )
+                            // 关键顺序：先执行 blur（此时 renderEffect == null，使用原生 TileMode.Clamp 且不扩展越界 padding，
+                            // 彻底根治 y=0 贴顶状态栏采样层外透明黑导致的顶部发黑带），再应用 colorControls 与 AGSL lens。
+                            val blurPx = recipe.blurRadius.toPx()
+                            if (blurPx > 0f) {
+                                blur(blurPx)
+                            }
                             colorControls(
                                 brightness = recipe.brightnessOffset,
                                 contrast = recipe.contrast,
                                 saturation = recipe.vibrancySaturation,
                             )
-                            val blurPx = recipe.blurRadius.toPx()
-                            if (blurPx > 0f) {
-                                blur(blurPx)
-                            }
                             if (enableAgslLensAndHighlight) {
                                 lens(
                                     refractionHeight = recipe.refractionHeight.toPx(),
@@ -225,7 +239,7 @@ fun Modifier.glassChromeSurface(
                                     blurRadius = recipe.highlightBlurRadius,
                                     alpha = recipe.highlightAlpha,
                                     style = HighlightStyle.Default(
-                                        color = Color.White.copy(alpha = if (isDark) 0.50f else 0.72f),
+                                        color = Color.White.copy(alpha = if (isDark) 0.58f else 0.72f),
                                         angle = recipe.highlightAngleDegrees,
                                         falloff = recipe.highlightFalloff,
                                     ),
@@ -262,6 +276,19 @@ fun Modifier.glassChromeSurface(
                             )
                             val outline = shape.createOutline(size, layoutDirection, this)
                             drawOutline(outline = outline, color = recipe.surfaceTintColor)
+                            if (role == GlassSurfaceRole.TOP_APP_BAR && isDark) {
+                                // 深色液态顶栏叠加极柔顶部玻璃光泽渐变，与状态栏浑然一体且摆脱扁平暗条感
+                                drawOutline(
+                                    outline = outline,
+                                    brush = Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color.White.copy(alpha = 0.06f),
+                                            Color.White.copy(alpha = 0.02f),
+                                            Color.Transparent,
+                                        ),
+                                    ),
+                                )
+                            }
                         },
                         onDrawFront = {
                             if (!drawRim) return@drawBackdrop

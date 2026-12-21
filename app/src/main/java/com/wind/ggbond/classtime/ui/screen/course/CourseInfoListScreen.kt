@@ -2,6 +2,7 @@ package com.wind.ggbond.classtime.ui.screen.course
 
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,14 +24,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.ColorUtils
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.wind.ggbond.classtime.data.local.entity.Course
 import com.wind.ggbond.classtime.ui.theme.CourseColors
+import com.wind.ggbond.classtime.ui.theme.LocalAppDarkTheme
+import com.wind.ggbond.classtime.ui.theme.LocalWallpaperEnabled
+import com.wind.ggbond.classtime.ui.theme.contentColorForBackground
+import com.wind.ggbond.classtime.ui.theme.glass.GlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelSurface
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelTier
+import com.wind.ggbond.classtime.ui.theme.glass.GlassTopAppBar
+import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassMaterial
 import com.wind.ggbond.classtime.ui.navigation.Screen
 import com.wind.ggbond.classtime.ui.screen.course.CourseInfoListViewModel
 import com.wind.ggbond.classtime.util.CourseColorProvider
@@ -99,19 +110,17 @@ fun CourseInfoListScreen(
     }
     
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            TopAppBar(
-                colors = com.wind.ggbond.classtime.ui.theme.wallpaperTopAppBarColors(),
-                // 外层 Scaffold 已处理状态栏 insets，此处置空避免双重添加
-                windowInsets = WindowInsets(0, 0, 0, 0),
-                title = { 
+            GlassTopAppBar(
+                title = {
                     Text(
                         text = "课程信息",
                         style = MaterialTheme.typography.titleLarge
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = { 
+                    IconButton(onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         navController.navigateUp()
                     }) {
@@ -245,13 +254,19 @@ fun CourseInfoListScreen(
                 }
             }
         } else {
+            val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             // 课程列表
             LazyColumn(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(paddingValues),
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    top = 16.dp,
+                    end = 16.dp,
+                    bottom = 16.dp + navBarBottom
+                ),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // 显示当前课程表信息
@@ -320,13 +335,11 @@ fun CourseInfoListScreen(
 private fun CourseTableInfoCard(
     schedule: com.wind.ggbond.classtime.data.local.entity.Schedule?
 ) {
-    Card(
+    GlassPanelSurface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+        tonalFallbackColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
             modifier = Modifier
@@ -472,7 +485,12 @@ private fun AggregatedCourseCard(
         }
     }
     
-    Card(
+    val isDark = LocalAppDarkTheme.current
+    val accentColor = remember(courseColor, isDark) {
+        readableCourseAccent(courseColor, isDark)
+    }
+
+    GlassPanelSurface(
         modifier = Modifier
             .fillMaxWidth()
             .graphicsLayer {
@@ -480,7 +498,8 @@ private fun AggregatedCourseCard(
                 scaleY = pressScale
             },
         shape = RoundedCornerShape(16.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+        tonalFallbackColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             // 课程标题栏（可点击展开/折叠，带按压缩放反馈）
@@ -500,7 +519,7 @@ private fun AggregatedCourseCard(
                             }
                         )
                     },
-                color = courseColor.copy(alpha = 0.15f)
+                color = courseColor.copy(alpha = if (isDark) 0.16f else 0.15f)
             ) {
                 Row(
                     modifier = Modifier
@@ -512,13 +531,17 @@ private fun AggregatedCourseCard(
                     Surface(
                         modifier = Modifier.size(32.dp),
                         shape = CircleShape,
-                        color = courseColor
+                        color = courseColor,
+                        border = BorderStroke(
+                            width = 0.75.dp,
+                            color = if (isDark) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.08f)
+                        )
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 Icons.Default.Book,
                                 contentDescription = null,
-                                tint = Color.White,
+                                tint = contentColorForBackground(courseColor),
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -583,7 +606,7 @@ private fun AggregatedCourseCard(
                         Text(
                             text = "${aggregatedCourse.timeSlots.size} 个时间段",
                             style = MaterialTheme.typography.bodySmall,
-                            color = courseColor,
+                            color = accentColor,
                             fontWeight = FontWeight.Medium
                         )
                     }
@@ -671,10 +694,11 @@ private fun AggregatedCourseCard(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(10.dp),
                         colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = courseColor
+                            contentColor = accentColor
                         ),
-                        border = ButtonDefaults.outlinedButtonBorder(enabled = true).copy(
-                            brush = androidx.compose.ui.graphics.SolidColor(courseColor.copy(alpha = 0.5f))
+                        border = BorderStroke(
+                            width = 1.dp,
+                            color = accentColor.copy(alpha = if (isDark) 0.65f else 0.55f)
                         )
                     ) {
                         Icon(
@@ -706,6 +730,19 @@ private fun TimeSlotCard(
     // 格式化周次显示（统一复用 WeekParser 动态规划压缩算法）
     val weeksText = CourseDisplayFormatter.formatCourseWeeks(timeSlot.weeks).ifEmpty { "未设置周次" }
     val customClockText = CourseDisplayFormatter.formatClockRange(timeSlot.customStartTime, timeSlot.customEndTime)
+    val isDark = LocalAppDarkTheme.current
+    val isGlassOrWallpaper = LocalGlassMaterial.current != GlassMaterial.NONE || LocalWallpaperEnabled.current
+    val accentColor = remember(courseColor, isDark) { readableCourseAccent(courseColor, isDark) }
+    val slotContainerColor = if (isGlassOrWallpaper) {
+        if (isDark) Color.White.copy(alpha = 0.07f) else Color.White.copy(alpha = 0.48f)
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+    }
+    val slotBorderColor = if (isGlassOrWallpaper) {
+        if (isDark) Color.White.copy(alpha = 0.14f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
+    }
     
     Surface(
         modifier = Modifier
@@ -715,12 +752,8 @@ private fun TimeSlotCard(
                 onTimeSlotClick(timeSlot.id)
             },
         shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-        border = ButtonDefaults.outlinedButtonBorder(enabled = true).copy(
-            brush = androidx.compose.ui.graphics.SolidColor(
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
-            )
-        )
+        color = slotContainerColor,
+        border = BorderStroke(0.75.dp, slotBorderColor)
     ) {
         Row(
             modifier = Modifier
@@ -748,14 +781,14 @@ private fun TimeSlotCard(
                 ) {
                     // 星期标签
                     Surface(
-                        shape = RoundedCornerShape(4.dp),
-                        color = courseColor.copy(alpha = 0.15f)
+                        shape = RoundedCornerShape(6.dp),
+                        color = accentColor.copy(alpha = if (isDark) 0.22f else 0.14f)
                     ) {
                         Text(
                             text = DateUtils.getDayOfWeekName(timeSlot.dayOfWeek).ifEmpty { dayNames.getOrNull(timeSlot.dayOfWeek - 1) ?: "周${timeSlot.dayOfWeek}" },
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
-                            color = courseColor,
+                            color = accentColor,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
@@ -858,10 +891,27 @@ private fun InfoChip(
     value: String,
     modifier: Modifier = Modifier
 ) {
+    val isDark = LocalAppDarkTheme.current
+    val isGlassOrWallpaper = LocalGlassMaterial.current != GlassMaterial.NONE || LocalWallpaperEnabled.current
+    val chipColor = if (isGlassOrWallpaper) {
+        if (isDark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.50f)
+    } else {
+        MaterialTheme.colorScheme.surface
+    }
+    val chipBorder = if (isGlassOrWallpaper) {
+        BorderStroke(
+            width = 0.5.dp,
+            color = if (isDark) Color.White.copy(alpha = 0.14f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.38f)
+        )
+    } else {
+        null
+    }
+
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(8.dp),
-        color = MaterialTheme.colorScheme.surface
+        shape = RoundedCornerShape(10.dp),
+        color = chipColor,
+        border = chipBorder
     ) {
         Row(
             modifier = Modifier
@@ -893,4 +943,25 @@ private fun InfoChip(
             }
         }
     }
+}
+
+private fun readableCourseAccent(color: Color, isDark: Boolean): Color {
+    val hsl = FloatArray(3)
+    ColorUtils.colorToHSL(color.toArgb(), hsl)
+    if (isDark) {
+        if (hsl[2] < 0.72f) {
+            hsl[2] = 0.72f
+            if (hsl[1] > 0.08f) {
+                hsl[1] = hsl[1].coerceAtLeast(0.42f)
+            }
+        }
+    } else {
+        if (hsl[2] > 0.42f) {
+            hsl[2] = 0.38f
+            if (hsl[1] > 0.08f) {
+                hsl[1] = hsl[1].coerceAtLeast(0.42f)
+            }
+        }
+    }
+    return Color(ColorUtils.HSLToColor(hsl))
 }

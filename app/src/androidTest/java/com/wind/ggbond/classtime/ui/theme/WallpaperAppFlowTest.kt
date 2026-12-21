@@ -102,6 +102,8 @@ class WallpaperAppFlowTest {
             compose.onNodeWithText("背景与主题").assertIsDisplayed()
             save("app-profile.png")
             compose.onNodeWithText("背景与主题").performClick()
+            compose.waitUntil(5000) { compose.onAllNodesWithTag("bg-tab-wallpaper").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("bg-tab-wallpaper").performClick()
             compose.onNodeWithTag("appearance-settings").performScrollToNode(hasText("整个应用"))
             compose.onNodeWithText("整个应用").assertIsDisplayed()
             save("app-background-settings.png")
