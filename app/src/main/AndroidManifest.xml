@@ -14,9 +14,7 @@
     <!-- 通知权限 (Android 13+) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
-    
-    <!-- 全屏通知权限 (用于悬浮通知) -->
-    
+
     <!-- 震动权限 (用于通知震动) -->
     <uses-permission android:name="android.permission.VIBRATE" />
     
@@ -102,13 +100,6 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
-        
-        <!-- 后台测试通知接收器 -->
-        <receiver
-            android:name=".ui.screen.course.BackgroundTestReceiver"
-            android:enabled="true"
-            android:exported="false">
-        </receiver>
         
         <!-- 统一课表提醒接收器 -->
         <receiver android:name=".receiver.CourseReminderReceiver" android:exported="false" />

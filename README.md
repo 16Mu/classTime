@@ -19,7 +19,7 @@
 - **教务导入与课表传输**：接入[拾光适配仓库](https://github.com/ShiGuangSchedule/shiguang_warehouse)（当前上游已覆盖 **286+ 所高校**），支持 WebView 登录导入与[教务自动同步](docs/academic-auto-sync.md)；同时支持 JSON / ICS 文件导入导出与[面对面动态二维码离线互传](docs/face-to-face-transfer.md)。
 - **多视图与手势排课**：提供周课表（自适应一屏 / 滚动模式）、列表与今日课表三种视图，支持多学期管理与课程聚焦。长按卡片可直接调课、复制、删除或拖动改期，拖动四角调整节次与宽度（详见[卡片操作](docs/course-card-actions.md)与[卡片样式](docs/course-card-style.md)）。
 - **课程细节管理**：支持单课程多教室、时间冲突检测、临时调课记录、批量创建/编辑及考试安排管理。
-- **提醒与桌面小组件**：基于 AlarmManager 的课前提醒，搭配 Jetpack Glance 提供的今日课程、下节课倒计时与周网格等桌面小组件，适配深色模式。
+- **提醒与桌面小组件**：课程提醒由全局开关与统一提前分钟数控制，基于当前课表快照即时解析上课、下课、下节课提醒与 [Android 16 实时通知](docs/live-course-notifications.md)（平台不支持时自动回落普通通知，遵守系统通知渠道，不提供闹钟界面、闹铃音或全屏抢占）；搭配 Jetpack Glance 提供的今日课程、下节课倒计时与周网格等桌面小组件，适配深色模式。
 - **外观、壁纸与玻璃材质**：支持浅色 / 深色 / 定时深色主题、沉浸壁纸与 Material You 动态取色；内置**毛玻璃、磨砂玻璃与液态玻璃**三档界面材质及悬浮胶囊底栏，低版本 Android 自动降级以保证流畅度。
 
 ## 界面预览
@@ -50,13 +50,12 @@
 </div>
 
 <div align="center">
-  <img src="docs/images/通知自定义关闭.png" alt="通知设置" width="180">
   <img src="docs/images/批量创建课表.png" alt="批量创建" width="180">
   <img src="docs/images/课表批量编辑.png" alt="批量编辑" width="180">
+  <img src="docs/images/调课记录.png" alt="调课记录" width="180">
 </div>
 
 <div align="center">
-  <img src="docs/images/调课记录.png" alt="调课记录" width="180">
   <img src="docs/images/工具界面.png" alt="工具界面" width="180">
   <img src="docs/images/时间编辑界面 (2).png" alt="时间编辑" width="180">
 </div>
@@ -64,7 +63,7 @@
 ## 技术栈
 
 - **语言与界面**：Kotlin 2.3.10、Jetpack Compose 1.10、Material Design 3（`minSdk 26` / `targetSdk 34` / `compileSdk 36`）
-- **数据与架构**：MVVM + Repository / UseCase、Room 2.8、Hilt、DataStore、Coroutines & Flow
+- **数据与架构**：MVVM + Repository / UseCase、Room 2.8（`CourseDatabase` 从 `version = 1` 全新基线起步，仅保留 `schedules` / `courses` / `class_times` / `course_adjustments` / `exams` 五张表，不再维护旧版 Room 迁移脚本；开发期表结构调整采用递增版本号与破坏性重建，全局提醒与偏好设置独立存储在 DataStore）、Hilt、DataStore、Coroutines & Flow
 - **小组件与后台**：Jetpack Glance、WorkManager、AlarmManager、OkHttp、WebView
 - **视觉与动效**：Coil 3、MaterialKolor、Haze（毛玻璃/磨砂玻璃）、AndroidLiquidGlass（液态玻璃）
 

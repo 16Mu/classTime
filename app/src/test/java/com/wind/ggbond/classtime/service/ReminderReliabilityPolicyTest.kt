@@ -3,12 +3,17 @@ package com.wind.ggbond.classtime.service
 import android.app.AlarmManager
 import android.app.NotificationManager
 import android.content.Intent
+import com.wind.ggbond.classtime.domain.notification.CourseNotificationSources
+import com.wind.ggbond.classtime.domain.notification.NotificationIdentity
+import com.wind.ggbond.classtime.domain.notification.NotificationLifecycle
 import com.wind.ggbond.classtime.receiver.BootReceiver
 import io.mockk.Called
 import io.mockk.mockk
 import io.mockk.verify
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -114,5 +119,58 @@ class ReminderReliabilityPolicyTest {
         assertEquals(NotificationManager.IMPORTANCE_DEFAULT, quiet.importance)
         assertEquals(null, reminderChannelSpec(headsUp = true, alreadyExists = true))
         assertEquals(null, reminderChannelSpec(headsUp = false, alreadyExists = true))
+    }
+
+    @Test
+    fun `notificationTag 与 parseOwnedIdentity 严格校验来源所有权且保留带冒号的 eventId`() {
+        val reminderIdentity = NotificationIdentity(
+            sourceId = CourseNotificationSources.REMINDER,
+            eventId = "1:42:3:START",
+        )
+        val tag = CourseReminderNotifications.notificationTag(reminderIdentity)
+        assertEquals("v1:course.reminder:1:42:3:START", tag)
+
+        // Exact source match preserves full eventId with colons
+        assertEquals(
+            reminderIdentity,
+            CourseReminderNotifications.parseOwnedIdentity(tag, CourseNotificationSources.REMINDER),
+        )
+
+        // Different source or broad prefix must NEVER match
+        assertNull(CourseReminderNotifications.parseOwnedIdentity(tag, CourseNotificationSources.LIVE))
+        assertNull(CourseReminderNotifications.parseOwnedIdentity(tag, "course"))
+        assertNull(CourseReminderNotifications.parseOwnedIdentity("v1:course.reminder.extra:1:42:3:START", CourseNotificationSources.REMINDER))
+
+        // Invalid or malformed tags and sourceIds are rejected
+        assertNull(CourseReminderNotifications.parseOwnedIdentity(null, CourseNotificationSources.REMINDER))
+        assertNull(CourseReminderNotifications.parseOwnedIdentity("", CourseNotificationSources.REMINDER))
+        assertNull(CourseReminderNotifications.parseOwnedIdentity("legacy:course.reminder:1", CourseNotificationSources.REMINDER))
+        assertNull(CourseReminderNotifications.parseOwnedIdentity("v1:course.reminder:", CourseNotificationSources.REMINDER))
+        assertNull(CourseReminderNotifications.parseOwnedIdentity(tag, ""))
+        assertNull(CourseReminderNotifications.parseOwnedIdentity(tag, "bad:source"))
+    }
+
+    @Test
+    fun `notificationIdFor 与 stableRequestCode 区分普通通知与实时通知且生成稳定非负码`() {
+        assertEquals(
+            CourseReminderNotifications.ONE_SHOT_NOTIFICATION_ID,
+            CourseReminderNotifications.notificationIdFor(NotificationLifecycle.ONE_SHOT),
+        )
+        assertEquals(
+            CourseReminderNotifications.LIVE_NOTIFICATION_ID,
+            CourseReminderNotifications.notificationIdFor(NotificationLifecycle.ONGOING_LIVE),
+        )
+        assertNotEquals(
+            CourseReminderNotifications.notificationIdFor(NotificationLifecycle.ONE_SHOT),
+            CourseReminderNotifications.notificationIdFor(NotificationLifecycle.ONGOING_LIVE),
+        )
+
+        val code1 = CourseReminderNotifications.stableRequestCode("content", CourseNotificationSources.REMINDER, "1:10:1:START")
+        val code2 = CourseReminderNotifications.stableRequestCode("content", CourseNotificationSources.REMINDER, "1:10:1:START")
+        val dismissCode = CourseReminderNotifications.stableRequestCode("dismiss", CourseNotificationSources.LIVE, "1:10:1:LIVE")
+        assertEquals(code1, code2)
+        assertTrue(code1 >= 0)
+        assertTrue(dismissCode >= 0)
+        assertNotEquals(code1, dismissCode)
     }
 }

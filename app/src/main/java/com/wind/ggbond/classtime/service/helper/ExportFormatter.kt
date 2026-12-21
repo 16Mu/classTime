@@ -119,15 +119,6 @@ class ExportFormatter @Inject constructor() {
                     if (course.note.isNotEmpty()) append("备注：${course.note}")
                 }.trimEnd()
                 sb.appendLine(foldIcsLine("DESCRIPTION:${escapeIcs(description)}"))
-
-                if (course.reminderEnabled) {
-                    sb.appendLine("BEGIN:VALARM")
-                    sb.appendLine("ACTION:DISPLAY")
-                    sb.appendLine(foldIcsLine("DESCRIPTION:${escapeIcs("${course.courseName} - ${course.classroom}")}"))
-                    sb.appendLine("TRIGGER:-PT${course.reminderMinutes}M")
-                    sb.appendLine("END:VALARM")
-                }
-
                 sb.appendLine("STATUS:CONFIRMED")
                 sb.appendLine("TRANSP:OPAQUE")
                 sb.appendLine("END:VEVENT")

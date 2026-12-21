@@ -1,10 +1,14 @@
 package com.wind.ggbond.classtime.data.repository
 
 import android.content.Context
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import com.wind.ggbond.classtime.data.datastore.DataStoreManager
+import com.wind.ggbond.classtime.domain.notification.CourseNotificationPolicy
+import com.wind.ggbond.classtime.domain.notification.NotificationPolicyProvider
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
@@ -13,7 +17,7 @@ import javax.inject.Singleton
 @Singleton
 class SettingsRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context
-) : SettingsRepository {
+) : SettingsRepository, NotificationPolicyProvider {
 
     private val ds = DataStoreManager.getSettingsDataStore(context)
     private val K = DataStoreManager.SettingsKeys
@@ -62,6 +66,21 @@ class SettingsRepositoryImpl @Inject constructor(
     override suspend fun isHeadsUpNotificationEnabled(): Boolean = getBool(K.HEADS_UP_NOTIFICATION_ENABLED_KEY, true)
     override suspend fun setHeadsUpNotificationEnabled(enabled: Boolean) = setBool(K.HEADS_UP_NOTIFICATION_ENABLED_KEY, enabled)
     override fun observeHeadsUpNotificationEnabled(): Flow<Boolean> = observeBool(K.HEADS_UP_NOTIFICATION_ENABLED_KEY, true)
+
+    override suspend fun getCourseNotificationPolicy(): CourseNotificationPolicy =
+        ds.data.first().toCourseNotificationPolicy()
+
+    override fun observeCourseNotificationPolicy(): Flow<CourseNotificationPolicy> =
+        ds.data.map { it.toCourseNotificationPolicy() }.distinctUntilChanged()
+
+    override suspend fun readPolicy(): CourseNotificationPolicy = getCourseNotificationPolicy()
+
+    private fun Preferences.toCourseNotificationPolicy(): CourseNotificationPolicy =
+        CourseNotificationPolicy(
+            enabled = this[K.REMINDER_ENABLED_KEY] ?: false,
+            leadMinutes = (this[K.DEFAULT_REMINDER_MINUTES_KEY] ?: CourseNotificationPolicy.DEFAULT_LEAD_MINUTES).coerceAtLeast(0),
+            headsUpEnabled = this[K.HEADS_UP_NOTIFICATION_ENABLED_KEY] ?: true
+        )
 
     // ==================== 显示模式 ====================
 

@@ -17,8 +17,6 @@ import com.wind.ggbond.classtime.ui.screen.coursecolor.CourseColorPresets
 
 @Composable
 fun AdvancedSettingsSection(selectedColor: String, onColorChange: (String) -> Unit, onShowColorPicker: () -> Unit,
-    reminderEnabled: Boolean, onReminderEnabledChange: (Boolean) -> Unit,
-    reminderMinutes: Int, onReminderMinutesChange: (Int) -> Unit,
     credit: Float, onCreditChange: (Float) -> Unit, note: String, onNoteChange: (String) -> Unit) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -33,18 +31,6 @@ fun AdvancedSettingsSection(selectedColor: String, onColorChange: (String) -> Un
                 TextButton(onClick = onShowColorPicker) { Text("自定义") }
             }
             CourseColorPresets(selectedColor, onColorChange)
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("课程提醒", Modifier.weight(1f))
-                Switch(reminderEnabled, onReminderEnabledChange)
-            }
-            if (reminderEnabled) {
-                var minutes by remember(reminderMinutes) { mutableStateOf(reminderMinutes.toString()) }
-                OutlinedTextField(minutes, { value ->
-                    minutes = value
-                    value.toIntOrNull()?.takeIf { it in 0..1440 }?.let(onReminderMinutesChange)
-                }, label = { Text("提前提醒") }, suffix = { Text("分钟") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
-            }
             var creditText by remember(credit) { mutableStateOf(if (credit > 0) credit.toString() else "") }
             OutlinedTextField(creditText, { value ->
                 creditText = value

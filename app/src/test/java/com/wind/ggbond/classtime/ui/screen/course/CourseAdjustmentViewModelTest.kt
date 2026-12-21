@@ -67,6 +67,7 @@ class CourseAdjustmentViewModelTest {
         coVerify(exactly = 1) { adjustments.saveAdjustment(match {
             it.scheduleId == course.scheduleId && it.originalWeekNumber == 20 && it.newWeekNumber == 21
         }) }
+        coVerify(exactly = 1) { alarms.rescheduleAllReminders() }
     }
 
     @Test
@@ -81,6 +82,6 @@ class CourseAdjustmentViewModelTest {
         assertTrue(viewModel.saveState.value is CourseAdjustmentViewModel.SaveState.Error)
         coVerify(exactly = 0) { adjustments.saveAdjustment(any()) }
         coVerify(exactly = 0) { adjustments.cancelAdjustment(any()) }
-        coVerify(exactly = 0) { alarms.rescheduleRemindersForAdjustment(any()) }
+        coVerify(exactly = 0) { alarms.rescheduleAllReminders() }
     }
 }

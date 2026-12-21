@@ -71,6 +71,15 @@ class ExportFormatterTest {
     }
 
     @Test
+    fun `buildIcsContent - outputs course VEVENTs without VALARM or TRIGGER`() {
+        val icsContent = formatter.buildIcsContent(mockCourses, mockSchedule, mockClassTimes)
+        assertTrue("应包含课程 VEVENT", icsContent.contains("BEGIN:VEVENT"))
+        assertTrue("应包含 VEVENT 结束标记", icsContent.contains("END:VEVENT"))
+        assertFalse("课程 ICS 导出不得包含 VALARM", icsContent.contains("VALARM"))
+        assertFalse("课程 ICS 导出不得包含 TRIGGER", icsContent.contains("TRIGGER"))
+    }
+
+    @Test
     fun `buildIcsContent - should include export version metadata`() {
         val icsContent = formatter.buildIcsContent(mockCourses, mockSchedule, mockClassTimes)
         assertTrue(icsContent.contains("X-EXPORT-VERSION:"))

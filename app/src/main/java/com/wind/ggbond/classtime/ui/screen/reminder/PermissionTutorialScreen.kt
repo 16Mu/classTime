@@ -518,8 +518,8 @@ private fun getNotificationTutorial(brand: PhoneBrand): TutorialData {
  * 准时提醒权限教程
  */
 private fun getExactAlarmTutorial(brand: PhoneBrand): TutorialData {
-    val description = "准时提醒权限（精确闹钟权限）可以确保通知在设定的精确时间送达。" +
-            "例如课程 9:00 开始，设置提前 10 分钟提醒，通知会在 8:50 准时弹出。" +
+    val description = "准时提醒权限（系统设置中称为「闹钟和提醒」）仅用于让课程通知在设定时间准时送达，不会弹出闹钟界面或播放闹铃。" +
+            "例如课程 9:00 开始，设置提前 10 分钟提醒，通知会在 8:50 准时送达。" +
             "如果没有此权限，通知可能延迟数分钟。"
     val steps = when (brand) {
         PhoneBrand.XIAOMI -> listOf(

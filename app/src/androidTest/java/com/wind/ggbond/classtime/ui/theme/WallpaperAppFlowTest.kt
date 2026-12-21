@@ -60,9 +60,9 @@ class WallpaperAppFlowTest {
             val monday = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
             scheduleId = database.scheduleDao().insertSchedule(Schedule(name = "壁纸验收课表", startDate = monday, endDate = monday.plusWeeks(20)))
             database.courseDao().insertCourses(listOf(
-                Course(courseName = "嵌入式技术及应用", teacher = "徐老师", classroom = "电子产品开发综合实训室", dayOfWeek = 1, startSection = 1, sectionCount = 2, weeks = (1..20).toList(), scheduleId = scheduleId, reminderEnabled = false),
-                Course(courseName = "PCB设计及应用", teacher = "郑老师", classroom = "电子实训室", dayOfWeek = 2, startSection = 3, sectionCount = 2, weeks = (1..20).toList(), scheduleId = scheduleId, reminderEnabled = false),
-                Course(courseName = "无线传输技术", teacher = "陈老师", classroom = "综合实训室", dayOfWeek = 7, startSection = 7, sectionCount = 4, weeks = (1..20).toList(), scheduleId = scheduleId, reminderEnabled = false)
+                Course(courseName = "嵌入式技术及应用", teacher = "徐老师", classroom = "电子产品开发综合实训室", dayOfWeek = 1, startSection = 1, sectionCount = 2, weeks = (1..20).toList(), scheduleId = scheduleId),
+                Course(courseName = "PCB设计及应用", teacher = "郑老师", classroom = "电子实训室", dayOfWeek = 2, startSection = 3, sectionCount = 2, weeks = (1..20).toList(), scheduleId = scheduleId),
+                Course(courseName = "无线传输技术", teacher = "陈老师", classroom = "综合实训室", dayOfWeek = 7, startSection = 7, sectionCount = 4, weeks = (1..20).toList(), scheduleId = scheduleId)
             ))
             database.scheduleDao().switchCurrentSchedule(scheduleId)
             val source = File(context.cacheDir, "wallpaper-review-source.png")

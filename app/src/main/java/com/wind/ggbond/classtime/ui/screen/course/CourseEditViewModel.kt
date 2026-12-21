@@ -69,12 +69,6 @@ class CourseEditViewModel @Inject constructor(
     private val _selectedColor = MutableStateFlow("#42A5F5")
     val selectedColor: StateFlow<String> = _selectedColor.asStateFlow()
     
-    private val _reminderEnabled = MutableStateFlow(true)
-    val reminderEnabled: StateFlow<Boolean> = _reminderEnabled.asStateFlow()
-    
-    private val _reminderMinutes = MutableStateFlow(10)
-    val reminderMinutes: StateFlow<Int> = _reminderMinutes.asStateFlow()
-    
     private val _note = MutableStateFlow("")
     val note: StateFlow<String> = _note.asStateFlow()
     
@@ -98,8 +92,6 @@ class CourseEditViewModel @Inject constructor(
         val startSection: Int = 1,
         val sectionCount: Int = 2,
         val selectedWeeks: List<Int> = emptyList(),
-        val reminderEnabled: Boolean = true,
-        val reminderMinutes: Int = 10,
         val note: String = "",
         val credit: Float = 0f,
         val courseCode: String = "",
@@ -118,8 +110,6 @@ class CourseEditViewModel @Inject constructor(
         startSection = _startSection.value,
         sectionCount = _sectionCount.value,
         selectedWeeks = _selectedWeeks.value,
-        reminderEnabled = _reminderEnabled.value,
-        reminderMinutes = _reminderMinutes.value,
         note = _note.value,
         credit = _credit.value,
         courseCode = _courseCode.value,
@@ -180,8 +170,6 @@ class CourseEditViewModel @Inject constructor(
                 _startSection.value = course.startSection
                 _sectionCount.value = course.sectionCount
                 _selectedWeeks.value = course.weeks
-                _reminderEnabled.value = course.reminderEnabled
-                _reminderMinutes.value = course.reminderMinutes
                 _note.value = course.note
                 _credit.value = course.credit
                 _courseCode.value = course.courseCode
@@ -268,18 +256,6 @@ class CourseEditViewModel @Inject constructor(
         refreshUnsavedChanges()
     }
     
-    fun updateReminderEnabled(enabled: Boolean) {
-        AppLogger.d("CourseEdit", "✅ updateReminderEnabled called: $enabled")
-        _reminderEnabled.value = enabled
-        refreshUnsavedChanges()
-        AppLogger.d("CourseEdit", "✅ reminderEnabled state updated to: ${_reminderEnabled.value}")
-    }
-    
-    fun updateReminderMinutes(minutes: Int) {
-        _reminderMinutes.value = minutes.coerceAtLeast(0)
-        refreshUnsavedChanges()
-    }
-    
     fun updateNote(note: String) {
         _note.value = note
         refreshUnsavedChanges()
@@ -356,7 +332,6 @@ class CourseEditViewModel @Inject constructor(
                 }
                 
                 AppLogger.d("CourseEdit", "使用课表ID: $scheduleId")
-                AppLogger.d("CourseEdit", "✅ 准备保存课程，reminderEnabled = ${_reminderEnabled.value}, reminderMinutes = ${_reminderMinutes.value}")
                 
                 val previous = currentCourseId?.let { courseUseCase.getCourseById(it) }
                 val timingChanged = previous != null && (
@@ -377,8 +352,6 @@ class CourseEditViewModel @Inject constructor(
                     scheduleId = scheduleId,
                     color = previous?.color ?: com.wind.ggbond.classtime.util.CourseColorPalette.getColorForCourse(_courseName.value,
                         courseRepository.getAllCoursesBySchedule(scheduleId).first().map { it.color }),
-                    reminderEnabled = _reminderEnabled.value,
-                    reminderMinutes = _reminderMinutes.value,
                     note = _note.value,
                     credit = _credit.value,
                     courseCode = _courseCode.value,
@@ -389,7 +362,7 @@ class CourseEditViewModel @Inject constructor(
                     importedColor = previous?.importedColor
                 )
                 
-                AppLogger.d("CourseEdit", "✅ Course对象已创建，reminderEnabled = ${course.reminderEnabled}")
+                AppLogger.d("CourseEdit", "✅ Course对象已创建：${course.courseName}")
                 
                 val savedCourse: Course
                 val courseId = currentCourseId
@@ -408,15 +381,12 @@ class CourseEditViewModel @Inject constructor(
                 if (changedColor) themes.setManualCourseColors(scheduleId, mapOf(savedCourse.courseName to _selectedColor.value.takeIf(String::isNotBlank)))
                 var reminderWarning: String? = null
                 try {
-                    if (savedCourse.reminderEnabled) {
-                        AppLogger.d("CourseEdit", "创建课程提醒：${savedCourse.courseName}")
-                        reminderScheduler.scheduleCourseReminders(savedCourse)
-                    } else {
-                        AppLogger.d("CourseEdit", "取消课程提醒：${savedCourse.courseName}")
-                        reminderScheduler.cancelCourseReminders(savedCourse.id)
-                    }
+                    AppLogger.d("CourseEdit", "同步课程提醒：${savedCourse.courseName}")
+                    reminderScheduler.rescheduleAllReminders()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
                 } catch (e: Exception) {
-                    AppLogger.e("CourseEdit", "创建提醒失败：${e.message}", e)
+                    AppLogger.e("CourseEdit", "同步提醒失败：${e.message}", e)
                     reminderWarning = e.message ?: "未知错误"
                 }
 

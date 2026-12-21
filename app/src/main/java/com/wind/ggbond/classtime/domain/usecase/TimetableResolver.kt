@@ -46,7 +46,7 @@ internal class TimetableResolver(
         val byDay = (1..7).associateWith { day -> times(dates[day - 1]) }
         val resolved = CourseOccurrences.inWeek(courses, adjustments, week).map { entry ->
             ResolvedCourse(entry, week, courseTiming(entry.course, week, schedule.startDate, byDay.getValue(entry.course.dayOfWeek)))
-        }.filter { !it.date.isBefore(schedule.startDate) }
+        }.filter { !it.date.isBefore(schedule.startDate) && !it.date.isAfter(schedule.endDate) }
             .sortedWith(compareBy({ it.date }, { it.timing.start ?: LocalTime.MAX }, { it.course.startSection }, { it.course.id }))
         return ResolvedWeek(dates, byDay, resolved)
     }

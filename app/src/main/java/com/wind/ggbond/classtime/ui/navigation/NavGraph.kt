@@ -265,13 +265,6 @@ fun NavGraph(
             com.wind.ggbond.classtime.ui.screen.settings.ShiguangAutoSyncScreen(navController)
         }
         
-        // 提醒管理（查看所有提醒列表）
-        composable(Screen.ReminderManagement.route) {
-            com.wind.ggbond.classtime.ui.screen.reminder.ReminderManagementScreen(
-                onNavigateBack = { navController.navigateUp() }
-            )
-        }
-        
         // 权限教程页面（三级页面，按权限类型参数区分）
         composable(
             route = Screen.PermissionTutorial.route,

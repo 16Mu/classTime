@@ -260,7 +260,6 @@ class CourseCardStyleRenderingTest {
             sectionCount = 1,
             weeks = listOf(1),
             color = "#3366CC",
-            reminderEnabled = false,
         )
     }
 }

@@ -8,10 +8,8 @@ import com.wind.ggbond.classtime.data.repository.CourseRepository
 import com.wind.ggbond.classtime.data.repository.ExamRepository
 import com.wind.ggbond.classtime.data.repository.ScheduleRepository
 import com.wind.ggbond.classtime.domain.usecase.CourseUseCase
-import com.wind.ggbond.classtime.service.contract.IAlarmScheduler
 import io.mockk.coEvery
 import io.mockk.coVerify
-import io.mockk.Called
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -44,7 +42,6 @@ class CourseDetailViewModelTest {
     private val courseRepository = mockk<CourseRepository>()
     private val scheduleRepository = mockk<ScheduleRepository>()
     private val examRepository = mockk<ExamRepository>()
-    private val alarmScheduler = mockk<IAlarmScheduler>(relaxed = true)
     private val course = Course(id = 41L, courseName = "高等数学", dayOfWeek = 1, startSection = 1)
     private val exam = Exam(
         courseId = course.id, courseName = course.courseName, examType = "期末考试", weekNumber = 12,
@@ -68,8 +65,7 @@ class CourseDetailViewModelTest {
             courseRepository = courseRepository,
             courseUseCase = CourseUseCase(courseRepository),
             scheduleRepository = scheduleRepository,
-            examRepository = examRepository,
-            alarmScheduler = alarmScheduler
+            examRepository = examRepository
         )
         viewModel.loadCourse(course.id)
     }
@@ -93,9 +89,7 @@ class CourseDetailViewModelTest {
         weeks = listOf(1, 2),
         color = course.color,
         credit = course.credit,
-        courseCode = course.courseCode,
-        reminderEnabled = course.reminderEnabled,
-        reminderMinutes = course.reminderMinutes
+        courseCode = course.courseCode
     )
 
     @Test
@@ -129,7 +123,6 @@ class CourseDetailViewModelTest {
         assertTrue(viewModel.consumeSuccess(result))
         assertFalse(viewModel.consumeSuccess(result))
         assertNull(viewModel.writeState.value)
-        verify { alarmScheduler wasNot Called }
     }
 
     @Test
@@ -153,7 +146,6 @@ class CourseDetailViewModelTest {
 
         assertEquals(DetailWriteStatus.Succeeded, state().status)
         coVerify(exactly = 2) { courseRepository.deleteCourse(course) }
-        verify { alarmScheduler wasNot Called }
     }
 
     @Test

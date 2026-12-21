@@ -85,7 +85,6 @@ sealed class Screen(val route: String) {
     object BatchCourseCreate : Screen("batch_course_create")
     object ReminderSettings : Screen("reminder_settings")
     object ShiguangAutoSync : Screen("shiguang_auto_sync")
-    object ReminderManagement : Screen("reminder_management")
     object PermissionTutorial : Screen("permission_tutorial/{permissionType}") {
         fun createRoute(permissionType: String) = "permission_tutorial/$permissionType"
     }

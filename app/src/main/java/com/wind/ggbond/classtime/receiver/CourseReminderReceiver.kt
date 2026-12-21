@@ -4,8 +4,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.wind.ggbond.classtime.BuildConfig
-import com.wind.ggbond.classtime.service.UnifiedReminderScheduler
+import com.wind.ggbond.classtime.service.AndroidNotificationTriggerScheduler
 import com.wind.ggbond.classtime.service.CourseReminderNotifications
+import com.wind.ggbond.classtime.service.UnifiedReminderScheduler
 import com.wind.ggbond.classtime.util.AppLogger
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
@@ -19,20 +20,37 @@ class CourseReminderReceiver : BroadcastReceiver() {
     @Inject lateinit var scheduler: UnifiedReminderScheduler
 
     override fun onReceive(context: Context, intent: Intent) {
-        val action = intent.action
-        if (action == ACTION_DISMISS_LIVE) {
-            intent.getStringExtra("live_key")?.let { CourseReminderNotifications.dismissLive(context, it) }
-            return
-        }
-        if (action != ACTION_DUE && action != ACTION_TEST) return
+        val action = intent.action ?: return
+        if (action != ACTION_DUE && action != ACTION_DISMISS_LIVE && action != ACTION_TEST) return
+
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                if (action == ACTION_DUE) scheduler.deliver(intent.getLongExtra("due", 0)) else scheduler.test(intent)
+                when (action) {
+                    ACTION_DUE -> {
+                        val payload = AndroidNotificationTriggerScheduler.parseTriggerUri(intent.data)
+                            ?: return@launch
+                        scheduler.deliver(payload.triggerAtMillis, payload.generation)
+                    }
+                    ACTION_DISMISS_LIVE -> {
+                        val payload = CourseReminderNotifications.parseDismissLiveUri(intent.data)
+                            ?: return@launch
+                        scheduler.dismissLive(
+                            identity = payload.identity,
+                            expiresAtMillis = payload.expiresAtMillis,
+                            dedupKey = payload.dedupKey,
+                        )
+                    }
+                    ACTION_TEST -> {
+                        val payload = UnifiedReminderScheduler.parseTestNotificationUri(intent.data)
+                            ?: return@launch
+                        scheduler.deliverTest(payload.courseId, payload.kind)
+                    }
+                }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                AppLogger.e("CourseReminder", "发送课程提醒失败", error)
+                AppLogger.e("CourseReminder", "处理课程通知回调失败", error)
             } finally {
                 pending.finish()
             }
