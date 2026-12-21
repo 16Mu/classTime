@@ -153,7 +153,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     
-    // Room Schema导出目录（用于验证数据库迁移脚本）
+    // Room v1 基线 Schema 导出目录（开发期 schema 变化采用递增版本与破坏性重建）
     ksp {
         arg("room.schemaLocation", "$projectDir/schemas")
     }

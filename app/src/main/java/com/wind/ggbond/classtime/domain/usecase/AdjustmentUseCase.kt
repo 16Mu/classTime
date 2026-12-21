@@ -187,8 +187,7 @@ class AdjustmentUseCase @Inject constructor(
 
     private suspend fun persistAdjustment(adjustment: CourseAdjustment): Long {
         val savedId = adjustmentRepository.saveAdjustment(adjustment)
-        val savedAdjustment = adjustment.copy(id = savedId)
-        alarmScheduler.rescheduleRemindersForAdjustment(savedAdjustment)
+        alarmScheduler.rescheduleAllReminders()
         AppLogger.d(TAG, "调课记录已保存: ID=$savedId, 课程ID=${adjustment.originalCourseId}")
         AppLogger.d(TAG, "原时间: 第${adjustment.originalWeekNumber}周 ${DateUtils.getDayOfWeekName(adjustment.originalDayOfWeek)} 第${adjustment.originalStartSection}节")
         AppLogger.d(TAG, "新时间: 第${adjustment.newWeekNumber}周 ${DateUtils.getDayOfWeekName(adjustment.newDayOfWeek)} 第${adjustment.newStartSection}节")
@@ -197,7 +196,7 @@ class AdjustmentUseCase @Inject constructor(
 
     suspend fun cancelAdjustment(adjustment: CourseAdjustment) {
         adjustmentRepository.cancelAdjustment(adjustment)
-        alarmScheduler.rescheduleRemindersForAdjustment(adjustment)
+        alarmScheduler.rescheduleAllReminders()
     }
 
     suspend fun cancelAllAdjustments(adjustments: List<CourseAdjustment>) {

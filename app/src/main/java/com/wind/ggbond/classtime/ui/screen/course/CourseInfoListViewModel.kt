@@ -25,8 +25,6 @@ data class CourseTimeSlot(
     val sectionCount: Int,                  // 持续节次
     val classroom: String,                  // 教室
     val weeks: List<Int>,                   // 上课周次
-    val reminderEnabled: Boolean,          // 是否启用提醒
-    val reminderMinutes: Int,               // 提前提醒分钟数
     val customStartTime: java.time.LocalTime? = null,
     val customEndTime: java.time.LocalTime? = null
 )
@@ -182,8 +180,6 @@ class CourseInfoListViewModel @Inject constructor(
                     sectionCount = course.sectionCount,
                     classroom = course.classroom,
                     weeks = course.weeks,
-                    reminderEnabled = course.reminderEnabled,
-                    reminderMinutes = course.reminderMinutes,
                     customStartTime = course.customStartTime,
                     customEndTime = course.customEndTime
                 )

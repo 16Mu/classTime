@@ -53,7 +53,7 @@ class TimetableRefinementFlowTest {
             id = database.scheduleDao().insertSchedule(Schedule(name = "2026–2027 学年第一学期", startDate = monday, endDate = monday.plusWeeks(20), classTimeConfigName = config))
             val starts = listOf("08:30", "09:20", "10:20", "11:10", "13:00", "13:50", "14:40", "15:30", "16:20", "17:10", "19:00", "19:50")
             database.classTimeDao().insertClassTimes(starts.mapIndexed { index, text -> ClassTime(sectionNumber = index + 1, startTime = LocalTime.parse(text), endTime = LocalTime.parse(text).plusMinutes(40), configName = config) })
-            val base = Course(courseName = "嵌入式技术及应用", classroom = "电子产品开发综合实训室1", teacher = "徐老师", dayOfWeek = 1, startSection = 1, sectionCount = 2, weeks = (1..20).toList(), scheduleId = id, color = "#DDB5EA", reminderEnabled = false)
+            val base = Course(courseName = "嵌入式技术及应用", classroom = "电子产品开发综合实训室1", teacher = "徐老师", dayOfWeek = 1, startSection = 1, sectionCount = 2, weeks = (1..20).toList(), scheduleId = id, color = "#DDB5EA")
             database.courseDao().insertCourses(listOf(base, base.copy(courseName = "EDA技术与应用", startSection = 7, sectionCount = 4, color = "#AECE8D"),
                 base.copy(courseName = "PCB设计及应用", dayOfWeek = 2, startSection = 3, color = "#F2C473"),
                 base.copy(courseName = "MATLAB应用", dayOfWeek = 2, startSection = 7, color = "#99CDCE"),

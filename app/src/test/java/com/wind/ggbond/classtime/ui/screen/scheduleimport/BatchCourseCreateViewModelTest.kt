@@ -1,10 +1,7 @@
 package com.wind.ggbond.classtime.ui.screen.scheduleimport
 
 import android.content.Context
-import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.preferencesOf
-import com.wind.ggbond.classtime.data.datastore.DataStoreManager
+import androidx.lifecycle.viewModelScope
 import com.wind.ggbond.classtime.data.local.entity.ClassTime
 import com.wind.ggbond.classtime.data.local.entity.Course
 import com.wind.ggbond.classtime.data.local.entity.Schedule
@@ -20,11 +17,11 @@ import io.mockk.coVerify
 import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.mockkObject
 import io.mockk.slot
-import io.mockk.unmockkObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -54,7 +51,7 @@ class BatchCourseCreateViewModelTest {
     private lateinit var classTimeRepository: ClassTimeRepository
     private lateinit var themes: BackgroundThemeManager
     private lateinit var draftStorage: BatchCourseDraftStorage
-    private lateinit var settingsDataStore: DataStore<Preferences>
+    private val createdViewModels = mutableListOf<BatchCourseCreateViewModel>()
 
     private val activeSchedule = Schedule(
         id = 1L,
@@ -83,16 +80,6 @@ class BatchCourseCreateViewModelTest {
         classTimeRepository = mockk(relaxed = true)
         themes = mockk(relaxed = true)
         draftStorage = mockk(relaxed = true)
-        settingsDataStore = mockk(relaxed = true)
-
-        mockkObject(DataStoreManager)
-        every { DataStoreManager.getSettingsDataStore(any()) } returns settingsDataStore
-        every { settingsDataStore.data } returns flowOf(
-            preferencesOf(
-                DataStoreManager.SettingsKeys.REMINDER_ENABLED_KEY to true,
-                DataStoreManager.SettingsKeys.DEFAULT_REMINDER_MINUTES_KEY to 15
-            )
-        )
 
         coEvery { scheduleRepository.getCurrentSchedule() } returns activeSchedule
         coEvery { classTimeRepository.getClassTimesBySchedule(1L) } returns sampleClassTimes
@@ -111,7 +98,15 @@ class BatchCourseCreateViewModelTest {
 
     @After
     fun tearDown() {
-        unmockkObject(DataStoreManager)
+        val jobs = createdViewModels.mapNotNull { it.viewModelScope.coroutineContext[Job] }
+        createdViewModels.forEach { it.viewModelScope.cancel() }
+        createdViewModels.clear()
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (jobs.any { !it.isCompleted } && System.currentTimeMillis() < deadline) {
+            testDispatcher.scheduler.runCurrent()
+            if (jobs.any { !it.isCompleted }) Thread.sleep(5)
+        }
+        testDispatcher.scheduler.runCurrent()
         Dispatchers.resetMain()
     }
 
@@ -124,7 +119,7 @@ class BatchCourseCreateViewModelTest {
         classTimeRepository = classTimeRepository,
         themes = themes,
         draftStorage = draftStorage
-    )
+    ).also { createdViewModels += it }
 
     @Test
     fun `initial state starts empty when no draft and loads schedule metadata`() = runTest {
@@ -220,7 +215,7 @@ class BatchCourseCreateViewModelTest {
     }
 
     @Test
-    fun `saveAll inherits global reminder settings, persists customStartTime and customEndTime, and clears draft`() = runTest {
+    fun `saveAll persists customStartTime and customEndTime, clears draft, and reschedules reminders`() = runTest {
         val insertedSlot = slot<List<Course>>()
         coEvery { courseRepository.insertCourses(capture(insertedSlot)) } returns listOf(101L)
 
@@ -249,10 +244,8 @@ class BatchCourseCreateViewModelTest {
         assertEquals("2-10(双)周", savedCourse.weekExpression)
         assertEquals(LocalTime.of(8, 30), savedCourse.customStartTime)
         assertEquals(LocalTime.of(10, 5), savedCourse.customEndTime)
-        // 验证统一继承全局提醒配置（true / 15分钟）
-        assertTrue(savedCourse.reminderEnabled)
-        assertEquals(15, savedCourse.reminderMinutes)
-        coVerify { draftStorage.clear() }
+        coVerify(exactly = 1) { draftStorage.clear() }
+        coVerify(exactly = 1) { reminderScheduler.rescheduleAllReminders() }
     }
 
     @Test
@@ -362,6 +355,7 @@ class BatchCourseCreateViewModelTest {
         assertEquals("编译原理", inserted.courseName)
 
         coVerify(exactly = 1) { draftStorage.clear() }
+        coVerify(exactly = 1) { reminderScheduler.rescheduleAllReminders() }
         // 提交成功后即使页面退出触发 flushDraftNow，也不得复活旧草稿
         vm.flushDraftNow()
         advanceUntilIdle()

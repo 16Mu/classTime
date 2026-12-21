@@ -8,6 +8,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.room.Room
 import androidx.test.platform.app.InstrumentationRegistry
+import com.google.gson.JsonParser
 import com.wind.ggbond.classtime.data.local.database.CourseDatabase
 import com.wind.ggbond.classtime.data.local.entity.ClassTime
 import com.wind.ggbond.classtime.data.local.entity.Course
@@ -16,6 +17,7 @@ import com.wind.ggbond.classtime.data.repository.ClassTimeRepository
 import com.wind.ggbond.classtime.data.repository.CourseRepository
 import com.wind.ggbond.classtime.data.repository.ScheduleRepository
 import com.wind.ggbond.classtime.domain.transfer.TimetableJson
+import com.wind.ggbond.classtime.domain.transfer.TimetableTransfer
 import com.wind.ggbond.classtime.domain.transfer.TimetableTransferStore
 import com.wind.ggbond.classtime.service.contract.IAlarmScheduler
 import com.wind.ggbond.classtime.service.contract.IDataExporter.ExportFormat
@@ -68,7 +70,7 @@ class ExportFilesTest {
             ))
             db.courseDao().insertCourse(Course(scheduleId = id, courseName = "导出验收课程",
                 teacher = "示例教师", classroom = "教学楼 101", weeks = listOf(1, 3), dayOfWeek = 1,
-                startSection = 1, sectionCount = 2, reminderEnabled = false, note = "导出文件验证"))
+                startSection = 1, sectionCount = 2, note = "导出文件验证"))
             val schedules = ScheduleRepository(db.scheduleDao())
             val store = TimetableTransferStore(context, db, reminders, BackgroundThemeManager(context))
             val service = ExportService(context, CourseRepository(context, db.courseDao()), schedules,
@@ -97,6 +99,8 @@ class ExportFilesTest {
                     assertTrue(content.trimEnd().endsWith("END:VCALENDAR"))
                     val events = content.split("BEGIN:VEVENT").drop(1)
                     assertEquals("只导出第 1、3 周的两次课", 2, events.size)
+                    assertFalse("ICS 课程导出不应包含 VALARM", content.contains("VALARM"))
+                    assertFalse("ICS 课程导出不应包含 TRIGGER:", content.contains("TRIGGER:"))
                     listOf(start, start.plusWeeks(2)).forEachIndexed { index, date ->
                         fun utc(time: LocalTime) = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'")
                             .withZone(ZoneId.of("UTC"))
@@ -108,6 +112,10 @@ class ExportFilesTest {
                     }
                 } else {
                     assertEquals("application/json", context.contentResolver.getType(uri))
+                    assertEquals(TimetableTransfer.CURRENT_FORMAT, JsonParser.parseString(content).asJsonObject.get("format").asString)
+                    assertEquals("classtime-2", JsonParser.parseString(content).asJsonObject.get("format").asString)
+                    assertFalse("JSON 导出不应包含课程级 reminderEnabled 字段", content.contains("\"reminderEnabled\""))
+                    assertFalse("JSON 导出不应包含课程级 reminderMinutes 字段", content.contains("\"reminderMinutes\""))
                     val timetable = TimetableJson.decode(content)
                     assertEquals("工具导出验收", timetable.schedule?.name)
                     assertEquals("2026-12-07", timetable.schedule?.startDate)

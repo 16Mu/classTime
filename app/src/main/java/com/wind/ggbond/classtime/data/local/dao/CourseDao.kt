@@ -13,6 +13,9 @@ interface CourseDao {
     @Query("SELECT * FROM courses WHERE scheduleId = :scheduleId ORDER BY dayOfWeek, startSection")
     fun getAllCoursesBySchedule(scheduleId: Long): Flow<List<Course>>
 
+    @Query("SELECT * FROM courses WHERE scheduleId = :scheduleId ORDER BY dayOfWeek, startSection")
+    suspend fun getAllCoursesByScheduleSync(scheduleId: Long): List<Course>
+
     @Query("SELECT * FROM courses WHERE scheduleId = :scheduleId AND dayOfWeek = :dayOfWeek ORDER BY startSection")
     fun getCoursesByDay(scheduleId: Long, dayOfWeek: Int): Flow<List<Course>>
 
@@ -33,20 +36,6 @@ interface CourseDao {
 
     @Update
     suspend fun updateCourses(courses: List<Course>)
-
-    /**
-     * 批量切换某课表的提醒开关。
-     * 关闭时保留每门课已设置的提前分钟数；开启时只把未设置（<=0）的分钟数补成默认值。
-     */
-    @Query("""
-        UPDATE courses
-        SET reminderEnabled = :enabled,
-            reminderMinutes = CASE WHEN :enabled AND reminderMinutes <= 0 THEN :minutes ELSE reminderMinutes END,
-            updatedAt = :updatedAt
-        WHERE scheduleId = :scheduleId
-        AND (reminderEnabled != :enabled OR (:enabled AND reminderMinutes <= 0))
-    """)
-    suspend fun updateReminderBySchedule(scheduleId: Long, enabled: Boolean, minutes: Int, updatedAt: Long): Int
 
     @Query("DELETE FROM courses WHERE id IN (:ids)")
     suspend fun deleteCoursesByIds(ids: List<Long>)

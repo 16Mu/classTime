@@ -3,7 +3,6 @@ package com.wind.ggbond.classtime.data.repository
 import android.content.Context
 import com.wind.ggbond.classtime.data.local.dao.CourseDao
 import com.wind.ggbond.classtime.data.local.entity.Course
-import com.wind.ggbond.classtime.util.AppLogger
 import com.wind.ggbond.classtime.util.CourseColorPalette
 import com.wind.ggbond.classtime.widget.WidgetRefreshHelper
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -67,7 +66,7 @@ class CourseRepository @Inject constructor(
     }
     
     suspend fun deleteCourse(course: Course) {
-        // 外键在同一条删除语句中清理提醒、考试和调课。提交后的刷新与重排由 TimetableChangeObserver 负责。
+        // 外键在同一条删除语句中清理考试和调课。提交后的刷新与重排由 TimetableChangeObserver 负责。
         courseDao.deleteCourse(course)
     }
     
@@ -237,44 +236,6 @@ class CourseRepository @Inject constructor(
             notifyWidgetRefresh()
         }
         
-        return updatedCount
-    }
-    
-    /**
-     * 批量开启所有课程的提醒
-     *
-     * @param scheduleId 课表ID
-     * @param defaultReminderMinutes 默认提醒时间（分钟）
-     * @return DAO 实际更新的课程行数
-     */
-    suspend fun enableAllCoursesReminder(scheduleId: Long, defaultReminderMinutes: Int): Int {
-        val updatedCount = courseDao.updateReminderBySchedule(
-            scheduleId = scheduleId,
-            enabled = true,
-            minutes = defaultReminderMinutes,
-            updatedAt = System.currentTimeMillis()
-        )
-        if (updatedCount > 0) notifyWidgetRefresh()
-
-        AppLogger.d("CourseRepository", "批量开启提醒完成，共更新 $updatedCount 门课程")
-        return updatedCount
-    }
-
-    /**
-     * 批量关闭所有课程的提醒（保留每门课已设置的提前分钟数）
-     *
-     * @return DAO 实际更新的课程行数
-     */
-    suspend fun disableAllCoursesReminder(scheduleId: Long): Int {
-        val updatedCount = courseDao.updateReminderBySchedule(
-            scheduleId = scheduleId,
-            enabled = false,
-            minutes = 0,
-            updatedAt = System.currentTimeMillis()
-        )
-        if (updatedCount > 0) notifyWidgetRefresh()
-
-        AppLogger.d("CourseRepository", "批量关闭提醒完成，共更新 $updatedCount 门课程")
         return updatedCount
     }
 }

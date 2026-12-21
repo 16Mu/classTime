@@ -159,7 +159,7 @@ internal class TimetableTransferStore @Inject constructor(
             val existing = db.courseDao().getAllCoursesBySchedule(schedule.id).first()
             val grouped = existing.groupBy(::courseKey)
             val existingByKey = grouped.mapValues { it.value.first() }.toMutableMap()
-            // 命中后清理副本前，先迁移仍需保留的考试、提醒及调课记录。
+            // 命中后清理副本前，先迁移仍需保留的考试及调课记录。
             val duplicateIdsByKey = grouped.mapValues { (_, rows) -> rows.drop(1).map { it.id } }
             // 同一份导入里可能用多行描述同一门课的不同周段，这些周次应合并而不是互相覆盖。
             val touchedKeys = mutableSetOf<CourseKey>()
@@ -433,10 +433,6 @@ internal class TimetableTransferStore @Inject constructor(
         examDao.getExamsByCourse(duplicateId).first().forEach { exam ->
             examDao.updateExam(exam.copy(courseId = target.id))
         }
-        val reminderDao = db.reminderDao()
-        reminderDao.getRemindersByCourse(duplicateId).first().forEach { reminder ->
-            reminderDao.updateReminder(reminder.copy(courseId = target.id))
-        }
         db.courseDao().deleteCourseById(duplicateId)
     }
 
@@ -494,8 +490,7 @@ internal class TimetableTransferStore @Inject constructor(
             weekExpression = WeekParser.formatWeekList(weeks), scheduleId = scheduleId,
             credit = details?.credit ?: 0f, courseType = details?.type, creditProvided = details?.credit?.let { true },
             courseCode = extras?.courseCode.orEmpty(), note = extras?.note.orEmpty(),
-            color = color ?: "#42A5F5", importedColor = color, customStartTime = start, customEndTime = end,
-            reminderEnabled = extras?.reminderEnabled ?: true, reminderMinutes = extras?.reminderMinutes ?: 10)
+            color = color ?: "#42A5F5", importedColor = color, customStartTime = start, customEndTime = end)
     }
 
     private fun newestWeek(transfer: TimetableTransfer): Int = transfer.courses.maxOf { row ->
@@ -510,14 +505,14 @@ internal class TimetableTransferStore @Inject constructor(
         details = TransferDetails(course.teacher.nonBlank(), course.classroom.nonBlank(),
             course.credit.takeIf { course.creditProvided == true || it > 0f }, course.courseType).takeUnless { it == TransferDetails() },
         color = course.importedColor,
-        extras = TransferExtras(course.courseCode.nonBlank(), course.note.nonBlank(), course.reminderEnabled, course.reminderMinutes,
+        extras = TransferExtras(course.courseCode.nonBlank(), course.note.nonBlank(),
             changes.map { TransferAdjustment(it.originalWeekNumber, it.newWeekNumber,
                 TransferSlot(it.newDayOfWeek, it.newStartSection, it.newStartSection + it.newSectionCount - 1),
                 it.newClassroom.nonBlank(), it.reason.nonBlank()) },
             exams.map { exam -> TransferExam(exam.weekNumber, exam.dayOfWeek?.let { day ->
                 exam.startSection?.let { start -> TransferSlot(day, start, start + exam.sectionCount - 1) }
             }, exam.examType, exam.examTime.nonBlank(), exam.location.nonBlank(), exam.seat.nonBlank(), exam.note.nonBlank(),
-                exam.reminderEnabled, exam.reminderDays) })
+                exam.reminderEnabled, exam.reminderDays) }).takeUnless { it == TransferExtras() }
     )
 
     private fun String.nonBlank() = takeIf(String::isNotBlank)

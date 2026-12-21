@@ -188,12 +188,19 @@ class DisplaySettingsPersistenceTest {
     fun `Property 3 - Reminder settings SHALL continue to persist and synchronize correctly`() = runTest {
         for (reminderEnabled in listOf(false, true)) {
             // Given: DataStore contains reminder settings
+            val reminderEnabledFlow = MutableStateFlow(reminderEnabled)
+            val defaultMinutesFlow = MutableStateFlow(10)
+            val headsUpFlow = MutableStateFlow(true)
             coEvery { settingsRepository.isReminderEnabled() } returns reminderEnabled
             coEvery { settingsRepository.getDefaultReminderMinutes() } returns 10
+            coEvery { settingsRepository.isHeadsUpNotificationEnabled() } returns true
 
             // Setup other required flows
             every { settingsRepository.observeCompactModeEnabled() } returns MutableStateFlow(false)
             every { settingsRepository.observeShowWeekendEnabled() } returns MutableStateFlow(true)
+            every { settingsRepository.observeReminderEnabled() } returns reminderEnabledFlow
+            every { settingsRepository.observeDefaultReminderMinutes() } returns defaultMinutesFlow
+            every { settingsRepository.observeHeadsUpNotificationEnabled() } returns headsUpFlow
 
             // When: SettingsViewModel is initialized
             val viewModel = SettingsViewModel(
@@ -227,6 +234,7 @@ class DisplaySettingsPersistenceTest {
             // When: User changes reminder settings
             val newMinutes = 15
             viewModel.updateDefaultReminderMinutes(newMinutes)
+            defaultMinutesFlow.value = newMinutes
             advanceUntilIdle()
 
             // Then: SettingsViewModel should reflect the change
@@ -239,6 +247,7 @@ class DisplaySettingsPersistenceTest {
             // Verify: DataStore persistence was called
             coVerify { settingsRepository.setDefaultReminderMinutes(newMinutes) }
         }
+        coVerify(exactly = 1) { alarmScheduler.rescheduleAllReminders() }
     }
 
     @Test

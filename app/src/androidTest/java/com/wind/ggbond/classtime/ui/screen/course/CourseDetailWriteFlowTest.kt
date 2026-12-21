@@ -23,7 +23,6 @@ import com.wind.ggbond.classtime.data.repository.CourseRepository
 import com.wind.ggbond.classtime.data.repository.ExamRepository
 import com.wind.ggbond.classtime.data.repository.ScheduleRepository
 import com.wind.ggbond.classtime.domain.usecase.CourseUseCase
-import com.wind.ggbond.classtime.service.contract.IAlarmScheduler
 import com.wind.ggbond.classtime.ui.components.CourseDetailBottomSheet
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
@@ -31,7 +30,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import java.io.File
-import java.lang.reflect.Proxy
 
 class CourseDetailWriteFlowTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
@@ -43,10 +41,8 @@ class CourseDetailWriteFlowTest {
         val db = Room.inMemoryDatabaseBuilder(context, CourseDatabase::class.java).build()
         val visible = mutableStateOf(true)
         val courses = CourseRepository(context, db.courseDao())
-        val reminders = Proxy.newProxyInstance(IAlarmScheduler::class.java.classLoader,
-            arrayOf(IAlarmScheduler::class.java)) { _, _, _ -> Unit } as IAlarmScheduler
         val viewModel = CourseDetailViewModel(context, courses, CourseUseCase(courses),
-            ScheduleRepository(db.scheduleDao()), ExamRepository(db.examDao()), reminders)
+            ScheduleRepository(db.scheduleDao()), ExamRepository(db.examDao()))
         try {
             val scheduleId = db.scheduleDao().insertCurrentSchedule(Schedule(name = "详情写入验收"))
             val courseId = db.courseDao().insertCourse(Course(

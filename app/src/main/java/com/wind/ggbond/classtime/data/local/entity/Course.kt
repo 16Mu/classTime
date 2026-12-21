@@ -54,10 +54,6 @@ data class Course(
     val note: String = "",            // 备注
     val color: String = "#42A5F5",    // 课程颜色 (16进制颜色值)
     
-    // 提醒设置
-    val reminderEnabled: Boolean = true,   // 是否启用提醒（默认开启）
-    val reminderMinutes: Int = 10,         // 提前提醒分钟数
-    
     // 时间戳
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),

@@ -409,7 +409,7 @@ internal fun WeekViewContainer(
         AlertDialog(
             onDismissRequest = { if (!deleting) deletingCourse = null },
             title = { Text("删除课程") },
-            text = { Text("删除「${course.courseName}」的全部周次安排及关联提醒？此操作无法撤销。") },
+            text = { Text("删除「${course.courseName}」的全部周次安排？此操作无法撤销。") },
             confirmButton = {
                 TextButton(enabled = !deleting, onClick = {
                     deleting = true

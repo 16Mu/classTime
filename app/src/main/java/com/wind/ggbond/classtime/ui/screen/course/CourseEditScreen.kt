@@ -64,8 +64,6 @@ fun CourseEditScreen(
     val sectionCount by viewModel.sectionCount.collectAsState()
     val selectedWeeks by viewModel.selectedWeeks.collectAsState()
     val selectedColor by viewModel.selectedColor.collectAsState()
-    val reminderEnabled by viewModel.reminderEnabled.collectAsState()
-    val reminderMinutes by viewModel.reminderMinutes.collectAsState()
     val note by viewModel.note.collectAsState()
     val credit by viewModel.credit.collectAsState()
     val totalWeeks by viewModel.totalWeeks.collectAsState()
@@ -201,10 +199,6 @@ fun CourseEditScreen(
                 selectedColor = selectedColor,
                 onColorChange = { viewModel.updateColor(it) },
                 onShowColorPicker = { viewModel.showColorPicker() },
-                reminderEnabled = reminderEnabled,
-                onReminderEnabledChange = { viewModel.updateReminderEnabled(it) },
-                reminderMinutes = reminderMinutes,
-                onReminderMinutesChange = { viewModel.updateReminderMinutes(it) },
                 credit = credit,
                 onCreditChange = { viewModel.updateCredit(it) },
                 note = note,

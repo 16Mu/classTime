@@ -7,14 +7,15 @@ import com.wind.ggbond.classtime.data.local.entity.ClassTime
 import com.wind.ggbond.classtime.data.local.entity.Course
 import com.wind.ggbond.classtime.data.local.entity.CourseAdjustment
 import com.wind.ggbond.classtime.data.local.entity.Exam
-import com.wind.ggbond.classtime.data.local.entity.Reminder
 import com.wind.ggbond.classtime.data.local.entity.Schedule
+import com.wind.ggbond.classtime.data.repository.SettingsRepositoryImpl
 import com.wind.ggbond.classtime.service.contract.IAlarmScheduler
 import com.wind.ggbond.classtime.ui.theme.BackgroundThemeManager
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
@@ -104,9 +105,6 @@ class TimetableTransferStoreMergeTest {
             originalWeekNumber = 4, originalDayOfWeek = 2, originalStartSection = 1, originalSectionCount = 2,
             newWeekNumber = 5, newDayOfWeek = 3, newStartSection = 3, newSectionCount = 2
         ))
-        val reminderId = db.reminderDao().insertReminder(Reminder(
-            courseId = laterId, weekNumber = 4, dayOfWeek = 2, triggerTime = 1L
-        ))
 
         assertEquals(0, store.save(transfer, createSchedule = false))
 
@@ -115,7 +113,6 @@ class TimetableTransferStoreMergeTest {
         assertNull(db.courseDao().getCourseById(laterId))
         assertEquals(firstId, requireNotNull(db.examDao().getExamById(examId)).courseId)
         assertEquals(changeId, requireNotNull(db.courseAdjustmentDao().getAdjustmentByCourseAndWeek(firstId, 4)).id)
-        assertEquals(firstId, requireNotNull(db.reminderDao().getReminderById(reminderId)).courseId)
     }
 
     @Test
@@ -202,6 +199,70 @@ class TimetableTransferStoreMergeTest {
         assertEquals("同周但内容不同的考试不互相覆盖；重复导入新增考试只保留一份", 2, exams.size)
         assertEquals(1, exams.count { it.location == "本地考场" && it.note == "本地备注" })
         assertEquals(1, exams.count { it.location == "导入考场" && it.note == "导入备注" })
+    }
+
+    @Test
+    fun `导入旧版classtime-1含课程提醒字段时保留课程数据且不改写全局提醒设置`() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val settings = SettingsRepositoryImpl(context)
+        val previousEnabled = settings.isReminderEnabled()
+        val previousMinutes = settings.getDefaultReminderMinutes()
+        try {
+            settings.setReminderEnabled(false)
+            settings.setDefaultReminderMinutes(10)
+
+            val transfer = TimetableJson.decode("""
+                {
+                  "format": "classtime-1",
+                  "courses": [
+                    {
+                      "name": "旧版高等数学",
+                      "weeks": [1, 2, 3, 4],
+                      "slot": { "day": 1, "startSection": 1, "endSection": 2 },
+                      "details": { "teacher": "李老师", "location": "教A101", "credit": 4.0, "type": "必修" },
+                      "extras": {
+                        "courseCode": "MATH-001",
+                        "note": "旧版导入备注",
+                        "reminderEnabled": true,
+                        "reminderMinutes": 25
+                      }
+                    },
+                    {
+                      "name": "旧版大学物理",
+                      "weeks": [2, 4, 6],
+                      "slot": { "day": 3, "startSection": 3, "endSection": 4 },
+                      "details": { "teacher": "张老师", "location": "教B202" },
+                      "reminderEnabled": true,
+                      "reminderMinutes": 25
+                    }
+                  ]
+                }
+            """.trimIndent())
+
+            assertEquals(2, store.save(transfer, createSchedule = false))
+
+            val savedCourses = db.courseDao().getAllCoursesBySchedule(scheduleId).first()
+                .associateBy { it.courseName }
+            assertEquals(setOf("旧版高等数学", "旧版大学物理"), savedCourses.keys)
+            val math = requireNotNull(savedCourses["旧版高等数学"])
+            assertEquals(listOf(1, 2, 3, 4), math.weeks)
+            assertEquals("李老师", math.teacher)
+            assertEquals("教A101", math.classroom)
+            assertEquals(4.0f, math.credit, 0.001f)
+            assertEquals("必修", math.courseType)
+            assertEquals("MATH-001", math.courseCode)
+            assertEquals("旧版导入备注", math.note)
+            val physics = requireNotNull(savedCourses["旧版大学物理"])
+            assertEquals(listOf(2, 4, 6), physics.weeks)
+            assertEquals("张老师", physics.teacher)
+            assertEquals("教B202", physics.classroom)
+
+            assertFalse("导入旧版课表不能开启全局提醒总开关", settings.isReminderEnabled())
+            assertEquals("导入旧版课表不能覆盖全局提前提醒分钟数", 10, settings.getDefaultReminderMinutes())
+        } finally {
+            settings.setReminderEnabled(previousEnabled)
+            settings.setDefaultReminderMinutes(previousMinutes)
+        }
     }
 
     private fun noOpReminders() = Proxy.newProxyInstance(

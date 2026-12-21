@@ -24,9 +24,6 @@ import com.google.zxing.RGBLuminanceSource
 import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeReader
 import com.wind.ggbond.classtime.data.local.database.CourseDatabase
-import com.wind.ggbond.classtime.data.local.entity.Course
-import com.wind.ggbond.classtime.data.local.entity.CourseAdjustment
-import com.wind.ggbond.classtime.data.local.entity.Reminder
 import com.wind.ggbond.classtime.domain.transfer.*
 import com.wind.ggbond.classtime.service.contract.IAlarmScheduler
 import com.wind.ggbond.classtime.ui.navigation.Screen
@@ -58,7 +55,6 @@ class ScheduleQrTransferTest {
                 TransferCourse("课程 ${index + 1}", (1..16).toList(), TransferSlot(index % 7 + 1, 1, 2),
                     TransferDetails(location = "教学楼 ${index + 101}"), color = "#225599",
                     extras = TransferExtras(note = buildString { repeat(80) { append(('a'.code + random.nextInt(26)).toChar()) } },
-                        reminderEnabled = false,
                         adjustments = if (index == 0) listOf(TransferAdjustment(1, 2, TransferSlot(4, 1, 2))) else emptyList(),
                         exams = if (index == 0) listOf(TransferExam(18, location = "实验楼")) else emptyList()))
             }
@@ -223,22 +219,7 @@ class ScheduleQrTransferTest {
     }
 
     private class QuietReminders : IAlarmScheduler {
-        override suspend fun scheduleCourseReminders(course: Course) = Unit
-        override suspend fun scheduleAllCourseReminders(scheduleId: Long) = Unit
-        override suspend fun cancelCourseReminders(courseId: Long) = Unit
-        override suspend fun cancelAllReminders() = Unit
-        override suspend fun cancelAllCourseReminders(scheduleId: Long) = Unit
         override suspend fun rescheduleAllReminders() = Unit
-        override suspend fun cleanExpiredReminders() = Unit
-        override suspend fun getReminderStats() = IAlarmScheduler.ReminderStats(0, 0, 0, 0)
-        override suspend fun updateReminderTime(courseId: Long, newReminderMinutes: Int) = Unit
-        override suspend fun rescheduleRemindersForAdjustment(adjustment: CourseAdjustment) = Unit
-        override suspend fun toggleCourseReminder(courseId: Long, enabled: Boolean) = Unit
-        override suspend fun toggleSingleReminder(reminder: Reminder, enabled: Boolean) = Unit
-        override suspend fun deleteSingleReminder(reminder: Reminder) = Unit
-        override suspend fun getTodayReminders() = emptyList<Reminder>()
-        override suspend fun getUpcomingReminders() = emptyList<Reminder>()
-        override fun scheduleTestAlarm(courseId: Long, weekNumber: Int, triggerTime: Long, isNextCourse: Boolean,
-            currentCourseName: String, isSameCourseClassroom: Boolean, isClassEnd: Boolean) = false
+        override suspend fun cancelAllReminders() = Unit
     }
 }

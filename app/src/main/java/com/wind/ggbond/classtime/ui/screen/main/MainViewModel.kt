@@ -279,7 +279,7 @@ class MainViewModel @Inject constructor(
         val canonical = courseUseCase.getCourseById(course.id) ?: error("课程已删除")
         require(canonical.scheduleId == _currentSchedule.value?.id) { "课表已变更" }
         courseUseCase.deleteCourse(canonical)
-        alarmScheduler.cancelCourseReminders(canonical.id)
+        alarmScheduler.rescheduleAllReminders()
         cardStyleRepository.saveWidth(canonical.id, com.wind.ggbond.classtime.data.model.CourseCardWidth.Full)
         com.wind.ggbond.classtime.widget.WidgetRefreshHelper.refreshAllWidgets(context)
     }

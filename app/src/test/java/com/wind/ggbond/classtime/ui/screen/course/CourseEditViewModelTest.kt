@@ -9,6 +9,7 @@ import com.wind.ggbond.classtime.domain.usecase.CourseUseCase
 import com.wind.ggbond.classtime.service.contract.IAlarmScheduler
 import com.wind.ggbond.classtime.ui.theme.BackgroundThemeManager
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -112,5 +113,6 @@ class CourseEditViewModelTest {
         advanceUntilIdle()
         assertTrue(viewModel.saveState.value is SaveState.Success)
         assertFalse(viewModel.hasUnsavedChanges.value)
+        coVerify(exactly = 1) { alarmScheduler.rescheduleAllReminders() }
     }
 }
