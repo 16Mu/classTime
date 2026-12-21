@@ -66,4 +66,39 @@ class TimetableResolverTest {
         assertEquals(startDay.plusDays(1), resolver.displayDate(startDay.atTime(9, 45), true))
         assertEquals(startDay, TimetableResolver(schedule, listOf(startCourse), emptyList(), emptyList()).displayDate(startDay.atTime(20, 0), true))
     }
+
+    @Test fun `学期结束日期与总周数取交集并过滤结课日之后的课次`() {
+        // 第1周周一开学，总周数为 4，但 endDate 截断在第 2 周周三
+        val endDate = monday.plusWeeks(1).plusDays(2) // 第2周周三
+        val boundedSchedule = Schedule(
+            id = 1,
+            name = "截断学期",
+            startDate = monday,
+            endDate = endDate,
+            totalWeeks = 4
+        )
+        val wedCourse = course.copy(id = 1, dayOfWeek = 3, weeks = listOf(1, 2, 3))
+        val thuCourse = course.copy(id = 2, dayOfWeek = 4, weeks = listOf(1, 2, 3))
+        val resolver = TimetableResolver(boundedSchedule, listOf(wedCourse, thuCourse), emptyList(), times)
+
+        // 恰好在 endDate（第2周周三）的课次保留
+        assertEquals(listOf(1L), resolver.day(endDate).map { it.course.id })
+        // endDate 次日（第2周周四，仍在 totalWeeks 内）及第3周课次全部被过滤
+        assertTrue("endDate 之后的课次即使在 totalWeeks 内也不应出现", resolver.day(endDate.plusDays(1)).isEmpty())
+        assertEquals(listOf(1L), resolver.week(2).map { it.course.id })
+        assertTrue("超过 endDate 的整周应为空", resolver.week(3).isEmpty())
+
+        // 反向边界：日期在 endDate 之前，但周次超过 totalWeeks 也不应出现
+        val shortWeeksSchedule = Schedule(
+            id = 2,
+            name = "短周次学期",
+            startDate = monday,
+            endDate = monday.plusWeeks(10),
+            totalWeeks = 2
+        )
+        val shortResolver = TimetableResolver(shortWeeksSchedule, listOf(wedCourse), emptyList(), times)
+        assertEquals(1, shortResolver.week(2).size)
+        assertTrue(shortResolver.week(3).isEmpty())
+        assertTrue(shortResolver.day(monday.plusWeeks(2).plusDays(2)).isEmpty())
+    }
 }

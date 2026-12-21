@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import com.wind.ggbond.classtime.domain.notification.CourseReminderKind
 import com.wind.ggbond.classtime.util.AppLogger
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -12,7 +13,7 @@ import javax.inject.Singleton
 
 @Singleton
 class ReminderAlarmManager @Inject constructor(
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
 ) {
 
     companion object {
@@ -20,24 +21,20 @@ class ReminderAlarmManager @Inject constructor(
 
         fun generateTestRequestCode(
             courseId: Long,
-            weekNumber: Int,
-            isNextCourse: Boolean = false,
-            isClassEnd: Boolean = false
-        ): Int {
-            val baseCode = "${courseId}_${weekNumber}".hashCode().and(0x7FFFFFFF)
-            return when {
-                isClassEnd -> baseCode + 4_000_000
-                isNextCourse -> baseCode + 2_000_000
-                else -> baseCode
-            }
-        }
+            kind: CourseReminderKind = CourseReminderKind.START,
+            triggerTime: Long = 0L,
+        ): Int = "test|$courseId|${kind.name}|$triggerTime".hashCode() and 0x7FFFFFFF
     }
 
     private val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
     private fun createPendingIntent(requestCode: Int, intent: Intent): PendingIntent =
-        PendingIntent.getBroadcast(context, requestCode, intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
 
     private fun setAlarmWithFallback(triggerTime: Long, pendingIntent: PendingIntent): Boolean {
         return try {
@@ -45,11 +42,11 @@ class ReminderAlarmManager @Inject constructor(
                 canScheduleExact = { ReminderAlarmSchedulingPolicy.canScheduleExact(alarmManager) },
                 exact = { setExactAlarm(triggerTime, pendingIntent) },
                 inexactAllowWhileIdle = { setInexactAlarm(triggerTime, pendingIntent) },
-                inexact = { alarmManager.set(AlarmManager.RTC_WAKEUP, triggerTime, pendingIntent) }
+                inexact = { alarmManager.set(AlarmManager.RTC_WAKEUP, triggerTime, pendingIntent) },
             )
             true
         } catch (e: Exception) {
-            AppLogger.e(TAG, "设置闹钟失败", e)
+            AppLogger.e(TAG, "设置定时触发失败", e)
             false
         }
     }

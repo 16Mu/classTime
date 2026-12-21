@@ -28,10 +28,6 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.withResumed
 import androidx.navigation.NavController
-import android.content.Intent
-import android.net.Uri
-import android.os.Build
-import android.provider.Settings
 import android.widget.Toast
 import com.wind.ggbond.classtime.ui.components.rememberAppHapticFeedback
 import com.wind.ggbond.classtime.ui.screen.course.components.AddExamDialog
@@ -42,7 +38,6 @@ import com.wind.ggbond.classtime.util.WeekParser
 import com.wind.ggbond.classtime.ui.theme.contentColorForBackground
 import com.wind.ggbond.classtime.ui.theme.topGradientOverlayAlpha
 import com.wind.ggbond.classtime.ui.theme.wallpaperAwareBackground
-import com.wind.ggbond.classtime.BuildConfig
 import com.wind.ggbond.classtime.util.CourseColorProvider
 import com.wind.ggbond.classtime.ui.theme.glass.AppGlassAlertDialog
 import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelSurface
@@ -67,7 +62,6 @@ fun CourseDetailScreen(
     val showAdjustmentDialog by viewModel.showAdjustmentDialog.collectAsState()
     val currentSchedule by viewModel.currentSchedule.collectAsState()
     val currentWeekNumber by viewModel.currentWeekNumber.collectAsState()
-    val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     val haptic = rememberAppHapticFeedback()
@@ -95,88 +89,6 @@ fun CourseDetailScreen(
                     }
                 },
                 actions = {
-                    // Debug模式：测试通知按钮
-                    if (BuildConfig.DEBUG) {
-                        IconButton(
-                            onClick = {
-                                course?.let { c ->
-                                    viewModel.sendTestNotification(c)
-                                    coroutineScope.launch {
-                                        snackbarHostState.showSnackbar("已发送测试通知")
-                                    }
-                                }
-                            }
-                        ) {
-                            Icon(Icons.Default.Notifications, "测试通知")
-                        }
-                        
-                        if (BuildConfig.DEBUG) {
-                            // 后台测试按钮（仅在 Debug 构建中可见）
-                            IconButton(
-                                onClick = {
-                                    course?.let { c ->
-                                        // 检查全屏通知权限（Android 14+）
-                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                                            val notificationManager = context.getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
-                                            if (!notificationManager.canUseFullScreenIntent()) {
-                                                coroutineScope.launch {
-                                                    snackbarHostState.showSnackbar("需要开启全屏通知权限才能在后台弹出，即将跳转到设置页面")
-                                                }
-                                                try {
-                                                    val intent = Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply {
-                                                        data = Uri.parse("package:${context.packageName}")
-                                                    }
-                                                    context.startActivity(intent)
-                                                } catch (e: Exception) {
-                                                    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                                                        data = Uri.parse("package:${context.packageName}")
-                                                    }
-                                                    context.startActivity(intent)
-                                                }
-                                                return@IconButton
-                                            }
-                                        }
-                                        
-                                        viewModel.sendBackgroundTestNotification(c, 10)
-                                        coroutineScope.launch {
-                                            snackbarHostState.showSnackbar("10秒后将发送通知，请切换到后台观察")
-                                        }
-                                    }
-                                }
-                            ) {
-                                Icon(Icons.Default.Schedule, "后台测试")
-                            }
-                        }
-                        
-                        // 通知设置按钮
-                        IconButton(
-                            onClick = {
-                                // 跳转到应用通知设置
-                                try {
-                                    val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-                                            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                                        }
-                                    } else {
-                                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                                            data = Uri.parse("package:${context.packageName}")
-                                        }
-                                    }
-                                    context.startActivity(intent)
-                                    coroutineScope.launch {
-                                        snackbarHostState.showSnackbar("请检查通知权限是否开启")
-                                    }
-                                } catch (e: Exception) {
-                                    coroutineScope.launch {
-                                        snackbarHostState.showSnackbar("无法打开设置页面")
-                                    }
-                                }
-                            }
-                        ) {
-                            Icon(Icons.Default.Settings, "通知设置")
-                        }
-                    }
-                    
                     IconButton(onClick = {
                         haptic.click()
                         navController.navigate(Screen.CourseEdit.createRoute(courseId))
@@ -370,136 +282,6 @@ fun CourseDetailScreen(
                     navController = navController
                 )
                 
-                Spacer(modifier = Modifier.height(16.dp))
-                
-                // 提醒设置卡片 - 带开关
-                GlassPanelSurface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
-                    tonalFallbackColor = MaterialTheme.colorScheme.surfaceContainerLow
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(20.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Surface(
-                                modifier = Modifier.size(6.dp),
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.primary
-                            ) {}
-                        
-                            Text(
-                                text = "提醒设置",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        
-                        Spacer(modifier = Modifier.height(16.dp))
-                        
-                        // 通知开关
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(
-                                    text = "上课提醒",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                Text(
-                                    text = if (c.reminderEnabled) "已开启" else "已关闭",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                                )
-                            }
-                            Switch(
-                                checked = c.reminderEnabled,
-                                onCheckedChange = { enabled ->
-                                    viewModel.toggleReminderEnabled(enabled)
-                                    coroutineScope.launch {
-                                        snackbarHostState.showSnackbar(if (enabled) "已开启上课提醒" else "已关闭上课提醒")
-                                    }
-                                }
-                            )
-                        }
-                        
-                        // 提前提醒时间设置（仅在开启提醒时显示）
-                        if (c.reminderEnabled) {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            HorizontalDivider(
-                                modifier = Modifier.padding(vertical = 8.dp),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.1f)
-                            )
-                            InfoItem(
-                                label = "提前提醒",
-                                value = "${c.reminderMinutes}分钟"
-                            )
-                        }
-
-                        if (BuildConfig.DEBUG) {
-                            Spacer(modifier = Modifier.height(16.dp))
-                            HorizontalDivider(
-                                modifier = Modifier.padding(vertical = 8.dp),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.1f)
-                            )
-                            Text(
-                                text = "后台通知测试（开发专用）",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Button(
-                                onClick = {
-                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                                        val notificationManager = context.getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
-                                        if (!notificationManager.canUseFullScreenIntent()) {
-                                            coroutineScope.launch {
-                                                snackbarHostState.showSnackbar("需要开启全屏通知权限才能在后台弹出，即将跳转设置")
-                                            }
-                                            try {
-                                                val intent = Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply {
-                                                    data = Uri.parse("package:${context.packageName}")
-                                                }
-                                                context.startActivity(intent)
-                                            } catch (e: Exception) {
-                                                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                                                    data = Uri.parse("package:${context.packageName}")
-                                                }
-                                                context.startActivity(intent)
-                                            }
-                                            return@Button
-                                        }
-                                    }
-                                    viewModel.sendBackgroundTestNotification(c, 10)
-                                    coroutineScope.launch {
-                                        snackbarHostState.showSnackbar("10秒后将发送通知，请切换到后台观察")
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Icon(Icons.Default.Schedule, contentDescription = null)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("后台通知测试（10秒）")
-                            }
-                        }
-                    }
-                }
-                
                 // 备注
                 if (c.note.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(16.dp))
@@ -633,7 +415,7 @@ internal fun CourseDetailWriteDialogs(
             title = { Text("删除课程") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("删除课程会一并删除相关提醒、考试和调课记录。此操作无法撤销。")
+                    Text("删除课程会一并删除相关考试和调课记录。此操作无法撤销。")
                     if (failed) Text("删除失败，请重试", color = MaterialTheme.colorScheme.error)
                 }
             },

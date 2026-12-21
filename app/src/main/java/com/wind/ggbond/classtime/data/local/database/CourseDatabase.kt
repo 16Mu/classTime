@@ -9,7 +9,6 @@ import com.wind.ggbond.classtime.data.local.entity.ClassTime
 import com.wind.ggbond.classtime.data.local.entity.Course
 import com.wind.ggbond.classtime.data.local.entity.CourseAdjustment
 import com.wind.ggbond.classtime.data.local.entity.Exam
-import com.wind.ggbond.classtime.data.local.entity.Reminder
 import com.wind.ggbond.classtime.data.local.entity.Schedule
 
 /**
@@ -19,12 +18,11 @@ import com.wind.ggbond.classtime.data.local.entity.Schedule
     entities = [
         Course::class,
         ClassTime::class,
-        Reminder::class,
         Schedule::class,
         CourseAdjustment::class,
         Exam::class
     ],
-    version = 21,
+    version = 1,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -32,7 +30,6 @@ abstract class CourseDatabase : RoomDatabase() {
     
     abstract fun courseDao(): CourseDao
     abstract fun classTimeDao(): ClassTimeDao
-    abstract fun reminderDao(): ReminderDao
     abstract fun scheduleDao(): ScheduleDao
     abstract fun courseAdjustmentDao(): CourseAdjustmentDao
     abstract fun examDao(): ExamDao

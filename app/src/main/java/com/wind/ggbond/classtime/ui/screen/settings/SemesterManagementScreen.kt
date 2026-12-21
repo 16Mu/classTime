@@ -188,7 +188,7 @@ fun SemesterManagementScreen(
         AppGlassAlertDialog(
             onDismissRequest = { viewModel.hideDeleteDialog() },
             title = { Text("删除课表") },
-            text = { Text("删除「${deletingSchedule?.name}」及其中全部课程、调课和提醒？此操作无法撤销。") },
+            text = { Text("删除「${deletingSchedule?.name}」及其中全部课程和调课记录？此操作无法撤销。") },
             confirmButton = {
                 TextButton(onClick = {
                     haptic.reject()

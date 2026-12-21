@@ -96,7 +96,7 @@ class WidgetRenderingTest {
         val originalDefaultColors = themePrefs[defaultColorsKey]
         try {
             val base = Course(scheduleId = scheduleId, courseName = "正在上的课程", classroom = "综合实训室", dayOfWeek = today.dayOfWeek.value,
-                startSection = 1, sectionCount = 2, weeks = listOf(1), reminderEnabled = false,
+                startSection = 1, sectionCount = 2, weeks = listOf(1),
                 customStartTime = now.minusMinutes(3).toLocalTime(), customEndTime = now.plusSeconds(18).toLocalTime())
             db.courseDao().insertCourses(listOf(base, base.copy(courseName = "接下来的课程", startSection = 3,
                 customStartTime = now.plusSeconds(28).toLocalTime(), customEndTime = now.plusMinutes(5).toLocalTime())))
@@ -342,7 +342,7 @@ class WidgetRenderingTest {
             db.classTimeDao().insertClassTimes((1..12).map { ClassTime(sectionNumber = it, configName = config,
                 startTime = LocalTime.of(8, 0).plusMinutes((it - 1) * 50L), endTime = LocalTime.of(8, 40).plusMinutes((it - 1) * 50L)) })
             val base = Course(scheduleId = scheduleId, courseName = "嵌入式技术及应用", classroom = "电子产品开发综合实训室1", teacher = "教师", dayOfWeek = today.dayOfWeek.value,
-                startSection = 1, sectionCount = 2, weeks = (1..20).toList(), reminderEnabled = false)
+                startSection = 1, sectionCount = 2, weeks = (1..20).toList())
             val courseIds = db.courseDao().insertCourses(listOf(base, base.copy(courseName = "C语言复习", startSection = 3),
                 base.copy(courseName = "EDA技术与应用", startSection = 7, sectionCount = 4,
                     customStartTime = LocalTime.now().plusMinutes(3), customEndTime = LocalTime.now().plusMinutes(40))))

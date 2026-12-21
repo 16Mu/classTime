@@ -52,7 +52,7 @@ class DecemberRefinementTest {
             db.classTimeDao().insertClassTimes((1..12).map { ClassTime(configName = config, sectionNumber = it,
                 startTime = LocalTime.of(8, 0).plusMinutes((it - 1) * 50L), endTime = LocalTime.of(8, 40).plusMinutes((it - 1) * 50L)) })
             db.courseDao().insertCourse(Course(scheduleId = id, courseName = "嵌入式技术及应用", classroom = "电子产品开发综合实训室1",
-                dayOfWeek = 1, startSection = 1, sectionCount = 2, weeks = (1..20).toList(), reminderEnabled = false))
+                dayOfWeek = 1, startSection = 1, sectionCount = 2, weeks = (1..20).toList()))
             db.scheduleDao().switchCurrentSchedule(id)
             compose.runOnUiThread { androidx.lifecycle.ViewModelProvider(compose.activity)[com.wind.ggbond.classtime.ui.viewmodel.MainViewModel::class.java].markOnboardingComplete() }
             compose.activityRule.scenario.recreate()

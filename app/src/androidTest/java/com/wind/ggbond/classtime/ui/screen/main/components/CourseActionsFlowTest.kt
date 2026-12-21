@@ -66,7 +66,7 @@ class CourseActionsFlowTest {
                 endTime = LocalTime.of(8, 40).plusMinutes((it - 1) * 50L), configName = config) })
             val original = Course(courseName = "长按交互课程", teacher = "测试教师", classroom = "A301",
                 dayOfWeek = 1, startSection = 1, sectionCount = 2, weeks = listOf(1), scheduleId = id,
-                color = "#DDB5EA", reminderEnabled = false)
+                color = "#DDB5EA")
             database.courseDao().insertCourse(original)
             database.scheduleDao().switchCurrentSchedule(id)
             compose.runOnUiThread {

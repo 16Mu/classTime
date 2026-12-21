@@ -29,6 +29,8 @@ import com.wind.ggbond.classtime.data.repository.AppearanceRepository
 import com.wind.ggbond.classtime.data.repository.ScheduleRepository
 import com.wind.ggbond.classtime.initializer.AppInitializer
 import com.wind.ggbond.classtime.initializer.InitializationResult
+import com.wind.ggbond.classtime.service.CourseReminderNotifications
+import com.wind.ggbond.classtime.service.contract.IAlarmScheduler
 import com.wind.ggbond.classtime.ui.components.MainContent
 import com.wind.ggbond.classtime.ui.theme.BackgroundThemeManager
 import com.wind.ggbond.classtime.ui.theme.ThemePreferences
@@ -36,6 +38,7 @@ import com.wind.ggbond.classtime.ui.theme.glass.GlassPreferences
 import com.wind.ggbond.classtime.ui.theme.glass.GlassPreferencesRepository
 import com.wind.ggbond.classtime.util.StartupTracker
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import com.wind.ggbond.classtime.util.AppLogger
@@ -65,16 +68,29 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var glassPreferencesRepository: GlassPreferencesRepository
 
+    @Inject
+    lateinit var reminderScheduler: IAlarmScheduler
+
     private var initState by mutableStateOf<InitializationState>(InitializationState.Loading)
     private var initialAppearance by mutableStateOf(ThemePreferences())
     private var initialGlassPreferences by mutableStateOf(GlassPreferences())
     private var deepLinkIntent by mutableStateOf<Intent?>(null)
+    private var lastNotificationCapability: Triple<Boolean, Boolean, Boolean>? = null
 
     private val requestPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { isGranted: Boolean ->
         if (isGranted) {
             AppLogger.d("MainActivity", "通知权限已授予")
+            lifecycleScope.launch {
+                try {
+                    reminderScheduler.rescheduleAllReminders()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    AppLogger.e("MainActivity", "恢复通知权限后重排课程通知失败", e)
+                }
+            }
         } else {
             AppLogger.w("MainActivity", "通知权限被拒绝")
         }
@@ -83,6 +99,35 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         deepLinkIntent = intent
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val currentCapability = currentNotificationCapability()
+        val previousCapability = lastNotificationCapability
+        lastNotificationCapability = currentCapability
+        if (previousCapability != null && previousCapability != currentCapability) {
+            lifecycleScope.launch {
+                try {
+                    reminderScheduler.rescheduleAllReminders()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    AppLogger.e("MainActivity", "权限状态变化后重排课程通知失败", e)
+                }
+            }
+        }
+    }
+
+    private fun currentNotificationCapability(): Triple<Boolean, Boolean, Boolean> {
+        val enabled = CourseReminderNotifications.areNotificationsEnabled(this)
+        val promote = CourseReminderNotifications.canPromote(this)
+        val liveChannel = if (Build.VERSION.SDK_INT >= 36) {
+            CourseReminderNotifications.hasLiveChannelPermission(this)
+        } else {
+            false
+        }
+        return Triple(enabled, promote, liveChannel)
     }
     
     override fun onCreate(savedInstanceState: Bundle?) {

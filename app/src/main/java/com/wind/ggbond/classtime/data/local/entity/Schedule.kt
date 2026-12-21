@@ -25,7 +25,7 @@ data class Schedule(
     
     // 学期时间信息（原 Semester 字段）
     val startDate: LocalDate = LocalDate.now(), // 学期开始日期（用于计算周次）
-    val endDate: LocalDate = LocalDate.now().plusWeeks(20), // 学期结束日期
+    val endDate: LocalDate = startDate.plusWeeks(20), // 学期结束日期
     val totalWeeks: Int = 20,                  // 总周数
     
     val isCurrent: Boolean = false,            // 是否为当前使用的课表

@@ -151,14 +151,14 @@ class AdjustmentUseCaseTest {
         adjustmentUseCase.moveOccurrence(course, 2, previous, 1, 1, 1, 2)
 
         coVerify(exactly = 1) { adjustmentRepository.cancelAdjustment(previous) }
-        coVerify(exactly = 1) { alarmScheduler.rescheduleRemindersForAdjustment(previous) }
+        coVerify(exactly = 1) { alarmScheduler.rescheduleAllReminders() }
         coVerify(exactly = 0) { adjustmentRepository.saveAdjustment(any()) }
     }
 
     private fun verifyNoAdjustmentChanges() {
         coVerify(exactly = 0) { adjustmentRepository.saveAdjustment(any()) }
         coVerify(exactly = 0) { adjustmentRepository.cancelAdjustment(any()) }
-        coVerify(exactly = 0) { alarmScheduler.rescheduleRemindersForAdjustment(any()) }
+        coVerify(exactly = 0) { alarmScheduler.rescheduleAllReminders() }
     }
 
     private lateinit var adjustmentRepository: CourseAdjustmentRepository
@@ -450,7 +450,7 @@ class AdjustmentUseCaseTest {
 
         assertEquals(42L, savedId)
         coVerify { adjustmentRepository.saveAdjustment(adjustment) }
-        coVerify { alarmScheduler.rescheduleRemindersForAdjustment(match { it.id == 42L }) }
+        coVerify(exactly = 1) { alarmScheduler.rescheduleAllReminders() }
     }
 
     @Test
@@ -460,6 +460,7 @@ class AdjustmentUseCaseTest {
         adjustmentUseCase.cancelAdjustment(adjustment)
 
         coVerify { adjustmentRepository.cancelAdjustment(adjustment) }
+        coVerify(exactly = 1) { alarmScheduler.rescheduleAllReminders() }
     }
 
     @Test

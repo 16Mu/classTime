@@ -4,7 +4,6 @@ import android.content.Context
 import android.widget.Toast
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.wind.ggbond.classtime.data.datastore.DataStoreManager
 import com.wind.ggbond.classtime.data.local.entity.ClassTime
 import com.wind.ggbond.classtime.data.local.entity.Course
 import com.wind.ggbond.classtime.data.local.entity.Schedule
@@ -72,7 +71,7 @@ internal fun latestTimeSlotId(timeSlots: List<TimeSlot>): Long? = timeSlots.firs
 
 /**
  * 单门课程草稿数据模型
- * 包含基础信息和多个时间段；提醒策略在保存时统一继承全局设置。
+ * 包含基础信息和多个时间段；课程提醒统一由全局策略控制。
  */
 data class BatchCourseItem(
     val id: Long = nextBatchEntityId(),
@@ -239,7 +238,7 @@ data class ClipboardImportResult(
  * - 支持按需自定义具体起止时间（LocalTime）与作息时间实时预览
  * - 实时冲突检测（课程内、批次间、课表已有课程，兼容自定义时钟时段重叠）
  * - 实时自动持久化草稿（防抖 + 退页 flush）与自动恢复
- * - 批量写入时统一继承全局课程提醒配置，不再提供单门课程提醒开关
+ * - 课程提醒统一由全局策略控制，不再写入单门课程字段
  */
 @OptIn(FlowPreview::class)
 @HiltViewModel
@@ -962,7 +961,7 @@ class BatchCourseCreateViewModel @Inject constructor(
 
     /**
      * 保存所有课程到数据库（支持合并到当前课表或新建课表并设为当前；
-     * 统一继承全局提醒设置、完整写入自定义起止时间，并安全清空草稿）。
+     * 完整写入自定义起止时间，并安全清空草稿）。
      */
     fun saveAll(target: BatchSaveTarget = BatchSaveTarget.MergeCurrent) {
         if (_saveState.value is BatchSaveState.Saving || _saveState.value is BatchSaveState.Success) return
@@ -1035,11 +1034,6 @@ class BatchCourseCreateViewModel @Inject constructor(
 
                 _saveState.value = BatchSaveState.Saving("正在准备课程记录…")
 
-                // 统一继承全局提醒开关与提前提醒分钟数（不再支持单课自定义提醒）
-                val settingsPrefs = DataStoreManager.getSettingsDataStore(context).data.first()
-                val globalReminderEnabled = settingsPrefs[DataStoreManager.SettingsKeys.REMINDER_ENABLED_KEY] ?: false
-                val globalReminderMinutes = settingsPrefs[DataStoreManager.SettingsKeys.DEFAULT_REMINDER_MINUTES_KEY] ?: 10
-
                 val coursesToInsert = mutableListOf<Course>()
                 var courseCount = 0
 
@@ -1063,8 +1057,6 @@ class BatchCourseCreateViewModel @Inject constructor(
                                 creditProvided = courseItem.credit?.let { true },
                                 courseType = courseItem.courseType,
                                 note = courseItem.note,
-                                reminderEnabled = globalReminderEnabled,
-                                reminderMinutes = globalReminderMinutes,
                                 courseCode = courseItem.courseCode,
                                 customStartTime = slot.customStartTime,
                                 customEndTime = slot.customEndTime
@@ -1104,7 +1096,7 @@ class BatchCourseCreateViewModel @Inject constructor(
 
             _saveState.value = BatchSaveState.Saving("正在同步课程提醒…")
             val warning = try {
-                reminderScheduler.scheduleAllCourseReminders(saved.scheduleId)
+                reminderScheduler.rescheduleAllReminders()
                 null
             } catch (e: CancellationException) {
                 throw e

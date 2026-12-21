@@ -160,7 +160,7 @@ internal fun TransferPreviewDialog(
         AppGlassAlertDialog(
             onDismissRequest = { confirmReplace = false },
             title = { Text("覆盖「${target?.schedule?.name}」？") },
-            text = { Text("将用本次读取的 ${timetable.courses.size} 条课程替换全部原课程。原课程的调课、考试和提醒也会删除，无法撤销。") },
+            text = { Text("将用本次读取的 ${timetable.courses.size} 条课程替换全部原课程。原课程的调课和考试也会删除，无法撤销。") },
             confirmButton = {
                 Button(onClick = { confirmReplace = false; save() }, enabled = !busy,
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error,

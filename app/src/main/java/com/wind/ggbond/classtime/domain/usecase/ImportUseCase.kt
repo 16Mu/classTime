@@ -145,8 +145,7 @@ class ImportUseCase @Inject constructor(
                 color = color,
                 scheduleId = scheduleId,
                 credit = parsed.credit,
-                courseCode = parsed.courseCode,
-                reminderEnabled = false
+                courseCode = parsed.courseCode
             )
         }
 

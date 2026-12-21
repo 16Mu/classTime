@@ -24,7 +24,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -146,10 +145,6 @@ fun CourseDetailBottomSheet(
     var editedCredit by remember { mutableStateOf(0f) }
     var editedNote by remember { mutableStateOf("") }
     
-    // 编辑状态的临时数据 - 提醒
-    var editedReminderEnabled by remember { mutableStateOf(true) }
-    var editedReminderMinutes by remember { mutableStateOf(10) }
-    
     var hasLoadedEditData by remember(courseId) { mutableStateOf(false) }
 
     // course 加载完成后再填充编辑数据；courseId 变化时重置已加载标记，避免带入上一门课程
@@ -167,8 +162,6 @@ fun CourseDetailBottomSheet(
             editedColor = c.color
             editedCredit = c.credit
             editedNote = c.note
-            editedReminderEnabled = c.reminderEnabled
-            editedReminderMinutes = c.reminderMinutes
             hasLoadedEditData = true
         }
         if (!isEditMode) {
@@ -257,9 +250,7 @@ fun CourseDetailBottomSheet(
                                 weeks = editedWeeks,
                                 color = editedColor,
                                 credit = editedCredit,
-                                courseCode = editedCourseCode,
-                                reminderEnabled = editedReminderEnabled,
-                                reminderMinutes = editedReminderMinutes
+                                courseCode = editedCourseCode
                             )
                         },
                         onCancel = {
@@ -392,26 +383,6 @@ fun CourseDetailBottomSheet(
                                 selectedColor = editedColor,
                                 onColorChange = { editedColor = it }
                             )
-                        }
-
-                        // 提醒设置 - 支持编辑模式切换
-                        AnimatedContent(
-                            targetState = isEditMode,
-                            label = "reminder_edit_animation",
-                            transitionSpec = { EditTransitionSpec }
-                        ) { editMode ->
-                            if (editMode) {
-                                // 编辑模式 - 提醒设置可编辑
-                                EditableReminderSection(
-                                    reminderEnabled = editedReminderEnabled,
-                                    reminderMinutes = editedReminderMinutes,
-                                    onReminderEnabledChange = { editedReminderEnabled = it },
-                                    onReminderMinutesChange = { editedReminderMinutes = it }
-                                )
-                            } else {
-                                // 查看模式 - 显示只读提醒信息
-                                ReminderSection(course = c)
-                            }
                         }
 
                         // 备注 - 支持编辑模式切换
@@ -1373,27 +1344,6 @@ private fun ExamInfoCard(
 }
 
 /**
- * 提醒设置区块
- */
-@Composable
-private fun ReminderSection(course: Course) {
-    InfoSection(title = "提醒设置", icon = Icons.Default.Notifications) {
-        CourseInfoRow(
-            icon = if (course.reminderEnabled) Icons.Default.NotificationsActive else Icons.Default.NotificationsOff,
-            label = "状态",
-            value = if (course.reminderEnabled) "已开启" else "已关闭"
-        )
-        if (course.reminderEnabled) {
-            CourseInfoRow(
-                icon = Icons.Default.Timer,
-                label = "提前提醒",
-                value = "${course.reminderMinutes}分钟"
-            )
-        }
-    }
-}
-
-/**
  * 可编辑颜色选择区块 - 仅编辑模式显示
  */
 @Composable
@@ -1547,106 +1497,6 @@ private fun EditableColorSection(
                 }
             }
         )
-    }
-}
-
-/**
- * 可编辑提醒设置区块 - 编辑模式
- */
-@Composable
-private fun EditableReminderSection(
-    reminderEnabled: Boolean,
-    reminderMinutes: Int,
-    onReminderEnabledChange: (Boolean) -> Unit,
-    onReminderMinutesChange: (Int) -> Unit
-) {
-    // 提醒分钟数使用字符串状态管理
-    var minutesText by remember(reminderMinutes) { mutableStateOf(reminderMinutes.toString()) }
-    
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Default.Edit,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp)
-            )
-            Text(
-                text = "提醒设置（编辑中）",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
-            )
-        }
-        
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            colors = sheetSectionCardColors(
-                flatColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f),
-                glassAccent = MaterialTheme.colorScheme.primary,
-            ),
-            border = sheetSectionCardBorder(),
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                // 提醒开关
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "上课提醒",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Switch(
-                        checked = reminderEnabled,
-                        onCheckedChange = onReminderEnabledChange,
-                        modifier = Modifier.semantics {
-                            stateDescription = if (reminderEnabled) "已开启" else "已关闭"
-                        }
-                    )
-                }
-                
-                // 提前提醒时间（仅在开启时显示）
-                AnimatedVisibility(visible = reminderEnabled) {
-                    OutlinedTextField(
-                        value = minutesText,
-                        onValueChange = { newValue ->
-                            minutesText = newValue
-                            newValue.toIntOrNull()?.let { num ->
-                                onReminderMinutesChange(num.coerceAtLeast(0))
-                            }
-                        },
-                        label = { Text("提前提醒") },
-                        suffix = { Text("分钟") },
-                        placeholder = { Text("15") },
-                        leadingIcon = {
-                            Icon(
-                                Icons.Default.Timer,
-                                null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = glassOutlinedTextFieldColors()
-                    )
-                }
-            }
-        }
     }
 }
 

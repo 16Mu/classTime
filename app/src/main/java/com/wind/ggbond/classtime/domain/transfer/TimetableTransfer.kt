@@ -6,12 +6,18 @@ import java.time.temporal.ChronoUnit
 import kotlin.math.abs
 
 internal data class TimetableTransfer(
-    val format: String = "classtime-1",
+    val format: String = CURRENT_FORMAT,
     val courses: List<TransferCourse>,
     val schedule: TransferSchedule? = null,
     val classTimes: List<TransferTimeSlot> = emptyList(),
     val datedTimeSlots: List<DatedTimeSlots> = emptyList()
-)
+) {
+    companion object {
+        const val CURRENT_FORMAT = "classtime-2"
+        const val LEGACY_FORMAT_V1 = "classtime-1"
+        val SUPPORTED_FORMATS = setOf(CURRENT_FORMAT, LEGACY_FORMAT_V1)
+    }
+}
 
 internal data class TransferCourse(
     val name: String,
@@ -40,8 +46,6 @@ internal data class TransferDetails(
 internal data class TransferExtras(
     val courseCode: String? = null,
     val note: String? = null,
-    val reminderEnabled: Boolean? = null,
-    val reminderMinutes: Int? = null,
     val adjustments: List<TransferAdjustment> = emptyList(),
     val exams: List<TransferExam> = emptyList()
 )

@@ -46,7 +46,7 @@ internal class TimetableQuery @Inject constructor(
     suspend fun current(): Snapshot? {
         val rows = database.withTransaction {
             val schedule = database.scheduleDao().getCurrentSchedule() ?: return@withTransaction null
-            val courses = database.courseDao().getAllCoursesBySchedule(schedule.id).first()
+            val courses = database.courseDao().getAllCoursesByScheduleSync(schedule.id)
             val changes = database.courseAdjustmentDao().getAdjustmentsByScheduleSync(schedule.id)
             val times = database.classTimeDao().getClassTimesByConfigSync(schedule.classTimeConfigName)
             TimetableResolver(schedule, courses, changes, times) to courses

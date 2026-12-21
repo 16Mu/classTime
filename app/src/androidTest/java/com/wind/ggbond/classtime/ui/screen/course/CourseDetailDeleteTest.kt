@@ -7,7 +7,6 @@ import com.wind.ggbond.classtime.data.local.database.CourseDatabase
 import com.wind.ggbond.classtime.data.local.entity.Course
 import com.wind.ggbond.classtime.data.local.entity.CourseAdjustment
 import com.wind.ggbond.classtime.data.local.entity.Exam
-import com.wind.ggbond.classtime.data.local.entity.Reminder
 import com.wind.ggbond.classtime.data.local.entity.Schedule
 import com.wind.ggbond.classtime.data.repository.CourseRepository
 import com.wind.ggbond.classtime.domain.usecase.CourseUseCase
@@ -27,9 +26,6 @@ class CourseDetailDeleteTest {
             val scheduleId = db.scheduleDao().insertSchedule(Schedule(name = "课程详情测试"))
             val row = Course(courseName = "高等数学", dayOfWeek = 1, startSection = 1, scheduleId = scheduleId)
             val course = row.copy(id = db.courseDao().insertCourse(row))
-            val reminderId = db.reminderDao().insertReminder(
-                Reminder(courseId = course.id, weekNumber = 1, dayOfWeek = 1, triggerTime = 1L)
-            )
             val examId = db.examDao().insertExam(
                 Exam(courseId = course.id, courseName = course.courseName, examType = "期末考试", weekNumber = 12)
             )
@@ -52,7 +48,6 @@ class CourseDetailDeleteTest {
                 fail("课程删除被拒绝时应向调用方报告失败")
             } catch (_: SQLiteConstraintException) {
                 assertNotNull(db.courseDao().getCourseById(course.id))
-                assertNotNull(db.reminderDao().getReminderById(reminderId))
                 assertNotNull(db.examDao().getExamById(examId))
                 assertNotNull(db.courseAdjustmentDao().getAdjustmentByCourseAndWeek(course.id, 1))
             }
@@ -60,7 +55,6 @@ class CourseDetailDeleteTest {
             sql.execSQL("DROP TRIGGER reject_course_delete")
             courses.deleteCourse(course)
             assertNull(db.courseDao().getCourseById(course.id))
-            assertNull(db.reminderDao().getReminderById(reminderId))
             assertNull(db.examDao().getExamById(examId))
             assertNull(db.courseAdjustmentDao().getAdjustmentByCourseAndWeek(course.id, 1))
             assertNotNull(db.scheduleDao().getScheduleById(scheduleId))

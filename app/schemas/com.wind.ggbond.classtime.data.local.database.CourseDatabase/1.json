@@ -1,12 +1,12 @@
 {
   "formatVersion": 1,
   "database": {
-    "version": 20,
-    "identityHash": "ace8170107e2785eb9a3e3a1c6e81440",
+    "version": 1,
+    "identityHash": "4c86aba815a48b6b9fb11441c2553e44",
     "entities": [
       {
         "tableName": "courses",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `courseName` TEXT NOT NULL, `teacher` TEXT NOT NULL, `classroom` TEXT NOT NULL, `dayOfWeek` INTEGER NOT NULL, `startSection` INTEGER NOT NULL, `sectionCount` INTEGER NOT NULL, `weeks` TEXT NOT NULL, `weekExpression` TEXT NOT NULL, `scheduleId` INTEGER NOT NULL, `credit` REAL NOT NULL, `courseCode` TEXT NOT NULL, `note` TEXT NOT NULL, `color` TEXT NOT NULL, `reminderEnabled` INTEGER NOT NULL, `reminderMinutes` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `courseType` TEXT, `customStartTime` TEXT, `customEndTime` TEXT, `creditProvided` INTEGER, `importedColor` TEXT, FOREIGN KEY(`scheduleId`) REFERENCES `schedules`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `courseName` TEXT NOT NULL, `teacher` TEXT NOT NULL, `classroom` TEXT NOT NULL, `dayOfWeek` INTEGER NOT NULL, `startSection` INTEGER NOT NULL, `sectionCount` INTEGER NOT NULL, `weeks` TEXT NOT NULL, `weekExpression` TEXT NOT NULL, `scheduleId` INTEGER NOT NULL, `credit` REAL NOT NULL, `courseCode` TEXT NOT NULL, `note` TEXT NOT NULL, `color` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `courseType` TEXT, `customStartTime` TEXT, `customEndTime` TEXT, `creditProvided` INTEGER, `importedColor` TEXT, FOREIGN KEY(`scheduleId`) REFERENCES `schedules`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "id",
@@ -93,18 +93,6 @@
             "notNull": true
           },
           {
-            "fieldPath": "reminderEnabled",
-            "columnName": "reminderEnabled",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "reminderMinutes",
-            "columnName": "reminderMinutes",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
             "fieldPath": "createdAt",
             "columnName": "createdAt",
             "affinity": "INTEGER",
@@ -119,32 +107,27 @@
           {
             "fieldPath": "courseType",
             "columnName": "courseType",
-            "affinity": "TEXT",
-            "notNull": false
+            "affinity": "TEXT"
           },
           {
             "fieldPath": "customStartTime",
             "columnName": "customStartTime",
-            "affinity": "TEXT",
-            "notNull": false
+            "affinity": "TEXT"
           },
           {
             "fieldPath": "customEndTime",
             "columnName": "customEndTime",
-            "affinity": "TEXT",
-            "notNull": false
+            "affinity": "TEXT"
           },
           {
             "fieldPath": "creditProvided",
             "columnName": "creditProvided",
-            "affinity": "INTEGER",
-            "notNull": false
+            "affinity": "INTEGER"
           },
           {
             "fieldPath": "importedColor",
             "columnName": "importedColor",
-            "affinity": "TEXT",
-            "notNull": false
+            "affinity": "TEXT"
           }
         ],
         "primaryKey": {
@@ -247,125 +230,6 @@
             "orders": [],
             "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_class_times_configName_sectionNumber` ON `${TABLE_NAME}` (`configName`, `sectionNumber`)"
           }
-        ],
-        "foreignKeys": []
-      },
-      {
-        "tableName": "reminders",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `courseId` INTEGER NOT NULL, `minutesBefore` INTEGER NOT NULL, `isEnabled` INTEGER NOT NULL, `weekNumber` INTEGER NOT NULL, `dayOfWeek` INTEGER NOT NULL, `triggerTime` INTEGER NOT NULL, `workRequestId` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, FOREIGN KEY(`courseId`) REFERENCES `courses`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
-        "fields": [
-          {
-            "fieldPath": "id",
-            "columnName": "id",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "courseId",
-            "columnName": "courseId",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "minutesBefore",
-            "columnName": "minutesBefore",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "isEnabled",
-            "columnName": "isEnabled",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "weekNumber",
-            "columnName": "weekNumber",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "dayOfWeek",
-            "columnName": "dayOfWeek",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "triggerTime",
-            "columnName": "triggerTime",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "workRequestId",
-            "columnName": "workRequestId",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "createdAt",
-            "columnName": "createdAt",
-            "affinity": "INTEGER",
-            "notNull": true
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": true,
-          "columnNames": [
-            "id"
-          ]
-        },
-        "indices": [
-          {
-            "name": "index_reminders_courseId",
-            "unique": false,
-            "columnNames": [
-              "courseId"
-            ],
-            "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_reminders_courseId` ON `${TABLE_NAME}` (`courseId`)"
-          },
-          {
-            "name": "index_reminders_courseId_isEnabled",
-            "unique": false,
-            "columnNames": [
-              "courseId",
-              "isEnabled"
-            ],
-            "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_reminders_courseId_isEnabled` ON `${TABLE_NAME}` (`courseId`, `isEnabled`)"
-          },
-          {
-            "name": "index_reminders_triggerTime",
-            "unique": false,
-            "columnNames": [
-              "triggerTime"
-            ],
-            "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_reminders_triggerTime` ON `${TABLE_NAME}` (`triggerTime`)"
-          },
-          {
-            "name": "index_reminders_dayOfWeek",
-            "unique": false,
-            "columnNames": [
-              "dayOfWeek"
-            ],
-            "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_reminders_dayOfWeek` ON `${TABLE_NAME}` (`dayOfWeek`)"
-          }
-        ],
-        "foreignKeys": [
-          {
-            "table": "courses",
-            "onDelete": "CASCADE",
-            "onUpdate": "NO ACTION",
-            "columns": [
-              "courseId"
-            ],
-            "referencedColumns": [
-              "id"
-            ]
-          }
         ]
       },
       {
@@ -435,8 +299,7 @@
           {
             "fieldPath": "datedTimeSlotsJson",
             "columnName": "datedTimeSlotsJson",
-            "affinity": "TEXT",
-            "notNull": false
+            "affinity": "TEXT"
           }
         ],
         "primaryKey": {
@@ -455,148 +318,7 @@
             "orders": [],
             "createSql": "CREATE INDEX IF NOT EXISTS `index_schedules_isCurrent` ON `${TABLE_NAME}` (`isCurrent`)"
           }
-        ],
-        "foreignKeys": []
-      },
-      {
-        "tableName": "schools",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `shortName` TEXT NOT NULL, `province` TEXT NOT NULL, `systemType` TEXT NOT NULL, `loginUrl` TEXT NOT NULL, `scheduleUrl` TEXT NOT NULL, `scheduleMethod` TEXT NOT NULL, `scheduleParams` TEXT NOT NULL, `dataFormat` TEXT NOT NULL, `needCsrfToken` INTEGER NOT NULL, `csrfTokenName` TEXT NOT NULL, `jsonMapping` TEXT NOT NULL, `description` TEXT NOT NULL, `tips` TEXT NOT NULL, `isEnabled` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `defaultSemesterStartDate` TEXT, `fallSemesterStartDate` TEXT, `springSemesterStartDate` TEXT, `extractorClass` TEXT, PRIMARY KEY(`id`))",
-        "fields": [
-          {
-            "fieldPath": "id",
-            "columnName": "id",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "name",
-            "columnName": "name",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "shortName",
-            "columnName": "shortName",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "province",
-            "columnName": "province",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "systemType",
-            "columnName": "systemType",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "loginUrl",
-            "columnName": "loginUrl",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "scheduleUrl",
-            "columnName": "scheduleUrl",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "scheduleMethod",
-            "columnName": "scheduleMethod",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "scheduleParams",
-            "columnName": "scheduleParams",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "dataFormat",
-            "columnName": "dataFormat",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "needCsrfToken",
-            "columnName": "needCsrfToken",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "csrfTokenName",
-            "columnName": "csrfTokenName",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "jsonMapping",
-            "columnName": "jsonMapping",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "description",
-            "columnName": "description",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "tips",
-            "columnName": "tips",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "isEnabled",
-            "columnName": "isEnabled",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "createdAt",
-            "columnName": "createdAt",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "defaultSemesterStartDate",
-            "columnName": "defaultSemesterStartDate",
-            "affinity": "TEXT",
-            "notNull": false
-          },
-          {
-            "fieldPath": "fallSemesterStartDate",
-            "columnName": "fallSemesterStartDate",
-            "affinity": "TEXT",
-            "notNull": false
-          },
-          {
-            "fieldPath": "springSemesterStartDate",
-            "columnName": "springSemesterStartDate",
-            "affinity": "TEXT",
-            "notNull": false
-          },
-          {
-            "fieldPath": "extractorClass",
-            "columnName": "extractorClass",
-            "affinity": "TEXT",
-            "notNull": false
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": false,
-          "columnNames": [
-            "id"
-          ]
-        },
-        "indices": [],
-        "foreignKeys": []
+        ]
       },
       {
         "tableName": "course_adjustments",
@@ -781,14 +503,12 @@
           {
             "fieldPath": "dayOfWeek",
             "columnName": "dayOfWeek",
-            "affinity": "INTEGER",
-            "notNull": false
+            "affinity": "INTEGER"
           },
           {
             "fieldPath": "startSection",
             "columnName": "startSection",
-            "affinity": "INTEGER",
-            "notNull": false
+            "affinity": "INTEGER"
           },
           {
             "fieldPath": "sectionCount",
@@ -875,136 +595,11 @@
             ]
           }
         ]
-      },
-      {
-        "tableName": "auto_update_logs",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `timestamp` INTEGER NOT NULL, `triggerEvent` TEXT NOT NULL, `result` TEXT NOT NULL, `successMessage` TEXT, `failureReason` TEXT, `scheduleId` INTEGER, `durationMs` INTEGER NOT NULL)",
-        "fields": [
-          {
-            "fieldPath": "id",
-            "columnName": "id",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "timestamp",
-            "columnName": "timestamp",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "triggerEvent",
-            "columnName": "triggerEvent",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "result",
-            "columnName": "result",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "successMessage",
-            "columnName": "successMessage",
-            "affinity": "TEXT",
-            "notNull": false
-          },
-          {
-            "fieldPath": "failureReason",
-            "columnName": "failureReason",
-            "affinity": "TEXT",
-            "notNull": false
-          },
-          {
-            "fieldPath": "scheduleId",
-            "columnName": "scheduleId",
-            "affinity": "INTEGER",
-            "notNull": false
-          },
-          {
-            "fieldPath": "durationMs",
-            "columnName": "durationMs",
-            "affinity": "INTEGER",
-            "notNull": true
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": true,
-          "columnNames": [
-            "id"
-          ]
-        },
-        "indices": [],
-        "foreignKeys": []
-      },
-      {
-        "tableName": "auto_login_logs",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `timestamp` INTEGER NOT NULL, `resultCode` TEXT NOT NULL, `resultMessage` TEXT NOT NULL, `username` TEXT, `durationMs` INTEGER NOT NULL, `success` INTEGER NOT NULL, `remark` TEXT)",
-        "fields": [
-          {
-            "fieldPath": "id",
-            "columnName": "id",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "timestamp",
-            "columnName": "timestamp",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "resultCode",
-            "columnName": "resultCode",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "resultMessage",
-            "columnName": "resultMessage",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "username",
-            "columnName": "username",
-            "affinity": "TEXT",
-            "notNull": false
-          },
-          {
-            "fieldPath": "durationMs",
-            "columnName": "durationMs",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "success",
-            "columnName": "success",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "remark",
-            "columnName": "remark",
-            "affinity": "TEXT",
-            "notNull": false
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": true,
-          "columnNames": [
-            "id"
-          ]
-        },
-        "indices": [],
-        "foreignKeys": []
       }
     ],
-    "views": [],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'ace8170107e2785eb9a3e3a1c6e81440')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '4c86aba815a48b6b9fb11441c2553e44')"
     ]
   }
 }

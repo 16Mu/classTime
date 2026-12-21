@@ -54,8 +54,6 @@ fun ReminderSettingsScreen(
     val defaultReminderMinutes by viewModel.defaultReminderMinutes.collectAsState()
     val headsUpNotificationEnabled by viewModel.headsUpNotificationEnabled.collectAsState()
     val permissionStates by viewModel.permissionStates.collectAsState()
-    val liveEnabled by viewModel.liveEnabled.collectAsState()
-    val showLivePermissionDialog by viewModel.showLivePermissionDialog.collectAsState()
     val showMinutesSelector by viewModel.showMinutesSelector.collectAsState()
     val showReminderTestDialog by viewModel.showReminderTestDialog.collectAsState()
     val haptic = LocalHapticFeedback.current
@@ -152,21 +150,11 @@ fun ReminderSettingsScreen(
                                     }
                                 )
 
-                                if (android.os.Build.VERSION.SDK_INT >= 36) {
-                                    ReminderSettingsSwitchItem(
-                                        icon = Icons.Default.Timelapse,
-                                        title = "实时通知",
-                                        subtitle = "课前及上课期间显示倒计时",
-                                        checked = liveEnabled,
-                                        onCheckedChange = viewModel::updateLiveEnabled
-                                    )
-                                }
-
                                 // 悬浮通知
                                 ReminderSettingsSwitchItem(
                                     icon = Icons.Default.NotificationsActive,
                                     title = "普通横幅通知",
-                                    subtitle = if (liveEnabled) "开启后切换为普通横幅" else "在课前弹出横幅",
+                                    subtitle = "普通提醒显示为横幅",
                                     checked = headsUpNotificationEnabled,
                                     onCheckedChange = {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -245,17 +233,6 @@ fun ReminderSettingsScreen(
                                     .fillMaxWidth()
                                     .padding(vertical = 4.dp)
                             ) {
-                                // 查看所有提醒
-                                ReminderSettingsItem(
-                                    icon = Icons.Default.Checklist,
-                                    title = "查看所有提醒",
-                                    subtitle = "管理已创建的课程提醒",
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        navController.navigate(Screen.ReminderManagement.route)
-                                    }
-                                )
-
                                 // 提醒测试
                                 ReminderSettingsItem(
                                     icon = Icons.Default.BugReport,
@@ -275,21 +252,6 @@ fun ReminderSettingsScreen(
     }
 
     // ==================== 对话框 ====================
-
-    if (showLivePermissionDialog) {
-        AppGlassAlertDialog(
-            onDismissRequest = viewModel::hideLivePermissionDialog,
-            title = { Text("设置实时通知权限") },
-            text = { Text("请在系统通知设置中开启实时通知和横幅通知。OPPO 等系统需要同时开启这两项。") },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.hideLivePermissionDialog()
-                    navController.navigate(Screen.PermissionTutorial.createRoute(PermissionType.LIVE_NOTIFICATION.name))
-                }) { Text("设置权限") }
-            },
-            dismissButton = { TextButton(onClick = viewModel::hideLivePermissionDialog) { Text("稍后") } }
-        )
-    }
 
     // 提前时间选择器对话框
     if (showMinutesSelector) {

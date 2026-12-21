@@ -35,7 +35,7 @@ internal object TimetableJson {
             val root = JsonParser.parseString(body)
             if (root.isJsonArray) return TimetableTransfer(courses = courses(root))
             val data = root.obj("课表")
-            data.text("format")?.let { require(it == "classtime-1") { "不支持此课表格式：$it" } }
+            data.text("format")?.let { require(it in TimetableTransfer.SUPPORTED_FORMATS) { "不支持此课表格式：$it" } }
             TimetableTransfer(
                 courses = courses(data.value("courses") ?: error("缺少 courses 课程列表")),
                 schedule = data.child("schedule")?.let(::schedule),
@@ -96,8 +96,7 @@ internal object TimetableJson {
                 exam.text("location"), exam.text("seat"), exam.text("note"), exam.boolean("reminderEnabled"),
                 exam.number("reminderDays", range = 0..30))
         }
-        val extras = TransferExtras(extra.text("courseCode"), extra.text("note"), extra.boolean("reminderEnabled"),
-            extra.number("reminderMinutes", range = 0..1440), adjustments, exams)
+        val extras = TransferExtras(extra.text("courseCode"), extra.text("note"), adjustments, exams)
         return TransferCourse(name, weeks, basicSlot, details.takeUnless { it == TransferDetails() }, color,
             extras.takeUnless { it == TransferExtras() })
     }

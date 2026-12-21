@@ -1,5 +1,6 @@
 package com.wind.ggbond.classtime.data.repository
 
+import com.wind.ggbond.classtime.domain.notification.CourseNotificationPolicy
 import kotlinx.coroutines.flow.Flow
 
 interface SettingsRepository {
@@ -27,6 +28,9 @@ interface SettingsRepository {
     suspend fun isHeadsUpNotificationEnabled(): Boolean
     suspend fun setHeadsUpNotificationEnabled(enabled: Boolean)
     fun observeHeadsUpNotificationEnabled(): Flow<Boolean>
+
+    suspend fun getCourseNotificationPolicy(): CourseNotificationPolicy
+    fun observeCourseNotificationPolicy(): Flow<CourseNotificationPolicy>
 
     // ==================== 显示模式 ====================
 
