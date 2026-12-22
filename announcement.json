@@ -1,1 +1,16 @@
-{"announcements": [{"id": "2", "title": "课程表 v1.2.3 更新", "content": "## 课程表 v1.2.3 更新\n\n### ✨ 功能优化\n\n**课程卡片高度计算优化**\n- 智能适配不同节数的课程卡片\n- 更好地展示课程信息，提升视觉体验\n\n**学期总周数自定义功能增强**\n- 课表编辑界面支持完整的自定义周数输入\n- 包含数字步进器、手动输入和快速选择\n- 满足各种学期需求（支持1-30周）\n\n**性能优化**\n- 优化部分界面渲染性能\n- 提升应用流畅度\n\n### 🔧 问题修复\n\n- 修复已知问题\n\n---\n感谢您使用课程表应用！", "type": "normal", "priority": 10, "publishTime": "2026-04-13", "expireTime": "", "targetVersionMin": "1.0.0", "targetVersionMax": "", "url": ""}]}
+{
+  "announcements": [
+    {
+      "id": "3",
+      "title": "全新一代「时课 v0.1.0」已发布",
+      "content": "## 全新一代「时课 v0.1.0」现已上线\n\n本次全新版本带来毛玻璃/磨砂玻璃/液态玻璃材质、课表外观深度自定义、拖拽排课、AI 与面对面传课表、拾光 286+ 高校最新教务适配以及全面优化的桌面小组件与实时通知。\n\n### 迁移说明\n- 新版本为全新独立安装包，安装后与旧版互不覆盖、不会丢失旧课表数据。\n- 建议先在当前版本导出课表（JSON），再点击下方链接下载安装新版并导入即可。",
+      "type": "important",
+      "priority": 20,
+      "publishTime": "2026-12-22",
+      "expireTime": "",
+      "targetVersionMin": "1.0.0",
+      "targetVersionMax": "1.9.9",
+      "url": "https://gitee.com/ggbondpy/classTime/releases/tag/v0.1.0"
+    }
+  ]
+}

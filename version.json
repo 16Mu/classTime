@@ -1,1 +1,9 @@
-{"latestVersion": "1.2.3", "latestVersionCode": 39, "downloadUrl": "https://gitee.com/ggbondpy/classTime/releases/download/v1.2.3/app-release.apk", "updateLog": "## v1.2.3 更新内容\n\n### ✨ 功能优化\n\n**课程卡片高度计算优化**\n- 智能适配不同节数的课程卡片\n- 更好地展示课程信息，提升视觉体验\n\n**学期总周数自定义功能增强**\n- 课表编辑界面支持完整的自定义周数输入\n- 包含数字步进器、手动输入和快速选择\n- 满足各种学期需求（支持1-30周）\n\n**性能优化**\n- 优化部分界面渲染性能\n- 提升应用流畅度\n\n### 🔧 问题修复\n\n- 修复已知问题", "forceUpdate": false, "minSupportVersion": "1.0.0", "publishTime": "2026-04-13"}
+{
+  "latestVersion": "2.0.0-v0.1.0",
+  "latestVersionCode": 40,
+  "downloadUrl": "https://gitee.com/ggbondpy/classTime/releases/download/v0.1.0/classtime-0.1.0.261222-j7ai.apk",
+  "updateLog": "## 全新一代「时课 v0.1.0」已发布（2026-12-22）\n\n### ⚠️ 升级与数据迁移说明\n- 新版本为**全新独立安装包**，点击下载安装后会作为新应用独立安装，**不会覆盖当前旧版，也不会丢失旧课表数据**。\n- 建议先在当前旧版中将课表导出为 JSON 文件，再下载安装新版「时课」并直接导入课表；确认数据完整后再卸载旧版即可。\n\n### ✨ 主要新特性\n- 新增 **AI 解析导入**、**面对面互传**与**面对面扫一扫**传课表\n- 新增**毛玻璃 / 磨砂玻璃 / 液态玻璃**三档材质与悬浮胶囊底栏，全面优化深浅色与壁纸体验\n- 新增**课表外观深度自定义**（字段开关排序、字体/间距/内边距/圆角/网格线等）\n- 新增**长按拖动改期**与**拖动控制点调时长/宽度**，新增今日课表与显示周末\n- 接入最新**拾光 286+ 高校教务适配**，重构批量添加课程与教务自动同步\n- 修复实时通知生效问题、桌面小组件快捷创建问题并全面优化小组件排版",
+  "forceUpdate": false,
+  "minSupportVersion": "1.0.0",
+  "publishTime": "2026-12-22"
+}

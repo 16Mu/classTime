@@ -2,11 +2,11 @@
 
 ## 版本与更新通道
 
-0.x 是预览版本；Gitee Release 标题、更新说明和应用内更新弹窗都按预览版本编写。从 `1.0.0` 起再使用正式发行说明。首个新应用 tag 使用 `v0.1`，应用 `versionName` 按每次打包的北京时间生成：`0.1.0.yyMMdd-xxxx`。`xxxx` 为四位小写字母或数字，每次打包重新生成；它不参与升级排序。
+0.x 是预览版本；Gitee Release 标题、更新说明和应用内更新弹窗都按预览版本编写。从 `1.0.0` 起再使用正式发行说明。首个新应用 tag 使用 `v0.1.0`，应用 `versionName` 按每次打包的北京时间生成：`0.1.0.yyMMdd-xxxx`。`xxxx` 为四位小写字母或数字，每次打包重新生成；它不参与升级排序。
 
 新应用包名是 `com.wind_ggbd.classtime`，Debug 包名追加 `.debug`。`versionCode` 由根目录 `release-version.properties` 管理，首个版本为 `1`；每次发布新版本时递增一次，重复构建同一版本时保持不变。
 
-旧应用继续读取 Gitee 根目录 `version.json`。新应用只读取 Gitee 根目录 `version-v0.json`，并要求元数据的 `applicationId` 与新应用包名一致，下载地址必须指向该仓库的 Gitee Release。打包任务同时把 `version-v0.json` 写入项目根目录和 `app/build/distributions/<tag>/`；后者应作为 Gitee Release 附件。同步根目录元数据时不要覆盖旧 `version.json`。
+旧版 1.x 应用继续读取 Gitee 根目录 `version.json`（及 `announcement.json`），用于向 `1.0.0`–`1.2.3` 老用户发布向新独立版本迁移的提示与下载链接（打包脚本不会自动改写 `version.json`）。新应用只读取 Gitee 根目录 `version-v0.json`，并要求元数据的 `applicationId` 与新应用包名一致，下载地址必须指向该仓库的 Gitee Release。打包任务同时把 `version-v0.json` 写入项目根目录和 `app/build/distributions/<tag>/`；后者应作为 Gitee Release 附件。
 
 ## 打包
 
@@ -16,7 +16,7 @@ Windows 使用唯一打包入口：
 powershell -ExecutionPolicy Bypass -File .\scripts\package-release.ps1
 ```
 
-脚本使用 VSM 按项目版本配置选择的 Java 与 Gradle，运行 `packageClasstimeRelease` 并关闭配置缓存，使日期、随机后缀、应用内版本、导出元数据、`build-time.txt` 和更新清单在本次构建中共用同一份构建信息。APK 与 `version-v0.json` 输出到 `app/build/distributions/v0.1/`。修改 `releaseTag` 参数时，标签必须符合 `v0.1` 或 `v0.1.1` 形式。
+脚本使用 VSM 按项目版本配置选择的 Java 与 Gradle，运行 `packageClasstimeRelease` 并关闭配置缓存，使日期、随机后缀、应用内版本、导出元数据、`build-time.txt` 和更新清单在本次构建中共用同一份构建信息。APK 与 `version-v0.json` 输出到 `app/build/distributions/<tag>/`（默认 `v0.1.0`）。修改 `releaseTag` 参数时，标签必须符合 `v0.1.0` 或 `v0.1.1` 形式。
 
 Gitee Release APK 文件名为 `classtime-<versionName>.apk`，更新地址沿用仓库当前格式：`https://gitee.com/ggbondpy/classTime/releases/download/<tag>/<apk>`。更新清单包含 APK SHA-256，应用下载器会校验清单包名、Gitee 地址、APK 包名、签名与摘要。
 
