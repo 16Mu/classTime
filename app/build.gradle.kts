@@ -204,16 +204,19 @@ androidComponents.onVariants { variant ->
 
 tasks.register("packageClasstimeRelease") {
     group = "distribution"
-    description = "构建并整理时课 v0.1 预览版本签名包和 Gitee 更新信息。"
+    description = "构建并整理时课 0.x 预览版本签名包和 Gitee 更新信息。"
     notCompatibleWithConfigurationCache("每次打包都必须重新生成日期和随机后缀。")
     dependsOn("assembleRelease")
     doLast {
         val apk = layout.buildDirectory.file("outputs/apk/release/app-release.apk").get().asFile
         check(apk.isFile) { "未生成 Release APK：${apk.absolutePath}" }
-        val releaseTag = providers.gradleProperty("releaseTag").orElse("v0.1").get()
+        val releaseTag = providers.gradleProperty("releaseTag").orElse("v0.1.0").get()
         require(releaseTag.matches(Regex("v\\d+\\.\\d+(?:\\.\\d+)?"))) {
-            "releaseTag 必须是版本标签，例如 v0.1"
+            "releaseTag 必须是版本标签，例如 v0.1.0"
         }
+        val releaseUpdateLog = providers.gradleProperty("releaseUpdateLog")
+            .orElse("时课 $releaseTag 预览版本")
+            .get()
         val apkName = "classtime-$buildVersionName.apk"
         val releaseDirectory = layout.buildDirectory.dir("distributions/$releaseTag").get().asFile
             .apply { mkdirs() }
@@ -225,7 +228,7 @@ tasks.register("packageClasstimeRelease") {
             "latestVersion" to buildVersionName,
             "latestVersionCode" to releaseVersionCode,
             "downloadUrl" to "https://gitee.com/ggbondpy/classTime/releases/download/$releaseTag/$apkName",
-            "updateLog" to "时课 v0.1 预览版本",
+            "updateLog" to releaseUpdateLog,
             "forceUpdate" to false,
             "minSupportVersion" to "0.1.0",
             "publishTime" to buildTimeText,

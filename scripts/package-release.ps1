@@ -1,6 +1,6 @@
 ﻿param(
     [ValidatePattern('^v\d+\.\d+(?:\.\d+)?$')]
-    [string]$ReleaseTag = 'v0.1'
+    [string]$ReleaseTag = 'v0.1.0'
 )
 
 $ErrorActionPreference = 'Stop'
