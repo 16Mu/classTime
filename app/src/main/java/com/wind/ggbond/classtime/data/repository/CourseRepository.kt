@@ -3,7 +3,6 @@ package com.wind.ggbond.classtime.data.repository
 import android.content.Context
 import com.wind.ggbond.classtime.data.local.dao.CourseDao
 import com.wind.ggbond.classtime.data.local.entity.Course
-import com.wind.ggbond.classtime.util.AppLogger
 import com.wind.ggbond.classtime.util.CourseColorPalette
 import com.wind.ggbond.classtime.widget.WidgetRefreshHelper
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -67,8 +66,8 @@ class CourseRepository @Inject constructor(
     }
     
     suspend fun deleteCourse(course: Course) {
+        // 外键在同一条删除语句中清理考试和调课。提交后的刷新与重排由 TimetableChangeObserver 负责。
         courseDao.deleteCourse(course)
-        notifyWidgetRefresh()
     }
     
     suspend fun deleteCourseById(courseId: Long) {
@@ -81,6 +80,23 @@ class CourseRepository @Inject constructor(
         notifyWidgetRefresh()
     }
     
+    /**
+     * 删除某课程在指定周的课次，同时在同一事务内清理相关的调课记录。
+     * 调课记录的 originalWeekNumber 或 newWeekNumber 命中该周时都视为依赖该课次。
+     */
+    suspend fun deleteCourseAndRemoveWeekAdjustments(course: Course, weekNumber: Int) {
+        courseDao.deleteCourseAndAdjustmentsForWeek(course, weekNumber)
+        notifyWidgetRefresh()
+    }
+
+    /**
+     * 仅从某课程中移除指定周，同时在同一事务内清理相关的调课记录。
+     */
+    suspend fun updateCourseAndRemoveWeekAdjustments(course: Course, weekNumber: Int) {
+        courseDao.updateCourseAndAdjustmentsForWeek(course.copy(updatedAt = System.currentTimeMillis()), weekNumber)
+        notifyWidgetRefresh()
+    }
+
     /**
      * 通知桌面小组件刷新数据
      * 仅在有活跃 Widget 时触发，避免不必要的开销
@@ -220,75 +236,6 @@ class CourseRepository @Inject constructor(
             notifyWidgetRefresh()
         }
         
-        return updatedCount
-    }
-    
-    /**
-     * ✅ 新增：批量开启所有课程的提醒
-     * 
-     * @param scheduleId 课表ID
-     * @param defaultReminderMinutes 默认提醒时间（分钟）
-     * @return 更新的课程数量
-     */
-    private suspend fun fetchCoursesWithRetry(scheduleId: Long, maxRetries: Int = 3): List<Course> {
-        var courses: List<Course> = emptyList()
-        var retryCount = 0
-
-        while (courses.isEmpty() && retryCount < maxRetries) {
-            courses = try {
-                getAllCoursesBySchedule(scheduleId).first()
-            } catch (e: Exception) {
-                AppLogger.w("CourseRepository", "获取课程数据失败，重试 ${retryCount + 1}/$maxRetries")
-                emptyList()
-            }
-
-            if (courses.isEmpty()) {
-                retryCount++
-                if (retryCount < maxRetries) {
-                    kotlinx.coroutines.delay(100)
-                }
-            }
-        }
-
-        if (courses.isEmpty()) {
-            AppLogger.w("CourseRepository", "经过 $maxRetries 次重试后仍无法获取课程数据，scheduleId: $scheduleId")
-        }
-        return courses
-    }
-
-    suspend fun enableAllCoursesReminder(scheduleId: Long, defaultReminderMinutes: Int): Int {
-        val courses = fetchCoursesWithRetry(scheduleId)
-        if (courses.isEmpty()) return 0
-
-        AppLogger.d("CourseRepository", "成功获取到 ${courses.size} 门课程，开始批量开启提醒")
-
-        courseDao.updateReminderBySchedule(
-            scheduleId = scheduleId,
-            enabled = true,
-            minutes = defaultReminderMinutes,
-            updatedAt = System.currentTimeMillis()
-        )
-        notifyWidgetRefresh()
-
-        AppLogger.d("CourseRepository", "批量开启提醒完成")
-        return courses.size
-    }
-
-    suspend fun disableAllCoursesReminder(scheduleId: Long): Int {
-        val courses = fetchCoursesWithRetry(scheduleId)
-        if (courses.isEmpty()) return 0
-
-        AppLogger.d("CourseRepository", "成功获取到 ${courses.size} 门课程，开始批量关闭提醒")
-
-        val updatedCount = courseDao.updateReminderBySchedule(
-            scheduleId = scheduleId,
-            enabled = false,
-            minutes = 0,
-            updatedAt = System.currentTimeMillis()
-        )
-        if (updatedCount > 0) notifyWidgetRefresh()
-
-        AppLogger.d("CourseRepository", "批量关闭提醒完成，共更新 $updatedCount 门课程")
         return updatedCount
     }
 }

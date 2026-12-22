@@ -43,27 +43,10 @@ END:VCALENDAR"""
     }
 
     @Test
-    fun `detectFormat - should detect CSV format`() {
-        val content = """"# 课程表导出数据"
-序号,课程名称,教师,教室,星期,节次
-1,"高等数学","张三","教A101","周一","第1-2节"
-"""
-        val result = importUseCase.detectFormat(content)
-        assertEquals(FormatDetector.DetectedFormat.CSV, result.format)
-    }
-
-    @Test
     fun `detectFormat - should detect HTML format`() {
         val content = """<!DOCTYPE html><html><head><title>课程表</title></head><body></body></html>"""
         val result = importUseCase.detectFormat(content)
         assertEquals(FormatDetector.DetectedFormat.HTML, result.format)
-    }
-
-    @Test
-    fun `detectFormat - should detect EXCEL by extension`() {
-        val content = "binary content"
-        val result = importUseCase.detectFormat(content, "schedule.xlsx")
-        assertEquals(FormatDetector.DetectedFormat.EXCEL, result.format)
     }
 
     @Test
@@ -127,6 +110,24 @@ END:VCALENDAR"""
     }
 
     @Test
+    fun `parseJsonToParsedCourses - should resolve weeks from expression when week list is omitted`() {
+        val json = """[
+            {
+                "courseName": "线性代数",
+                "dayOfWeek": 2,
+                "startSection": 3,
+                "sectionCount": 2,
+                "weekExpression": "1-12周"
+            }
+        ]"""
+
+        val result = importUseCase.parseJsonToParsedCourses(json)
+
+        assertEquals(1, result.courses.size)
+        assertEquals((1..12).toList(), result.courses.single().weeks)
+    }
+
+    @Test
     fun `parseJsonToParsedCourses - should filter invalid courses`() {
         val json = """[
             {
@@ -161,6 +162,23 @@ END:VCALENDAR"""
         val result = importUseCase.parseJsonToParsedCourses(json)
         assertEquals(1, result.courses.size)
         assertEquals("有效课程", result.courses[0].courseName)
+    }
+
+    @Test
+    fun `缺省字段保留课程默认值并可转换入库`() {
+        val result = importUseCase.parseJsonToParsedCourses("""{
+            "courses": [{"courseName":"测试课程","dayOfWeek":2,"startSection":3,
+                         "weekExpression":"1-3周","teacher":null,"weeks":null}]
+        }""")
+        assertTrue(result.errors.isEmpty())
+        val parsed = result.courses.single()
+        assertEquals("", parsed.teacher)
+        assertEquals("", parsed.classroom)
+        assertEquals(1, parsed.sectionCount)
+        assertEquals(listOf(1, 2, 3), parsed.weeks)
+        val converted = importUseCase.convertParsedCoursesToCourses(result.courses, 1)
+        assertEquals(1, converted.validCount)
+        assertEquals("", converted.courses.single().courseCode)
     }
 
     @Test
@@ -287,7 +305,7 @@ END:VCALENDAR"""
     }
 
     @Test
-    fun `resolveWeeksForCourse - should default to 1-16 when both empty`() {
+    fun `resolveWeeksForCourse - should leave weeks empty when both inputs are empty`() {
         every { importParser.parseWeeks(any()) } returns emptyList()
 
         val parsed = ParsedCourse(
@@ -299,7 +317,7 @@ END:VCALENDAR"""
             weeks = emptyList()
         )
         val (weeks, _) = importUseCase.resolveWeeksForCourse(parsed)
-        assertEquals((1..16).toList(), weeks)
+        assertTrue(weeks.isEmpty())
     }
 
     @Test
@@ -309,8 +327,8 @@ END:VCALENDAR"""
     }
 
     @Test
-    fun `parseWeekExpression - should return 1-16 for empty expression`() {
+    fun `parseWeekExpression - should return empty list for empty expression`() {
         val result = importUseCase.parseWeekExpression("")
-        assertEquals((1..16).toList(), result)
+        assertTrue(result.isEmpty())
     }
 }

@@ -3,15 +3,27 @@ package com.wind.ggbond.classtime.service.helper
 import com.wind.ggbond.classtime.data.local.entity.ClassTime
 import com.wind.ggbond.classtime.data.local.entity.Course
 import com.wind.ggbond.classtime.data.local.entity.Schedule
+import com.wind.ggbond.classtime.domain.transfer.TimetableTimes
+import com.wind.ggbond.classtime.util.CourseDisplayFormatter
+import com.wind.ggbond.classtime.util.DateUtils
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/** 导出结果：内容 + 因缺少作息时间而未能写出的课程名。 */
+data class ExportContent(val content: String, val skippedCourses: List<String> = emptyList())
+
 @Singleton
 class ExportFormatter @Inject constructor() {
+
+    private companion object {
+        /** RFC 5545 折行上限（字节），续行前缀占用 1 字节。 */
+        const val ICS_LINE_LIMIT = 75
+    }
 
     fun formatIcsDateTime(dateTime: LocalDateTime): String {
         val instant = dateTime.atZone(ZoneId.systemDefault()).toInstant()
@@ -24,93 +36,170 @@ class ExportFormatter @Inject constructor() {
         return LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"))
     }
 
-    fun getDayName(dayOfWeek: Int): String {
-        return when (dayOfWeek) {
-            1 -> "周一"
-            2 -> "周二"
-            3 -> "周三"
-            4 -> "周四"
-            5 -> "周五"
-            6 -> "周六"
-            7 -> "周日"
-            else -> "未知"
+    fun getDayName(dayOfWeek: Int): String = DateUtils.getDayOfWeekName(dayOfWeek).ifEmpty { "未知" }
+
+    private fun resolveDisplayTimeRange(
+        course: Course,
+        schedule: Schedule?,
+        classTimes: List<ClassTime>
+    ): String {
+        val slots = if (schedule != null) {
+            val sampleWeek = course.weeks.minOrNull() ?: 1
+            val courseDate = DateUtils.getMondayOfWeek(schedule.startDate, sampleWeek)
+                .plusDays((course.dayOfWeek - 1).toLong())
+            TimetableTimes.forDate(classTimes, TimetableTimes.dated(schedule), courseDate)
+        } else {
+            classTimes.associateBy { it.sectionNumber }
         }
+        val start = TimetableTimes.start(course, slots)
+        val end = TimetableTimes.end(course, slots)
+        return CourseDisplayFormatter.formatClockRange(start, end, " - ")
+            ?: CourseDisplayFormatter.formatSectionRange(course.startSection, course.sectionCount)
     }
 
     fun buildIcsContent(
         courses: List<Course>,
         schedule: Schedule,
         classTimes: List<ClassTime>
-    ): String {
+    ): String = buildIcsReport(courses, schedule, classTimes).content
+
+    /** ICS 导出并回报因缺少作息时间被跳过的课程，避免课程静默消失。 */
+    fun buildIcsReport(
+        courses: List<Course>,
+        schedule: Schedule,
+        classTimes: List<ClassTime>
+    ): ExportContent {
         val sb = StringBuilder()
         val now = LocalDateTime.now()
-        val exportTime = now.format(DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'"))
+        val skipped = linkedSetOf<String>()
+        val periods = TimetableTimes.dated(schedule)
 
         sb.appendLine("BEGIN:VCALENDAR")
         sb.appendLine("VERSION:2.0")
         sb.appendLine("PRODID:-//Course Schedule App//CN")
         sb.appendLine("CALSCALE:GREGORIAN")
         sb.appendLine("METHOD:PUBLISH")
-        sb.appendLine("X-WR-CALNAME:${schedule.name}")
+        sb.appendLine(foldIcsLine("X-WR-CALNAME:${escapeIcs(schedule.name)}"))
         sb.appendLine("X-WR-TIMEZONE:Asia/Shanghai")
         sb.appendLine("X-EXPORT-VERSION:${ExportMeta.CURRENT_EXPORT_VERSION}")
         sb.appendLine("X-APP-VERSION:${ExportMeta.CURRENT_APP_VERSION}")
         sb.appendLine("X-EXPORT-TIME:${now.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))}")
 
         courses.forEach { course ->
-            val classTime = classTimes.find { it.sectionNumber == course.startSection }
-            if (classTime != null) {
-                val endClassTime = classTimes.find {
-                    it.sectionNumber == course.startSection + course.sectionCount - 1
+            course.weeks.forEach { weekNumber ->
+                val monday = DateUtils.getMondayOfWeek(schedule.startDate, weekNumber)
+                val courseDate = monday.plusDays((course.dayOfWeek - 1).toLong())
+                // 与课表界面、提醒使用同一套作息解析：自定义时间优先，其次叠加分日期作息。
+                val slots = TimetableTimes.forDate(classTimes, periods, courseDate)
+                val start = TimetableTimes.start(course, slots)
+                val end = TimetableTimes.end(course, slots)
+                if (start == null || end == null || !end.isAfter(start)) {
+                    skipped += course.courseName
+                    return@forEach
                 }
 
-                course.weeks.forEach { weekNumber ->
-                    val monday = schedule.startDate.plusWeeks((weekNumber - 1).toLong())
-                    val courseDate = monday.plusDays((course.dayOfWeek - 1).toLong())
+                val startDateTime = LocalDateTime.of(courseDate, start)
+                val endDateTime = LocalDateTime.of(courseDate, end)
+                val tail = course.startSection + course.sectionCount - 1
 
-                    val startDateTime = LocalDateTime.of(courseDate, classTime.startTime)
-                    val endDateTime = LocalDateTime.of(
-                        courseDate,
-                        endClassTime?.endTime ?: classTime.endTime
-                    )
+                sb.appendLine("BEGIN:VEVENT")
+                sb.appendLine("UID:${course.id}-${weekNumber}@classtime")
+                sb.appendLine("DTSTAMP:${formatIcsDateTime(now)}")
+                sb.appendLine("DTSTART:${formatIcsDateTime(startDateTime)}")
+                sb.appendLine("DTEND:${formatIcsDateTime(endDateTime)}")
+                sb.appendLine(foldIcsLine("SUMMARY:${escapeIcs(course.courseName)}"))
+                sb.appendLine(foldIcsLine("LOCATION:${escapeIcs(course.classroom)}"))
 
-                    sb.appendLine("BEGIN:VEVENT")
-                    sb.appendLine("UID:${course.id}-$weekNumber@courseschedule.app")
-                    sb.appendLine("DTSTAMP:${formatIcsDateTime(now)}")
-                    sb.appendLine("DTSTART:${formatIcsDateTime(startDateTime)}")
-                    sb.appendLine("DTEND:${formatIcsDateTime(endDateTime)}")
-                    sb.appendLine("SUMMARY:${course.courseName}")
-                    sb.appendLine("LOCATION:${course.classroom}")
-
-                    val description = buildString {
-                        append("教师：${course.teacher}\\n")
-                        append("教室：${course.classroom}\\n")
-                        append("节次：第${course.startSection}-${course.startSection + course.sectionCount - 1}节\\n")
-                        append("学分：${course.credit}\\n")
-                        if (course.note.isNotEmpty()) {
-                            append("备注：${course.note}")
-                        }
-                    }
-                    sb.appendLine("DESCRIPTION:$description")
-
-                    if (course.reminderEnabled) {
-                        sb.appendLine("BEGIN:VALARM")
-                        sb.appendLine("ACTION:DISPLAY")
-                        sb.appendLine("DESCRIPTION:${course.courseName} - ${course.classroom}")
-                        sb.appendLine("TRIGGER:-PT${course.reminderMinutes}M")
-                        sb.appendLine("END:VALARM")
-                    }
-
-                    sb.appendLine("STATUS:CONFIRMED")
-                    sb.appendLine("TRANSP:OPAQUE")
-                    sb.appendLine("END:VEVENT")
-                }
+                val description = buildString {
+                    append("教师：${course.teacher}\n")
+                    append("教室：${course.classroom}\n")
+                    append("节次：第${course.startSection}-$tail 节\n")
+                    val creditText = CourseDisplayFormatter.formatCredit(course.credit, withUnit = false)
+                    if (creditText.isNotEmpty()) append("学分：${creditText}\n")
+                    if (course.note.isNotEmpty()) append("备注：${course.note}")
+                }.trimEnd()
+                sb.appendLine(foldIcsLine("DESCRIPTION:${escapeIcs(description)}"))
+                sb.appendLine("STATUS:CONFIRMED")
+                sb.appendLine("TRANSP:OPAQUE")
+                sb.appendLine("END:VEVENT")
             }
         }
 
         sb.appendLine("END:VCALENDAR")
 
-        return sb.toString()
+        // RFC 5545 要求 CRLF 行结束符；内部统一用 LF 拼接后再整体转换，避免折行与正文混用两种换行。
+        return ExportContent(sb.toString().replace("\n", "\r\n"), skipped.toList())
+    }
+
+    /** RFC 5545 文本转义：反斜杠、分号、逗号与换行。 */
+    internal fun escapeIcs(value: String): String = buildString(value.length) {
+        value.forEach { ch ->
+            when (ch) {
+                '\\' -> append("\\\\")
+                ';' -> append("\\;")
+                ',' -> append("\\,")
+                '\r' -> Unit
+                '\n' -> append("\\n")
+                else -> append(ch)
+            }
+        }
+    }
+
+    /**
+     * 按 RFC 5545 在 75 字节处折行，续行以一个空格开头，且不切断多字节字符。
+     * 同时避免把折行位置落在转义序列中间（例如 `\,` 被拆成 `\` 与 `,`），否则外部日历会读错。
+     */
+    internal fun foldIcsLine(line: String): String {
+        if (line.toByteArray(Charsets.UTF_8).size <= ICS_LINE_LIMIT) return line
+        val out = StringBuilder(line.length + line.length / 32)
+        var current = 0
+        var limit = ICS_LINE_LIMIT
+        var index = 0
+        // 当前物理行已写出的字符，用于判断结尾是否为落单的反斜杠。
+        val segment = StringBuilder()
+        while (index < line.length) {
+            val codePoint = line.codePointAt(index)
+            val text = String(Character.toChars(codePoint))
+            val width = text.toByteArray(Charsets.UTF_8).size
+            if (current + width > limit) {
+                // 若当前行以奇数个反斜杠结尾，说明切在了转义序列中间，退一格再折行。
+                var carry = ""
+                var backslashes = 0
+                for (i in segment.length - 1 downTo 0) {
+                    if (segment[i] != '\\') break
+                    backslashes++
+                }
+                if (backslashes % 2 == 1) {
+                    carry = segment.last().toString()
+                    segment.setLength(segment.length - 1)
+                    out.setLength(out.length - carry.length)
+                }
+                out.append("\n ").append(carry)
+                segment.setLength(0)
+                if (carry.isNotEmpty()) segment.append(carry)
+                current = carry.toByteArray(Charsets.UTF_8).size
+                limit = ICS_LINE_LIMIT - 1
+            }
+            out.append(text)
+            segment.append(text)
+            current += width
+            index += Character.charCount(codePoint)
+        }
+        return out.toString()
+    }
+
+    /** HTML 文本转义，防止课程名等用户数据注入标签。 */
+    internal fun htmlEncode(value: String): String = buildString(value.length) {
+        value.forEach { ch ->
+            when (ch) {
+                '&' -> append("&amp;")
+                '<' -> append("&lt;")
+                '>' -> append("&gt;")
+                '"' -> append("&quot;")
+                '\'' -> append("&#39;")
+                else -> append(ch)
+            }
+        }
     }
 
     fun buildHtmlContent(
@@ -141,7 +230,7 @@ class ExportFormatter @Inject constructor() {
             appendLine("    <meta name='generator' content='课程表 App v${ExportMeta.CURRENT_APP_VERSION}'>")
             appendLine("    <meta name='export-version' content='${ExportMeta.CURRENT_EXPORT_VERSION}'>")
             appendLine("    <meta name='export-time' content='${now.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))}'>")
-            appendLine("    <title>${schedule?.name ?: "我的课程表"}</title>")
+            appendLine("    <title>${htmlEncode(schedule?.name ?: "我的课程表")}</title>")
             appendLine("    <style>")
             appendLine(buildHtmlStyles())
             appendLine("    </style>")
@@ -150,7 +239,7 @@ class ExportFormatter @Inject constructor() {
             appendLine("    <div class='container'>")
 
             appendLine("        <header class='header-card'>")
-            appendLine("            <h1 class='title'>${schedule?.name ?: "我的课程表"}</h1>")
+            appendLine("            <h1 class='title'>${htmlEncode(schedule?.name ?: "我的课程表")}</h1>")
             schedule?.let {
                 appendLine("            <div class='meta-info'>")
                 appendLine("                <span class='meta-item'>")
@@ -216,9 +305,9 @@ class ExportFormatter @Inject constructor() {
                             val course = coursesStartingAtSlot.first()
                             val bgColor = course.color.ifEmpty { courseColorMap[course.courseName] ?: "#FFE0B2" }
                             appendLine("                <div class='grid-cell course-cell' style='background-color: $bgColor; grid-row: span ${course.sectionCount};'>")
-                            appendLine("                    <div class='course-name'>${course.courseName}</div>")
+                            appendLine("                    <div class='course-name'>${htmlEncode(course.courseName)}</div>")
                             if (course.classroom.isNotEmpty()) {
-                                appendLine("                    <div class='course-room'>${course.classroom}</div>")
+                                appendLine("                    <div class='course-room'>${htmlEncode(course.classroom)}</div>")
                             }
                             appendLine("                </div>")
                         } else {
@@ -227,12 +316,13 @@ class ExportFormatter @Inject constructor() {
                             coursesStartingAtSlot.forEach { course ->
                                 val bgColor = course.color.ifEmpty { courseColorMap[course.courseName] ?: "#FFE0B2" }
                                 appendLine("                    <div class='course-item' style='background-color: $bgColor;'>")
-                                appendLine("                        <div class='course-name'>${course.courseName}</div>")
+                                appendLine("                        <div class='course-name'>${htmlEncode(course.courseName)}</div>")
                                 if (course.classroom.isNotEmpty()) {
-                                    appendLine("                        <div class='course-room'>${course.classroom}</div>")
+                                    appendLine("                        <div class='course-room'>${htmlEncode(course.classroom)}</div>")
                                 }
-                                if (course.weekExpression.isNotEmpty()) {
-                                    appendLine("                        <div class='course-weeks-mini'>${course.weekExpression}</div>")
+                                val weeksText = CourseDisplayFormatter.formatCourseWeeks(course.weeks, course.weekExpression)
+                                if (weeksText.isNotEmpty()) {
+                                    appendLine("                        <div class='course-weeks-mini'>${htmlEncode(weeksText)}</div>")
                                 }
                                 appendLine("                    </div>")
                             }
@@ -262,18 +352,12 @@ class ExportFormatter @Inject constructor() {
 
                     dayCourses.forEach { course ->
                         val bgColor = course.color.ifEmpty { courseColorMap[course.courseName] ?: "#FFE0B2" }
-                        val classTime = classTimes.find { it.sectionNumber == course.startSection }
-                        val endClassTime = classTimes.find { it.sectionNumber == course.startSection + course.sectionCount - 1 }
-                        val timeStr = if (classTime != null && endClassTime != null) {
-                            "${classTime.startTime.toString().substring(0, 5)} - ${endClassTime.endTime.toString().substring(0, 5)}"
-                        } else {
-                            "第${course.startSection}-${course.startSection + course.sectionCount - 1}节"
-                        }
+                        val timeStr = resolveDisplayTimeRange(course, schedule, classTimes)
 
                         appendLine("                        <div class='course-card'>")
                         appendLine("                            <div class='course-color-bar' style='background-color: $bgColor;'></div>")
                         appendLine("                            <div class='course-content'>")
-                        appendLine("                                <div class='course-title'>${course.courseName}</div>")
+                        appendLine("                                <div class='course-title'>${htmlEncode(course.courseName)}</div>")
                         appendLine("                                <div class='course-details'>")
                         if (course.teacher.isNotEmpty()) {
                             appendLine("                                    <span class='detail-item'>")
@@ -281,7 +365,7 @@ class ExportFormatter @Inject constructor() {
                             appendLine("                                            <path d='M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2'></path>")
                             appendLine("                                            <circle cx='12' cy='7' r='4'></circle>")
                             appendLine("                                        </svg>")
-                            appendLine("                                        ${course.teacher}")
+                            appendLine("                                        ${htmlEncode(course.teacher)}")
                             appendLine("                                    </span>")
                         }
                         if (course.classroom.isNotEmpty()) {
@@ -290,7 +374,7 @@ class ExportFormatter @Inject constructor() {
                             appendLine("                                            <path d='M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z'></path>")
                             appendLine("                                            <circle cx='12' cy='10' r='3'></circle>")
                             appendLine("                                        </svg>")
-                            appendLine("                                        ${course.classroom}")
+                            appendLine("                                        ${htmlEncode(course.classroom)}")
                             appendLine("                                    </span>")
                         }
                         appendLine("                                    <span class='detail-item'>")
@@ -301,8 +385,9 @@ class ExportFormatter @Inject constructor() {
                         appendLine("                                        $timeStr")
                         appendLine("                                    </span>")
                         appendLine("                                </div>")
-                        if (course.weekExpression.isNotEmpty()) {
-                            appendLine("                                <div class='course-weeks'>${course.weekExpression}</div>")
+                        val weeksText = CourseDisplayFormatter.formatCourseWeeks(course.weeks, course.weekExpression)
+                        if (weeksText.isNotEmpty()) {
+                            appendLine("                                <div class='course-weeks'>${htmlEncode(weeksText)}</div>")
                         }
                         appendLine("                            </div>")
                         appendLine("                        </div>")
@@ -754,13 +839,9 @@ class ExportFormatter @Inject constructor() {
                     appendLine()
 
                     dayCourses.forEach { course ->
-                        val classTime = classTimes.find { it.sectionNumber == course.startSection }
-                        val endClassTime = classTimes.find { it.sectionNumber == course.startSection + course.sectionCount - 1 }
-                        val timeStr = if (classTime != null && endClassTime != null) {
-                            "${classTime.startTime.toString().substring(0, 5)} - ${endClassTime.endTime.toString().substring(0, 5)}"
-                        } else {
-                            "第${course.startSection}-${course.startSection + course.sectionCount - 1}节"
-                        }
+                        val timeStr = resolveDisplayTimeRange(course, schedule, classTimes)
+                        val weeksText = CourseDisplayFormatter.formatCourseWeeks(course.weeks, course.weekExpression)
+                        val creditText = CourseDisplayFormatter.formatCredit(course.credit, withUnit = false)
 
                         appendLine("    ┌────────────────────────────────────────────────────────┐")
                         appendLine("    │  ${course.courseName.take(50).padEnd(54)}│")
@@ -772,11 +853,11 @@ class ExportFormatter @Inject constructor() {
                             appendLine("    │    教室：${course.classroom.take(44).padEnd(46)}│")
                         }
                         appendLine("    │    时间：${timeStr.padEnd(46)}│")
-                        if (course.weekExpression.isNotEmpty()) {
-                            appendLine("    │    周次：${course.weekExpression.take(44).padEnd(46)}│")
+                        if (weeksText.isNotEmpty()) {
+                            appendLine("    │    周次：${weeksText.take(44).padEnd(46)}│")
                         }
-                        if (course.credit > 0) {
-                            appendLine("    │    学分：${course.credit}".padEnd(59) + "│")
+                        if (creditText.isNotEmpty()) {
+                            appendLine("    │    学分：${creditText}".padEnd(59) + "│")
                         }
                         if (course.note.isNotEmpty()) {
                             appendLine("    │    备注：${course.note.take(44).padEnd(46)}│")
@@ -791,57 +872,6 @@ class ExportFormatter @Inject constructor() {
             appendLine("════════════════════════════════════════════════════════════════")
             appendLine("                      由 课程表 App v${ExportMeta.CURRENT_APP_VERSION} 导出")
             appendLine("════════════════════════════════════════════════════════════════")
-        }
-    }
-
-    fun buildCsvContent(
-        courses: List<Course>,
-        schedule: Schedule?,
-        classTimes: List<ClassTime>
-    ): String {
-        return buildString {
-            append("\uFEFF")
-
-            appendLine("课程代码,课程名称,课程性质,学分,授课教师,上课周次,星期,节次,上课地点,备注")
-
-            courses.sortedWith(compareBy({ it.dayOfWeek }, { it.startSection }))
-                .forEach { course ->
-                    val dayName = getDayName(course.dayOfWeek)
-                    val sections = "第${course.startSection}-${course.startSection + course.sectionCount - 1}节"
-                    val weekExpr = course.weekExpression.ifBlank {
-                        if (course.weeks.isNotEmpty()) {
-                            val sorted = course.weeks.sorted()
-                            buildString {
-                                var rs = sorted[0]
-                                var re = sorted[0]
-                                for (i in 1 until sorted.size) {
-                                    if (sorted[i] == re + 1) re = sorted[i]
-                                    else {
-                                        append(if (rs == re) "$rs," else "$rs-$re,")
-                                        rs = sorted[i]; re = sorted[i]
-                                    }
-                                }
-                                append(if (rs == re) "$rs" else "$rs-$re")
-                                append("周")
-                            }
-                        } else ""
-                    }
-
-                    appendLine(
-                        listOf(
-                            course.courseCode,
-                            course.courseName,
-                            "",
-                            if (course.credit > 0) course.credit.toString() else "",
-                            course.teacher,
-                            weekExpr,
-                            dayName,
-                            sections,
-                            course.classroom,
-                            course.note.replace("\n", " ").replace(",", "，")
-                        ).joinToString(",") { "\"${it.replace("\"", "\"\"")}\"" }
-                    )
-                }
         }
     }
 }

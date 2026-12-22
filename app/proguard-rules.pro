@@ -52,21 +52,25 @@
 # 保留数据模型类（Gson 反序列化需要字段名）
 -keep class com.wind.ggbond.classtime.data.model.** { *; }
 -keep class com.wind.ggbond.classtime.data.local.entity.** { *; }
--keep class com.wind.ggbond.classtime.ui.screen.scheduleimport.ParsedCourse { *; }
--keep class com.wind.ggbond.classtime.ui.screen.scheduleimport.JsonCourse { *; }
--keep class com.wind.ggbond.classtime.ui.screen.scheduleimport.SmartImportViewModel$JsonCourse { *; }
-
-# 保留 SchoolRepository 内部的 SchoolData 类（Gson 反序列化 schools.json 需要）
--keep class com.wind.ggbond.classtime.data.repository.SchoolRepository$SchoolData { *; }
--keepclassmembers class com.wind.ggbond.classtime.data.repository.SchoolRepository$SchoolData {
-    *;
-}
-
-# 保留自动更新相关数据类（Gson序列化到SharedPreferences）
--keep class com.wind.ggbond.classtime.util.AutoUpdateConfig { *; }
--keep class com.wind.ggbond.classtime.util.UpdateLogEntry { *; }
--keep class com.wind.ggbond.classtime.util.UpdateStatus { *; }
-
+# 拾光导入、日期作息和课表传输使用固定 JSON 字段名。
+-keep class com.wind.ggbond.classtime.domain.transfer.TimetableTransfer { *; }
+-keep class com.wind.ggbond.classtime.domain.transfer.Transfer* { *; }
+-keep class com.wind.ggbond.classtime.domain.transfer.DatedTimeSlots { *; }
+# 教务绑定会跨版本保存，账号、导入选项及其枚举必须保留 JSON 字段名。
+-keep class com.wind.ggbond.classtime.service.shiguang.ShiguangSessionBinding { *; }
+-keep class com.wind.ggbond.classtime.service.shiguang.ShiguangLoginCredentials { *; }
+-keep class com.wind.ggbond.classtime.service.shiguang.ShiguangPromptAnswer { *; }
+-keep class com.wind.ggbond.classtime.service.shiguang.ShiguangWebSession$Kind { *; }
+# 开源致谢贡献者缓存（Gson 反序列化需要保留字段名）
+-keep class com.wind.ggbond.classtime.service.contributors.RepoContributor { *; }
+-keep class com.wind.ggbond.classtime.service.contributors.CachedContributors { *; }
+# 批量添加课程草稿 DTO（顶层私有类，Gson 序列化/反序列化需保留字段与泛型签名）
+-keep class com.wind.ggbond.classtime.ui.screen.scheduleimport.BatchDraftPayload { *; }
+-keep class com.wind.ggbond.classtime.ui.screen.scheduleimport.BatchCourseDraftDto { *; }
+-keep class com.wind.ggbond.classtime.ui.screen.scheduleimport.BatchTimeSlotDraftDto { *; }
+# 课程通知运行态与玻璃材质偏好 DTO（Gson 序列化/反序列化）
+-keep class com.wind.ggbond.classtime.service.SharedPreferencesNotificationRuntimeStore$Persisted* { *; }
+-keep class com.wind.ggbond.classtime.ui.theme.glass.GlassPreferencesDto { *; }
 # 特别保护Course实体的所有字段，防止被混淆
 -keepclassmembers class com.wind.ggbond.classtime.data.local.entity.Course {
     *;
@@ -96,17 +100,6 @@
 -dontwarn com.wind.ggbond.classtime.Hilt_CourseScheduleApp
 -dontwarn com.wind.ggbond.classtime.Hilt_MainActivity
 -dontwarn com.wind.ggbond.classtime.receiver.Hilt_BootReceiver
--dontwarn com.wind.ggbond.classtime.ui.screen.update.Hilt_FloatingUpdateActivity
-
-# ======================== OkHttp / Retrofit ========================
--dontwarn okhttp3.**
--dontwarn okio.**
--keep class okhttp3.** { *; }
--keep class retrofit2.** { *; }
-
-# ======================== WebView JS 接口 ========================
-# 保留所有 Extractor 类（WebView JS 提取器，通过反射/工厂模式创建）
--keep class com.wind.ggbond.classtime.util.extractor.** { *; }
 
 # ======================== Glance Widget ========================
 # 保留桌面小组件相关类
@@ -116,20 +109,12 @@
 # 保留通过 Manifest 注册的 Receiver
 -keep class com.wind.ggbond.classtime.receiver.** { *; }
 
-# ======================== Jsoup ========================
--dontwarn org.jsoup.**
--keep class org.jsoup.** { *; }
-
 # ======================== Kotlin 序列化 ========================
 -keep class kotlin.Metadata { *; }
 -dontwarn kotlin.**
 
 # ======================== Compose ========================
 # Compose 编译器插件已自动处理，通常无需额外规则
-
-# ======================== Google Tink 加密库 ========================
-# Tink 引用了 errorprone 注解（仅编译期使用），运行时不需要
--dontwarn com.google.errorprone.annotations.**
 
 # ======================== Hilt 生成类保护 ========================
 -keep class com.wind.ggbond.classtime.CourseScheduleApp_GeneratedInjector { *; }

@@ -10,12 +10,18 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.wind.ggbond.classtime.data.local.entity.Schedule
 import com.wind.ggbond.classtime.ui.theme.Spacing
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassDatePickerDialog
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassDropdownMenu
+import com.wind.ggbond.classtime.ui.theme.glass.GlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.glassOutlinedTextFieldColors
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -185,6 +191,8 @@ fun CreateScheduleDialog(
     val datePickerState = rememberDatePickerState(
         initialSelectedDateMillis = startDate.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
     )
+    val fieldColors = glassOutlinedTextFieldColors()
+    val isGlassEnabled = LocalGlassMaterial.current != GlassMaterial.NONE
     
     AppDialog(
         onDismissRequest = onDismiss,
@@ -230,12 +238,13 @@ fun CreateScheduleDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .menuAnchor(MenuAnchorType.PrimaryNotEditable),
-                        colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
+                        colors = fieldColors,
                         singleLine = true
                     )
-                    ExposedDropdownMenu(
+                    AppGlassDropdownMenu(
                         expanded = showSemesterOptions,
-                        onDismissRequest = { showSemesterOptions = false }
+                        onDismissRequest = { showSemesterOptions = false },
+                        matchAnchorWidth = true
                     ) {
                         val currentYear = LocalDate.now().year
                         listOf(
@@ -266,9 +275,11 @@ fun CreateScheduleDialog(
                     readOnly = true,
                     enabled = false,
                     colors = OutlinedTextFieldDefaults.colors(
+                        disabledContainerColor = fieldColors.unfocusedContainerColor,
                         disabledTextColor = MaterialTheme.colorScheme.onSurface,
-                        disabledBorderColor = MaterialTheme.colorScheme.outline,
+                        disabledBorderColor = fieldColors.unfocusedIndicatorColor,
                         disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        disabledTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     ),
                     trailingIcon = {
                         IconButton(onClick = { showDatePicker = true }) {
@@ -294,11 +305,12 @@ fun CreateScheduleDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .menuAnchor(MenuAnchorType.PrimaryNotEditable),
-                        colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors()
+                        colors = fieldColors
                     )
-                    ExposedDropdownMenu(
+                    AppGlassDropdownMenu(
                         expanded = showWeeksOptions,
-                        onDismissRequest = { showWeeksOptions = false }
+                        onDismissRequest = { showWeeksOptions = false },
+                        matchAnchorWidth = true
                     ) {
                         listOf(16, 18, 20, 22, 24).forEach { weeks ->
                             DropdownMenuItem(
@@ -370,7 +382,7 @@ fun CreateScheduleDialog(
     
     // 日期选择器对话框
     if (showDatePicker) {
-        DatePickerDialog(
+        AppGlassDatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
                 TextButton(
@@ -392,7 +404,14 @@ fun CreateScheduleDialog(
                 }
             }
         ) {
-            DatePicker(state = datePickerState)
+            DatePicker(
+                state = datePickerState,
+                colors = if (isGlassEnabled) {
+                    DatePickerDefaults.colors(containerColor = Color.Transparent)
+                } else {
+                    DatePickerDefaults.colors()
+                }
+            )
         }
     }
 }

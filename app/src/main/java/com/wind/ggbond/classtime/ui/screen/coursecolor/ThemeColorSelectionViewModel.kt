@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import com.wind.ggbond.classtime.data.repository.CourseRepository
 import com.wind.ggbond.classtime.data.repository.ScheduleRepository
 import com.wind.ggbond.classtime.data.local.entity.Course
-import com.wind.ggbond.classtime.util.MonetColorPalette
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,6 +17,7 @@ import com.wind.ggbond.classtime.util.AppLogger
 @HiltViewModel
 class ThemeColorSelectionViewModel @Inject constructor(
     private val courseRepository: CourseRepository,
+    private val themes: com.wind.ggbond.classtime.ui.theme.BackgroundThemeManager,
     private val scheduleRepository: ScheduleRepository
 ) : ViewModel() {
 
@@ -27,8 +27,8 @@ class ThemeColorSelectionViewModel @Inject constructor(
     private val _courses = MutableStateFlow<List<Course>>(emptyList())
     val courses: StateFlow<List<Course>> = _courses.asStateFlow()
 
-    private val _previewColors = MutableStateFlow<List<String>>(emptyList())
-    val previewColors: StateFlow<List<String>> = _previewColors.asStateFlow()
+    private val _previewColors = MutableStateFlow<Map<String, String>>(emptyMap())
+    val previewColors: StateFlow<Map<String, String>> = _previewColors.asStateFlow()
 
     private val _isApplying = MutableStateFlow(false)
     val isApplying: StateFlow<Boolean> = _isApplying.asStateFlow()
@@ -59,14 +59,10 @@ class ThemeColorSelectionViewModel @Inject constructor(
         updatePreview()
     }
 
-    private fun updatePreview() {
-        val seedColor = _selectedThemeColor.value
-        val palette = MonetColorPalette.generatePalette(seedColor, MonetColorPalette.SaturationLevel.STANDARD)
-        val uniqueNames = _courses.value.map { it.courseName }.distinct()
-        _previewColors.value = uniqueNames.mapIndexed { index, _ ->
-            palette[index % palette.size]
-        }
-    }
+    private fun colors() = com.wind.ggbond.classtime.ui.theme.WallpaperCoursePalette.colors(_courses.value,
+        com.wind.ggbond.classtime.ui.theme.WallpaperCourseTheme(_selectedThemeColor.value, emptyMap(), true))
+
+    private fun updatePreview() { _previewColors.value = colors() }
 
     fun applyThemeColors() {
         viewModelScope.launch {
@@ -83,22 +79,9 @@ class ThemeColorSelectionViewModel @Inject constructor(
                     return@launch
                 }
 
-                val seedColor = _selectedThemeColor.value
-                val palette = MonetColorPalette.generatePalette(seedColor, MonetColorPalette.SaturationLevel.STANDARD)
-                val uniqueNames = courses.map { it.courseName }.distinct()
-                val colorMap = uniqueNames.mapIndexed { index, name ->
-                    name to palette[index % palette.size]
-                }.toMap()
-
-                var count = 0
-                courses.forEach { course ->
-                    val newColor = colorMap[course.courseName] ?: course.color
-                    if (course.color != newColor) {
-                        courseRepository.updateCourse(course.copy(color = newColor))
-                        count++
-                    }
-                }
-                _applyResult.value = "已更新 $count 门课程的颜色"
+                val colorMap = colors()
+                themes.setManualCourseColors(schedule.id, colorMap)
+                _applyResult.value = "已更新 ${colorMap.size} 门课程的颜色"
             } catch (e: Exception) {
                 _applyResult.value = "应用失败: ${e.message}"
             } finally {

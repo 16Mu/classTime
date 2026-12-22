@@ -48,8 +48,6 @@ class ClassTimeConfigViewModel @Inject constructor(
         private const val DEFAULT_AFTERNOON_SECTIONS = DataStoreManager.ClassTimeKeys.DEFAULT_AFTERNOON_SECTIONS
         private const val DEFAULT_DISPLAY_MODE_ADAPTIVE = DataStoreManager.ClassTimeKeys.DEFAULT_DISPLAY_MODE_ADAPTIVE
 
-        const val DISPLAY_MODE_ADAPTIVE = true
-        const val DISPLAY_MODE_FIXED_SCROLL = false
     }
     
     private val classTimeDataStore = DataStoreManager.getClassTimeDataStore(context)
@@ -145,16 +143,49 @@ class ClassTimeConfigViewModel @Inject constructor(
     
     private fun loadSectionCounts() {
         viewModelScope.launch {
-            val preferences = classTimeDataStore.data.first()
-            _morningSections.value = preferences[MORNING_SECTIONS_KEY] ?: DEFAULT_MORNING_SECTIONS
-            _afternoonSections.value = preferences[AFTERNOON_SECTIONS_KEY] ?: DEFAULT_AFTERNOON_SECTIONS
+            _currentSchedule
+                .flatMapLatest { schedule ->
+                    classTimeDataStore.data.map { preferences ->
+                        val morningKey = schedule?.let {
+                            DataStoreManager.ClassTimeKeys.morningSectionsKeyForSchedule(it.id)
+                        } ?: MORNING_SECTIONS_KEY
+                        val afternoonKey = schedule?.let {
+                            DataStoreManager.ClassTimeKeys.afternoonSectionsKeyForSchedule(it.id)
+                        } ?: AFTERNOON_SECTIONS_KEY
+                        (preferences[morningKey] ?: DEFAULT_MORNING_SECTIONS) to
+                            (preferences[afternoonKey] ?: DEFAULT_AFTERNOON_SECTIONS)
+                    }
+                }
+                .collect { (morningSections, afternoonSections) ->
+                    _morningSections.value = morningSections
+                    _afternoonSections.value = afternoonSections
+                    checkSectionWarning()
+                }
+        }
+    }
+
+    private suspend fun saveSectionCounts(
+        schedule: Schedule?,
+        morningSections: Int,
+        afternoonSections: Int
+    ) {
+        val morningKey = schedule?.let {
+            DataStoreManager.ClassTimeKeys.morningSectionsKeyForSchedule(it.id)
+        } ?: MORNING_SECTIONS_KEY
+        val afternoonKey = schedule?.let {
+            DataStoreManager.ClassTimeKeys.afternoonSectionsKeyForSchedule(it.id)
+        } ?: AFTERNOON_SECTIONS_KEY
+        classTimeDataStore.edit { preferences ->
+            preferences[morningKey] = morningSections
+            preferences[afternoonKey] = afternoonSections
         }
     }
     
     private fun loadDisplayMode() {
         viewModelScope.launch {
-            val preferences = classTimeDataStore.data.first()
-            _displayMode.value = preferences[DISPLAY_MODE_KEY] ?: DEFAULT_DISPLAY_MODE_ADAPTIVE
+            classTimeDataStore.data.collect { preferences ->
+                _displayMode.value = preferences[DISPLAY_MODE_KEY] ?: DEFAULT_DISPLAY_MODE_ADAPTIVE
+            }
         }
     }
     
@@ -183,11 +214,21 @@ class ClassTimeConfigViewModel @Inject constructor(
         val totalSections = _morningSections.value + _afternoonSections.value
         val maxSection = _maxCourseSection.value
         if (maxSection > 0 && totalSections < maxSection) {
-            _sectionWarning.value = "当前课表存在第${maxSection}节的课程，但总节次仅设为${totalSections}节，部分课程可能无法正常显示"
+            val firstUnconfiguredSection = totalSections + 1
+            val unconfiguredRange = if (firstUnconfiguredSection == maxSection) {
+                "第${maxSection}节"
+            } else {
+                "第${firstUnconfiguredSection}–${maxSection}节"
+            }
+            _sectionWarning.value =
+                "当前课表课程最高到第${maxSection}节，超过每天设置的${totalSections}节；课表会自动扩展显示课程，但${unconfiguredRange}可能缺少对应的上课时间。"
         } else {
             _sectionWarning.value = null
         }
     }
+
+    private fun sectionCountMinimumWarning(maxSection: Int) =
+        "当前课表课程最高到第${maxSection}节，每天总节次不能低于${maxSection}节"
     
     fun updateDisplayMode(mode: Boolean) {
         viewModelScope.launch {
@@ -198,18 +239,9 @@ class ClassTimeConfigViewModel @Inject constructor(
         }
     }
     
-    fun autoSelectDisplayMode() {
-        val totalSections = _morningSections.value + _afternoonSections.value
-        val recommended = if (totalSections <= 12) DISPLAY_MODE_ADAPTIVE else DISPLAY_MODE_FIXED_SCROLL
-        if (_displayMode.value != recommended) {
-            updateDisplayMode(recommended)
-        }
-    }
-    
     private fun loadClassTimes() {
         viewModelScope.launch {
-            val configName = _currentConfigName.value
-            classTimeRepository.getClassTimesByConfig(configName).collect { times ->
+            _currentConfigName.flatMapLatest(classTimeRepository::getClassTimesByConfig).collect { times ->
                 _classTimes.value = times.sortedBy { it.sectionNumber }
             }
         }
@@ -222,7 +254,6 @@ class ClassTimeConfigViewModel @Inject constructor(
         val currentSchedule = _currentSchedule.value ?: return
         classTimeRepository.setClassTimeConfigForSchedule(currentSchedule.id, configName)
         _currentConfigName.value = configName
-        loadClassTimes()
     }
     
     /**
@@ -255,24 +286,18 @@ class ClassTimeConfigViewModel @Inject constructor(
             ClassTime(sectionNumber = 12, startTime = LocalTime.of(19, 50), endTime = LocalTime.of(20, 30), configName = configName)
         )
         
-        // 删除已存在的配置（如果有）
-        classTimeRepository.deleteAllByConfig(configName)
-        
-        // 插入新的默认配置
-        classTimeRepository.insertAll(defaultTimes)
+        // 原子替换：删除与插入同事务，避免插入失败留下空作息
+        classTimeRepository.replaceConfig(configName, defaultTimes)
         
         // 更新节次数设置
-        _morningSections.value = 6  // 上午6节
-        _afternoonSections.value = 4  // 下午4节
         _uniformDuration.value = true  // 统一时长40分钟
         _classDuration.value = 40  // 40分钟一节课
         _breakDuration.value = 10  // 10分钟课间休息
         
-        // 保存到DataStore
+        // 节次数随当前课表保存，时长仍作为通用默认值保存。
+        saveSectionCounts(_currentSchedule.value, morningSections = 6, afternoonSections = 4)
         viewModelScope.launch {
             classTimeDataStore.edit { preferences ->
-                preferences[MORNING_SECTIONS_KEY] = 6
-                preferences[AFTERNOON_SECTIONS_KEY] = 4
                 preferences[CLASS_DURATION_KEY] = 40
                 preferences[BREAK_DURATION_KEY] = 10
             }
@@ -348,36 +373,42 @@ class ClassTimeConfigViewModel @Inject constructor(
     }
     
     fun updateMorningSections(sections: Int) {
+        val schedule = _currentSchedule.value
+        val afternoonSections = _afternoonSections.value
+        val maxCourseSection = _maxCourseSection.value
+        val configName = _currentConfigName.value
         viewModelScope.launch {
-            val newTotal = sections + _afternoonSections.value
-            if (newTotal < _maxCourseSection.value) {
-                _sectionWarning.value = "当前课表存在第${_maxCourseSection.value}节的课程，总节次不能低于${_maxCourseSection.value}节"
+            val newTotal = sections + afternoonSections
+            if (newTotal < maxCourseSection) {
+                _sectionWarning.value = sectionCountMinimumWarning(maxCourseSection)
                 return@launch
             }
-            classTimeDataStore.edit { preferences ->
-                preferences[MORNING_SECTIONS_KEY] = sections
+            saveSectionCounts(schedule, sections, afternoonSections)
+            if (_currentSchedule.value?.id == schedule?.id) {
+                _morningSections.value = sections
+                _sectionWarning.value = null
+                regenerateClassTimes(configName, sections, afternoonSections)
             }
-            _morningSections.value = sections
-            _sectionWarning.value = null
-            regenerateClassTimes()
-            autoSelectDisplayMode()
         }
     }
     
     fun updateAfternoonSections(sections: Int) {
+        val schedule = _currentSchedule.value
+        val morningSections = _morningSections.value
+        val maxCourseSection = _maxCourseSection.value
+        val configName = _currentConfigName.value
         viewModelScope.launch {
-            val newTotal = _morningSections.value + sections
-            if (newTotal < _maxCourseSection.value) {
-                _sectionWarning.value = "当前课表存在第${_maxCourseSection.value}节的课程，总节次不能低于${_maxCourseSection.value}节"
+            val newTotal = morningSections + sections
+            if (newTotal < maxCourseSection) {
+                _sectionWarning.value = sectionCountMinimumWarning(maxCourseSection)
                 return@launch
             }
-            classTimeDataStore.edit { preferences ->
-                preferences[AFTERNOON_SECTIONS_KEY] = sections
+            saveSectionCounts(schedule, morningSections, sections)
+            if (_currentSchedule.value?.id == schedule?.id) {
+                _afternoonSections.value = sections
+                _sectionWarning.value = null
+                regenerateClassTimes(configName, morningSections, sections)
             }
-            _afternoonSections.value = sections
-            _sectionWarning.value = null
-            regenerateClassTimes()
-            autoSelectDisplayMode()
         }
     }
     
@@ -386,6 +417,8 @@ class ClassTimeConfigViewModel @Inject constructor(
      * 供教务系统导入时调用
      */
     fun autoDetectSectionsFromCourses(courses: List<com.wind.ggbond.classtime.data.local.entity.Course>) {
+        val schedule = _currentSchedule.value
+        val configName = _currentConfigName.value
         viewModelScope.launch {
             if (courses.isEmpty()) return@launch
             
@@ -399,27 +432,25 @@ class ClassTimeConfigViewModel @Inject constructor(
             val morningSections = minOf(maxSection, morningCutoff)
             val afternoonSections = maxOf(0, maxSection - morningCutoff)
             
-            // 保存设置
-            classTimeDataStore.edit { preferences ->
-                preferences[MORNING_SECTIONS_KEY] = morningSections
-                preferences[AFTERNOON_SECTIONS_KEY] = afternoonSections
+            saveSectionCounts(schedule, morningSections, afternoonSections)
+            if (_currentSchedule.value?.id == schedule?.id) {
+                _morningSections.value = morningSections
+                _afternoonSections.value = afternoonSections
+                checkSectionWarning()
+                regenerateClassTimes(configName, morningSections, afternoonSections)
             }
-            _morningSections.value = morningSections
-            _afternoonSections.value = afternoonSections
-            
-            // 重新生成课程时间表
-            regenerateClassTimes()
         }
     }
     
     /**
      * 根据上午和下午节次数重新生成课程时间表
      */
-    private suspend fun regenerateClassTimes() {
-        val morningSections = _morningSections.value
-        val afternoonSections = _afternoonSections.value
+    private suspend fun regenerateClassTimes(
+        configName: String = _currentConfigName.value,
+        morningSections: Int = _morningSections.value,
+        afternoonSections: Int = _afternoonSections.value
+    ) {
         val totalSections = morningSections + afternoonSections
-        val configName = _currentConfigName.value
         
         if (totalSections == 0) {
             classTimeRepository.deleteAllByConfig(configName)
@@ -468,10 +499,8 @@ class ClassTimeConfigViewModel @Inject constructor(
         }
         
         try {
-            classTimeRepository.deleteAllByConfig(configName)
-            if (newTimes.isNotEmpty()) {
-                classTimeRepository.insertAll(newTimes)
-            }
+            // 删除与插入在同一事务内，插入失败时旧作息仍保留。
+            classTimeRepository.replaceConfig(configName, newTimes)
         } catch (e: Exception) {
             AppLogger.e("ClassTimeConfig", "重新生成课程时间失败", e)
         }
@@ -577,9 +606,7 @@ class ClassTimeConfigViewModel @Inject constructor(
      */
     fun resetToDefault() {
         viewModelScope.launch {
-            // 删除所有现有时间配置
-            classTimeRepository.deleteAllByConfig("default")
-            
+
             // 添加默认时间表（参考图片：上午4节，下午5节，晚上1节）
             val defaultTimes = listOf(
                 // 上午
@@ -596,7 +623,8 @@ class ClassTimeConfigViewModel @Inject constructor(
                 // 晚上
                 ClassTime(sectionNumber = 10, startTime = LocalTime.of(19, 0), endTime = LocalTime.of(19, 40))
             )
-            classTimeRepository.insertAll(defaultTimes)
+            // 原子替换默认作息，避免删除成功而插入失败留下空配置
+            classTimeRepository.replaceConfig("default", defaultTimes)
         }
     }
 }

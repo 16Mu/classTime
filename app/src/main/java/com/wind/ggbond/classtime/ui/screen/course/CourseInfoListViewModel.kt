@@ -25,8 +25,8 @@ data class CourseTimeSlot(
     val sectionCount: Int,                  // 持续节次
     val classroom: String,                  // 教室
     val weeks: List<Int>,                   // 上课周次
-    val reminderEnabled: Boolean,          // 是否启用提醒
-    val reminderMinutes: Int                // 提前提醒分钟数
+    val customStartTime: java.time.LocalTime? = null,
+    val customEndTime: java.time.LocalTime? = null
 )
 
 /**
@@ -166,8 +166,10 @@ class CourseInfoListViewModel @Inject constructor(
         val groupedCourses = courses.groupBy { it.courseName }
         
         return groupedCourses.map { (courseName, courseList) ->
-            // 获取该课程的基本信息（以第一个为准）
+            // 获取该课程的基本信息（优先取首个非空字段，避免首条为空造成展示缺失）
             val firstCourse = courseList.first()
+            val resolvedTeacher = courseList.firstNotNullOfOrNull { it.teacher.takeIf(String::isNotBlank) }.orEmpty()
+            val resolvedCredit = courseList.firstOrNull { it.credit > 0f }?.credit ?: firstCourse.credit
             
             // 转换时间段
             val timeSlots = courseList.map { course ->
@@ -178,15 +180,15 @@ class CourseInfoListViewModel @Inject constructor(
                     sectionCount = course.sectionCount,
                     classroom = course.classroom,
                     weeks = course.weeks,
-                    reminderEnabled = course.reminderEnabled,
-                    reminderMinutes = course.reminderMinutes
+                    customStartTime = course.customStartTime,
+                    customEndTime = course.customEndTime
                 )
             }.sortedWith(compareBy<CourseTimeSlot> { it.dayOfWeek }.thenBy { it.startSection })
             
             AggregatedCourse(
                 courseName = courseName,
-                teacher = firstCourse.teacher,
-                credit = firstCourse.credit,
+                teacher = resolvedTeacher,
+                credit = resolvedCredit,
                 color = firstCourse.color,
                 timeSlots = timeSlots,
                 isExpanded = expandedNames.contains(courseName)

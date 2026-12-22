@@ -35,8 +35,7 @@ sealed class Screen(val route: String) {
                 params += "weekNumber=$weekNumber"
             }
             if (courseName != null) {
-                // URL编码课程名称，避免特殊字符问题
-                params += "courseName=${java.net.URLEncoder.encode(courseName, "UTF-8")}"
+                params += "courseName=${encodeNavigationArgument(courseName)}"
             }
             return if (params.isEmpty()) {
                 "course_edit"
@@ -70,20 +69,22 @@ sealed class Screen(val route: String) {
         fun createRoute(fromImport: Boolean = false) = "class_time_config?fromImport=$fromImport"
     }
     object TimetableSettings : Screen("timetable_settings")
+    object CourseCardStyle : Screen("course_card_style")
+    object About : Screen("about")
+    object Acknowledgements : Screen("acknowledgements")
+    object RepoContributors : Screen("acknowledgements/{repoId}") {
+        fun createRoute(repoId: String): String =
+            "acknowledgements/${encodeNavigationArgument(repoId)}"
+    }
     object ImportSchedule : Screen("import_schedule")
+    object JsonImport : Screen("json_import")
+    object ScheduleQr : Screen("schedule_qr")
+    object ScheduleQrScan : Screen("schedule_qr_scan")
     object SchoolSelection : Screen("school_selection")
-    object SmartWebViewImport : Screen("smart_webview_import/{schoolId}") {
-        fun createRoute(schoolId: String) = "smart_webview_import/$schoolId"
-    }
-    object WebViewLogin : Screen("webview_login/{schoolId}") {
-        fun createRoute(schoolId: String) = "webview_login/$schoolId"
-    }
     object AdjustmentManagement : Screen("adjustment_management")
-    object AutoUpdateSettings : Screen("auto_update_settings")
     object BatchCourseCreate : Screen("batch_course_create")
     object ReminderSettings : Screen("reminder_settings")
-    object ReminderManagement : Screen("reminder_management")
-    object Onboarding : Screen("onboarding")
+    object ShiguangAutoSync : Screen("shiguang_auto_sync")
     object PermissionTutorial : Screen("permission_tutorial/{permissionType}") {
         fun createRoute(permissionType: String) = "permission_tutorial/$permissionType"
     }
@@ -94,7 +95,10 @@ sealed class Screen(val route: String) {
     object ManualColorAdjustment : Screen("manual_color_adjustment")
     object CourseColorPicker : Screen("course_color_picker/{courseName}") {
         fun createRoute(courseName: String): String =
-            "course_color_picker/${java.net.URLEncoder.encode(courseName, "UTF-8")}"
+            "course_color_picker/${encodeNavigationArgument(courseName)}"
     }
 }
 
+/** Navigation 2.8.x decodes route arguments once; encode spaces as %20, not form-style '+'. */
+private fun encodeNavigationArgument(value: String): String =
+    java.net.URLEncoder.encode(value, "UTF-8").replace("+", "%20")

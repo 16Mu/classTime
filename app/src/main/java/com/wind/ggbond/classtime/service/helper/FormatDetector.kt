@@ -8,7 +8,7 @@ import javax.inject.Singleton
 class FormatDetector @Inject constructor() {
 
     enum class DetectedFormat {
-        JSON, ICS, CSV, HTML, EXCEL, UNKNOWN
+        JSON, ICS, HTML, UNKNOWN
     }
 
     data class FormatDetectionResult(
@@ -26,10 +26,6 @@ class FormatDetector @Inject constructor() {
             return extensionResult.copy(confidence = 1.0f)
         }
 
-        if (extensionResult != null && extensionResult.format == DetectedFormat.EXCEL) {
-            return extensionResult
-        }
-
         if (extensionResult != null && extensionResult.confidence > contentResult.confidence) {
             return extensionResult
         }
@@ -42,9 +38,7 @@ class FormatDetector @Inject constructor() {
         return when (ext) {
             "json" -> FormatDetectionResult(DetectedFormat.JSON, 0.7f, null, false)
             "ics", "ical" -> FormatDetectionResult(DetectedFormat.ICS, 0.7f, null, false)
-            "csv" -> FormatDetectionResult(DetectedFormat.CSV, 0.7f, null, false)
             "html", "htm" -> FormatDetectionResult(DetectedFormat.HTML, 0.7f, null, false)
-            "xlsx", "xls" -> FormatDetectionResult(DetectedFormat.EXCEL, 0.9f, null, true)
             else -> null
         }
     }
@@ -71,15 +65,6 @@ class FormatDetector @Inject constructor() {
                 confidence = 0.95f,
                 version = version,
                 isExternalSource = isExternal
-            )
-        }
-
-        if (isCsvContent(trimmed)) {
-            return FormatDetectionResult(
-                format = DetectedFormat.CSV,
-                confidence = 0.8f,
-                version = extractCsvVersion(trimmed),
-                isExternalSource = !trimmed.contains("课程表导出数据")
             )
         }
 
@@ -116,15 +101,6 @@ class FormatDetector @Inject constructor() {
         }
     }
 
-    private fun extractCsvVersion(content: String): String? {
-        return try {
-            val match = Regex("""^"# 导出格式版本","([^"]+)""", RegexOption.MULTILINE).find(content)
-            match?.groupValues?.get(1)?.trim()
-        } catch (e: Exception) {
-            null
-        }
-    }
-
     private fun extractHtmlVersion(content: String): String? {
         return try {
             val match = Regex("""name="export-version"\s+content="([^"]+)"""").find(content)
@@ -132,19 +108,5 @@ class FormatDetector @Inject constructor() {
         } catch (e: Exception) {
             null
         }
-    }
-
-    private fun isCsvContent(content: String): Boolean {
-        val lines = content.lines().filter { it.isNotBlank() }
-        if (lines.isEmpty()) return false
-
-        val firstDataLine = lines.first {
-            val trimmed = it.trimStart()
-            !trimmed.startsWith("#") && !trimmed.startsWith("\"#")
-        }
-        val commaCount = firstDataLine.count { it == ',' }
-        val quoteCount = firstDataLine.count { it == '"' }
-
-        return commaCount >= 3 || (quoteCount >= 4 && commaCount >= 2)
     }
 }

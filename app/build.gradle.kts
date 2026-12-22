@@ -1,4 +1,16 @@
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.Properties
+import java.security.SecureRandom
+import java.security.MessageDigest
+import java.io.File
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.TaskAction
 
 plugins {
     id("com.android.application")
@@ -8,35 +20,108 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
-val keystorePropertiesFile = rootProject.file("key.properties")
+private val releaseApplicationId = "com.wind_ggbd.classtime"
+private val buildInstant = Instant.now()
+private val buildZone = ZoneId.of("Asia/Shanghai")
+private val buildTimeText = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.ROOT)
+    .withZone(buildZone)
+    .format(buildInstant)
+private val buildTimestamp = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.ROOT)
+    .withZone(buildZone)
+    .format(buildInstant)
+private val buildSuffixAlphabet = "abcdefghijklmnopqrstuvwxyz0123456789"
+private val buildSuffixRandom = SecureRandom()
+private val buildSuffix = buildString(4) {
+    repeat(4) { append(buildSuffixAlphabet[buildSuffixRandom.nextInt(buildSuffixAlphabet.length)]) }
+}
+private val buildDate = DateTimeFormatter.ofPattern("yyMMdd", Locale.ROOT)
+    .withZone(buildZone)
+    .format(buildInstant)
+private val buildVersionName = "0.1.0.$buildDate-$buildSuffix"
+check(buildVersionName.matches(Regex("^0\\.1\\.0\\.\\d{6}-[a-z0-9]{4}$"))) {
+    "Generated app version does not match the 0.x build format"
+}
+
+private val releaseVersionProperties = Properties().apply {
+    val file = rootProject.file("release-version.properties")
+    if (file.isFile) file.inputStream().use { load(it) }
+}
+private val releaseVersionCode = providers.gradleProperty("releaseVersionCode").orNull?.toIntOrNull()
+    ?: releaseVersionProperties.getProperty("releaseVersionCode")?.toIntOrNull()
+    ?: throw GradleException("release-version.properties 中缺少有效的 releaseVersionCode")
+require(releaseVersionCode in 1..2_100_000_000) {
+    "releaseVersionCode 必须在 1 至 2,100,000,000 之间"
+}
+
+private val signingHome = System.getenv("USERPROFILE")?.takeIf { it.isNotBlank() }
+    ?: System.getProperty("user.home")
+private val externalKeystorePropertiesFile = File(signingHome, ".classtime/signing/key.properties")
+private val keystorePropertiesFile = externalKeystorePropertiesFile
+
+abstract class RecordBuildInfo : DefaultTask() {
+    @get:Input abstract val applicationId: Property<String>
+    @get:Input abstract val versionName: Property<String>
+    @get:Input abstract val versionCode: Property<Int>
+    @get:Input abstract val buildTime: Property<String>
+    @get:OutputDirectory abstract val directory: DirectoryProperty
+
+    @TaskAction fun writeBuildInfo() {
+        val output = directory.get().asFile.apply { mkdirs() }
+        val timestamp = buildTime.get()
+        output.resolve("build-time.txt").writeText(timestamp)
+        output.resolve("build-info.json").writeText(
+            """
+            {
+              "channel": "v0",
+              "packageName": "${applicationId.get()}",
+              "versionName": "${versionName.get()}",
+              "versionCode": ${versionCode.get()},
+              "buildTime": "$timestamp"
+            }
+            """.trimIndent() + "\n"
+        )
+    }
+}
+
 val keystoreProperties = Properties()
 if (keystorePropertiesFile.exists() && keystorePropertiesFile.isFile && keystorePropertiesFile.canRead()) {
     try {
         keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
-    } catch (e: Exception) {
-        logger.warn("Failed to load keystore properties: ${e.message}")
+    } catch (_: Exception) {
+        logger.warn("无法读取外部签名配置。")
     }
 }
 
 android {
     namespace = "com.wind.ggbond.classtime"
-    compileSdk = 34
+    compileSdk = 36
 
     signingConfigs {
         create("release") {
             keyAlias = keystoreProperties.getProperty("keyAlias")
             keyPassword = keystoreProperties.getProperty("keyPassword")
-            storeFile = keystoreProperties.getProperty("storeFile")?.let { rootProject.file(it) }
+            storeFile = keystoreProperties.getProperty("storeFile")?.let { path ->
+                File(path).let { configuredFile ->
+                    if (configuredFile.isAbsolute) configuredFile
+                    else File(externalKeystorePropertiesFile.parentFile, path)
+                }
+            }
             storePassword = keystoreProperties.getProperty("storePassword")
+            storeType = keystoreProperties.getProperty("storeType") ?: "JKS"
         }
     }
 
     defaultConfig {
-        applicationId = "com.wind.ggbond.classtime"
+        applicationId = releaseApplicationId
         minSdk = 26
         targetSdk = 34
-        versionCode = 39
-        versionName = "v1.2.3-[GGBond]-[Wind]-[Release]"
+        versionCode = releaseVersionCode
+        versionName = buildVersionName
+        buildConfigField("String", "RELEASE_BUILD_DATE", "\"${buildDate}\"")
+        buildConfigField("String", "RELEASE_BUILD_SUFFIX", "\"${buildSuffix}\"")
+        buildConfigField("String", "BUILD_TIME", "\"$buildTimestamp\"")
+        buildConfigField("String", "BUILD_INSTANT", "\"$buildInstant\"")
+        buildConfigField("String", "RELEASE_APPLICATION_ID", "\"$releaseApplicationId\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -47,7 +132,6 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
-            versionNameSuffix = "-debug"
         }
         release {
             isMinifyEnabled = true
@@ -68,20 +152,12 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = "17"
-        
-        // 优化：启用Kotlin编译器优化选项
-        freeCompilerArgs += listOf(
-            "-opt-in=kotlin.RequiresOptIn",
-            "-Xjvm-default=all"
-        )
-    }
     
-    // Room Schema导出目录（用于验证数据库迁移脚本）
+    // Room v1 基线 Schema 导出目录（开发期 schema 变化采用递增版本与破坏性重建）
     ksp {
         arg("room.schemaLocation", "$projectDir/schemas")
     }
+    sourceSets.getByName("androidTest").assets.srcDir("$projectDir/schemas")
     buildFeatures {
         compose = true
         buildConfig = true  // 启用BuildConfig生成
@@ -99,31 +175,84 @@ android {
     }
 }
 
-// 优化：配置Compose编译器选项以提升性能
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        freeCompilerArgs.add("-opt-in=kotlin.RequiresOptIn")
+    }
+}
+
 composeCompiler {
-    // 注意：enableStrongSkippingMode 已弃用，新版本默认启用
-    // 如需自定义功能标志，可使用 featureFlags 选项
-    
-    // 生成Compose编译器报告（可选，用于调试性能）
-    // reportsDestination = layout.buildDirectory.dir("compose_compiler")
-    // metricsDestination = layout.buildDirectory.dir("compose_compiler")
+    stabilityConfigurationFiles.add(layout.projectDirectory.file("compose_stability_config.conf"))
+}
+
+androidComponents.onVariants { variant ->
+    if (variant.name == "release") {
+        variant.outputs.forEach { output -> output.versionCode.set(releaseVersionCode) }
+    }
+    val name = variant.name.replaceFirstChar { it.uppercaseChar() }
+    val record = tasks.register<RecordBuildInfo>("record${name}BuildInfo") {
+        applicationId.set(variant.applicationId)
+        versionName.set(buildVersionName)
+        versionCode.set(releaseVersionCode)
+        buildTime.set(buildTimeText)
+        directory.set(layout.buildDirectory.dir("generated/build-info/${variant.name}"))
+        outputs.upToDateWhen { false }
+    }
+    variant.sources.assets?.addGeneratedSourceDirectory(record, RecordBuildInfo::directory)
+}
+
+tasks.register("packageClasstimeRelease") {
+    group = "distribution"
+    description = "构建并整理时课 v0.1 预览版本签名包和 Gitee 更新信息。"
+    notCompatibleWithConfigurationCache("每次打包都必须重新生成日期和随机后缀。")
+    dependsOn("assembleRelease")
+    doLast {
+        val apk = layout.buildDirectory.file("outputs/apk/release/app-release.apk").get().asFile
+        check(apk.isFile) { "未生成 Release APK：${apk.absolutePath}" }
+        val releaseTag = providers.gradleProperty("releaseTag").orElse("v0.1").get()
+        require(releaseTag.matches(Regex("v\\d+\\.\\d+(?:\\.\\d+)?"))) {
+            "releaseTag 必须是版本标签，例如 v0.1"
+        }
+        val apkName = "classtime-$buildVersionName.apk"
+        val releaseDirectory = layout.buildDirectory.dir("distributions/$releaseTag").get().asFile
+            .apply { mkdirs() }
+        apk.copyTo(File(releaseDirectory, apkName), overwrite = true)
+        val sha256 = MessageDigest.getInstance("SHA-256").digest(apk.readBytes())
+            .joinToString("") { "%02x".format(it) }
+        val metadata = linkedMapOf(
+            "applicationId" to releaseApplicationId,
+            "latestVersion" to buildVersionName,
+            "latestVersionCode" to releaseVersionCode,
+            "downloadUrl" to "https://gitee.com/ggbondpy/classTime/releases/download/$releaseTag/$apkName",
+            "updateLog" to "时课 v0.1 预览版本",
+            "forceUpdate" to false,
+            "minSupportVersion" to "0.1.0",
+            "publishTime" to buildTimeText,
+            "sha256" to sha256,
+        )
+        val metadataJson = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(metadata))
+        File(releaseDirectory, "version-v0.json").writeText(metadataJson, Charsets.UTF_8)
+        rootProject.file("version-v0.json").writeText(metadataJson, Charsets.UTF_8)
+        logger.lifecycle("发布产物目录：${releaseDirectory.absolutePath}")
+        logger.lifecycle("版本：$buildVersionName（$releaseVersionCode）")
+        logger.lifecycle("APK：$apkName")
+    }
 }
 
 dependencies {
     // Android Core
-    implementation("androidx.core:core-ktx:1.13.1")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
-    implementation("androidx.lifecycle:lifecycle-process:2.8.7")
-    implementation("androidx.activity:activity-compose:1.9.3")
+    implementation("androidx.core:core-ktx:1.17.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.10.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
+    implementation("androidx.activity:activity-compose:1.12.4")
     
     // SplashScreen API
     implementation("androidx.core:core-splashscreen:1.0.1")
-    
-    // Security - Encrypted SharedPreferences
-    implementation("androidx.security:security-crypto:1.1.0-alpha06")
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     
     // Compose - 更新到支持 SharedTransitionLayout 的版本
-    implementation(platform("androidx.compose:compose-bom:2024.10.01"))
+    implementation(platform("androidx.compose:compose-bom:2026.03.00"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.ui:ui-tooling-preview")
@@ -133,82 +262,74 @@ dependencies {
     implementation("androidx.compose.animation:animation")  // 确保包含动画库
     
     // Navigation - 更新到支持共享元素的版本
-    implementation("androidx.navigation:navigation-compose:2.8.4")
+    implementation("androidx.navigation:navigation-compose:2.9.8")
     
     // Room
-    val roomVersion = "2.6.1"
+    val roomVersion = "2.8.5"
     implementation("androidx.room:room-runtime:$roomVersion")
     implementation("androidx.room:room-ktx:$roomVersion")
     ksp("androidx.room:room-compiler:$roomVersion")
     
     // Hilt
-    val hiltVersion = "2.54"
+    val hiltVersion = "2.58"
     implementation("com.google.dagger:hilt-android:$hiltVersion")
     ksp("com.google.dagger:hilt-android-compiler:$hiltVersion")
-    implementation("androidx.hilt:hilt-navigation-compose:1.2.0")
+    implementation("androidx.hilt:hilt-navigation-compose:1.3.0")
     
     // WorkManager
     implementation("androidx.work:work-runtime-ktx:2.9.0")
-    implementation("androidx.hilt:hilt-work:1.2.0")
-    ksp("androidx.hilt:hilt-compiler:1.2.0")
+    implementation("androidx.hilt:hilt-work:1.3.0")
+    ksp("androidx.hilt:hilt-compiler:1.3.0")
     
-    // OkHttp & Retrofit
+    // OkHttp
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
-    implementation("com.squareup.retrofit2:retrofit:2.9.0")
-    implementation("com.squareup.retrofit2:converter-gson:2.9.0")
 
-    // JExcelAPI (xls parsing - lightweight, ~180KB, no dependencies)
-    implementation("net.sourceforge.jexcelapi:jxl:2.6.12")
-
-    // Jsoup (HTML parsing)
-    implementation("org.jsoup:jsoup:1.17.1")
-    
     // Gson
     implementation("com.google.code.gson:gson:2.10.1")
+    implementation("com.google.protobuf:protobuf-javalite:3.25.5")
+    implementation("com.google.zxing:core:3.5.3")
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     
     // Coroutines
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.7.3")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     
     // DataStore
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     
     // Glance (桌面小组件)
-    implementation("androidx.glance:glance-appwidget:1.1.1")
-    implementation("androidx.glance:glance-material3:1.1.1")
+    implementation("androidx.glance:glance-appwidget:1.2.0")
+    implementation("androidx.glance:glance-material3:1.2.0")
     
     // WebView
     implementation("androidx.webkit:webkit:1.9.0")
     
-    // Coil3 (Image Loading with GIF support)
-    implementation("io.coil-kt.coil3:coil:3.0.4")
-    implementation("io.coil-kt.coil3:coil-compose:3.0.4")
-    implementation("io.coil-kt.coil3:coil-gif:3.0.4")
+    // 静态图片加载
+    implementation("io.coil-kt.coil3:coil-compose:3.3.0")
+    implementation("io.coil-kt.coil3:coil-network-okhttp:3.3.0")
     
-    // Media3 (ExoPlayer for Video playback)
-    implementation("androidx.media3:media3-exoplayer:1.4.1")
-    implementation("androidx.media3:media3-ui:1.4.1")
+    // Glass Materials (Haze + Liquid Glass Backdrop & Shapes)
+    implementation("dev.chrisbanes.haze:haze:1.7.2")
+    implementation("dev.chrisbanes.haze:haze-materials:1.7.2")
+    implementation("io.github.kyant0:backdrop:1.0.6")
+    implementation("io.github.kyant0:shapes:1.2.0")
     
     // Palette (Color extraction from images)
     implementation("androidx.palette:palette-ktx:1.0.0")
     
     // MaterialKolor (Dynamic Material 3 Color Scheme)
-    implementation("com.materialkolor:material-kolor:1.7.0")
+    implementation("com.materialkolor:material-kolor:4.1.1")
     
     // Testing
     testImplementation("junit:junit:4.13.2")
     testImplementation("io.mockk:mockk:1.13.8")
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.1")
-    testImplementation("app.cash.turbine:turbine:1.0.0")
-    testImplementation("io.kotest:kotest-runner-junit5:5.9.1")
-    testImplementation("io.kotest:kotest-property:5.9.1")
-    testImplementation("org.apache.poi:poi:5.2.5")
-    testImplementation("org.apache.poi:poi-ooxml:5.2.5")
-    androidTestImplementation("androidx.test.ext:junit:1.1.5")
-    androidTestImplementation("androidx.test.espresso:espresso-core:3.5.1")
-    androidTestImplementation(platform("androidx.compose:compose-bom:2023.10.01"))
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    androidTestImplementation("androidx.room:room-testing:$roomVersion")
+    androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
+    androidTestImplementation(platform("androidx.compose:compose-bom:2026.03.00"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    androidTestImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

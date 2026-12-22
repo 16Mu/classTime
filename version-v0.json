@@ -1,0 +1,11 @@
+{
+    "applicationId": "com.wind_ggbd.classtime",
+    "latestVersion": "0.1.0.261222-j7ai",
+    "latestVersionCode": 1,
+    "downloadUrl": "https://gitee.com/ggbondpy/classTime/releases/download/v0.1.0/classtime-0.1.0.261222-j7ai.apk",
+    "updateLog": "\u65f6\u8bfe v0.1 \u9884\u89c8\u7248\u672c",
+    "forceUpdate": false,
+    "minSupportVersion": "0.1.0",
+    "publishTime": "2026-12-22 16:59:44",
+    "sha256": "be4a05d5fedca99e451c0d8a63e700fd58b4f4850d369c175a75a7521b5c29f3"
+}

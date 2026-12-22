@@ -1,5 +1,6 @@
 package com.wind.ggbond.classtime.data.local.entity
 
+import androidx.compose.runtime.Immutable
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import java.time.LocalTime
@@ -7,6 +8,7 @@ import java.time.LocalTime
 /**
  * 上下课时间配置实体
  */
+@Immutable
 @Entity(
     tableName = "class_times",
     indices = [androidx.room.Index(value = ["configName", "sectionNumber"], unique = true)]

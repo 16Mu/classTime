@@ -4,10 +4,13 @@ import com.wind.ggbond.classtime.data.local.entity.Course
 import com.wind.ggbond.classtime.data.local.entity.CourseAdjustment
 import com.wind.ggbond.classtime.data.repository.CourseAdjustmentRepository
 import com.wind.ggbond.classtime.data.repository.CourseRepository
+import com.wind.ggbond.classtime.data.repository.ScheduleRepository
 import com.wind.ggbond.classtime.service.contract.IAlarmScheduler
 import com.wind.ggbond.classtime.util.AppLogger
+import com.wind.ggbond.classtime.util.Constants
 import com.wind.ggbond.classtime.util.DateUtils
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -15,7 +18,8 @@ import javax.inject.Singleton
 class AdjustmentUseCase @Inject constructor(
     private val adjustmentRepository: CourseAdjustmentRepository,
     private val courseRepository: CourseRepository,
-    private val alarmScheduler: IAlarmScheduler
+    private val alarmScheduler: IAlarmScheduler,
+    private val scheduleRepository: ScheduleRepository
 ) {
     
     companion object {
@@ -35,22 +39,34 @@ class AdjustmentUseCase @Inject constructor(
         dayOfWeek: Int,
         startSection: Int,
         sectionCount: Int,
-        excludeCourseId: Long? = null
+        excludeCourseId: Long? = null,
+        excludeAdjustmentId: Long? = null
     ): ConflictResult {
+        requireValidTime(dayOfWeek, startSection, sectionCount)
+
         val conflictingAdjustments = adjustmentRepository.checkNewTimeConflict(
             scheduleId = scheduleId,
             weekNumber = weekNumber,
             dayOfWeek = dayOfWeek,
             startSection = startSection,
-            sectionCount = sectionCount
+            sectionCount = sectionCount,
+            excludeAdjustmentId = excludeAdjustmentId
         )
 
-        val conflictingCourses = courseRepository.getCoursesInTimeRange(
-            scheduleId = scheduleId,
-            dayOfWeek = dayOfWeek,
-            startSection = startSection,
-            endSection = startSection + sectionCount
-        ).filter { it.weeks.contains(weekNumber) && it.id != excludeCourseId }
+        val endSection = startSection + sectionCount
+        val courses = courseRepository.getAllCoursesBySchedule(scheduleId).first()
+        val adjustments = adjustmentRepository.getAdjustmentsBySchedule(scheduleId).first()
+        val conflictingCourses = CourseOccurrences.inWeek(courses, adjustments, weekNumber)
+            .filter { occurrence ->
+                val course = occurrence.course
+                val excluded = if (excludeAdjustmentId != null) {
+                    occurrence.adjustment?.id == excludeAdjustmentId
+                } else {
+                    course.id == excludeCourseId
+                }
+                !excluded && course.overlaps(dayOfWeek, startSection, endSection)
+            }
+            .map { it.course }
 
         return if (conflictingAdjustments.isNotEmpty() || conflictingCourses.isNotEmpty()) {
             val message = when {
@@ -68,6 +84,33 @@ class AdjustmentUseCase @Inject constructor(
         } else {
             ConflictResult(hasConflict = false, message = "")
         }
+    }
+
+    private fun Course.overlaps(dayOfWeek: Int, startSection: Int, endSection: Int): Boolean =
+        this.dayOfWeek == dayOfWeek && this.startSection < endSection &&
+            startSection < this.startSection.toLong() + this.sectionCount
+
+    internal suspend fun lastWeekOfSchedule(scheduleId: Long): Int {
+        val schedule = requireNotNull(scheduleRepository.getScheduleById(scheduleId)) { "课表不存在" }
+        return minOf(schedule.totalWeeks, Constants.Semester.MAX_WEEK_NUMBER)
+    }
+
+    private fun requireValidTime(day: Int, section: Int, span: Int) {
+        require(day in Constants.Course.MIN_DAY_OF_WEEK..Constants.Course.MAX_DAY_OF_WEEK) { "星期必须在 1 至 7 之间" }
+        require(section >= Constants.Course.MIN_SECTION_NUMBER) { "开始节次必须大于等于 1" }
+        require(span >= Constants.Course.MIN_SECTION_COUNT) { "持续节数必须大于 0" }
+        // 拖动缩放可以跨上下午。按课表末节校验，先转为 Long，防止加法溢出。
+        require(section.toLong() + span - 1 <= Constants.Course.MAX_SECTION_NUMBER) {
+            "结束节次不能超过第 ${Constants.Course.MAX_SECTION_NUMBER} 节"
+        }
+    }
+
+    private suspend fun validateAdjustment(adjustment: CourseAdjustment, viewedWeek: Int) {
+        val weeks = Constants.Semester.MIN_WEEK_NUMBER..lastWeekOfSchedule(adjustment.scheduleId)
+        require(viewedWeek in weeks && adjustment.originalWeekNumber in weeks) { "原课次周次超出学期范围" }
+        require(adjustment.newWeekNumber in weeks) { "目标周次超出学期范围" }
+        requireValidTime(adjustment.originalDayOfWeek, adjustment.originalStartSection, adjustment.originalSectionCount)
+        requireValidTime(adjustment.newDayOfWeek, adjustment.newStartSection, adjustment.newSectionCount)
     }
 
     fun createAdjustment(
@@ -96,10 +139,55 @@ class AdjustmentUseCase @Inject constructor(
         )
     }
 
+    suspend fun moveOccurrence(
+        course: Course,
+        originalWeek: Int,
+        previous: CourseAdjustment?,
+        week: Int,
+        day: Int,
+        section: Int,
+        span: Int,
+        classroom: String = course.classroom,
+        reason: String = previous?.reason.orEmpty()
+    ) {
+        val rows = courseRepository.getAllCoursesBySchedule(course.scheduleId).first()
+        val changes = adjustmentRepository.getAdjustmentsBySchedule(course.scheduleId).first()
+        val canonical = rows.firstOrNull { it.id == course.id } ?: error("课程已删除")
+        val sourceWeek = previous?.originalWeekNumber ?: originalWeek
+        require(sourceWeek in canonical.weeks) { "此课次已变更" }
+        val source = changes.firstOrNull { it.originalCourseId == course.id && it.originalWeekNumber == sourceWeek }
+        require(source?.id == previous?.id) { "此课次已变更，请重试" }
+        val updated = source?.copy(
+            newWeekNumber = week, newDayOfWeek = day, newStartSection = section,
+            newSectionCount = span, newClassroom = classroom, reason = reason
+        ) ?: createAdjustment(canonical, sourceWeek, week, day, section, span, classroom, reason)
+        // 恢复原课次会删除调课记录，必须在判断恢复和计算冲突区间之前完成校验。
+        validateAdjustment(updated, originalWeek)
+        val restoring = week == sourceWeek && day == canonical.dayOfWeek && section == canonical.startSection &&
+            span == canonical.sectionCount && classroom == canonical.classroom
+        val targetRows = CourseOccurrences.inWeek(rows, changes, week)
+        val conflicting = targetRows.firstOrNull { entry ->
+            val occupied = entry.course
+            val same = occupied.id == course.id && (source != null && entry.adjustment?.id == source.id ||
+                source == null && entry.adjustment == null && week == originalWeek)
+            !same && occupied.overlaps(day, section, section + span)
+        }
+        require(conflicting == null || restoring) { "与「${conflicting?.course?.courseName}」的时间冲突" }
+        if (restoring) {
+            if (source != null) cancelAdjustment(source)
+        } else {
+            persistAdjustment(updated)
+        }
+    }
+
     suspend fun saveAdjustment(adjustment: CourseAdjustment): Long {
+        validateAdjustment(adjustment, adjustment.originalWeekNumber)
+        return persistAdjustment(adjustment)
+    }
+
+    private suspend fun persistAdjustment(adjustment: CourseAdjustment): Long {
         val savedId = adjustmentRepository.saveAdjustment(adjustment)
-        val savedAdjustment = adjustment.copy(id = savedId)
-        alarmScheduler.rescheduleRemindersForAdjustment(savedAdjustment)
+        alarmScheduler.rescheduleAllReminders()
         AppLogger.d(TAG, "调课记录已保存: ID=$savedId, 课程ID=${adjustment.originalCourseId}")
         AppLogger.d(TAG, "原时间: 第${adjustment.originalWeekNumber}周 ${DateUtils.getDayOfWeekName(adjustment.originalDayOfWeek)} 第${adjustment.originalStartSection}节")
         AppLogger.d(TAG, "新时间: 第${adjustment.newWeekNumber}周 ${DateUtils.getDayOfWeekName(adjustment.newDayOfWeek)} 第${adjustment.newStartSection}节")
@@ -108,6 +196,7 @@ class AdjustmentUseCase @Inject constructor(
 
     suspend fun cancelAdjustment(adjustment: CourseAdjustment) {
         adjustmentRepository.cancelAdjustment(adjustment)
+        alarmScheduler.rescheduleAllReminders()
     }
 
     suspend fun cancelAllAdjustments(adjustments: List<CourseAdjustment>) {

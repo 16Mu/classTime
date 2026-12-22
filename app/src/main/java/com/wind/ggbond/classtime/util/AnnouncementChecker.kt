@@ -1,6 +1,7 @@
 package com.wind.ggbond.classtime.util
 
 import android.content.Context
+import com.wind.ggbond.classtime.BuildConfig
 import com.wind.ggbond.classtime.di.ApiClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -124,9 +125,9 @@ class AnnouncementChecker @Inject constructor(
 
     fun getCurrentVersion(context: Context): String {
         return try {
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: com.wind.ggbond.classtime.BuildConfig.VERSION_NAME
         } catch (e: Exception) {
-            "1.0.0"
+            BuildConfig.VERSION_NAME
         }
     }
 }

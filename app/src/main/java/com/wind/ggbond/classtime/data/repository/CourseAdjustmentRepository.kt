@@ -44,6 +44,7 @@ class CourseAdjustmentRepository @Inject constructor(
     
     /**
      * 检查新时间段是否有冲突
+     * @param excludeAdjustmentId 编辑现有调课时需要排除的调课记录ID
      * @return 冲突的调课记录列表
      */
     suspend fun checkNewTimeConflict(
@@ -51,12 +52,13 @@ class CourseAdjustmentRepository @Inject constructor(
         weekNumber: Int,
         dayOfWeek: Int,
         startSection: Int,
-        sectionCount: Int
+        sectionCount: Int,
+        excludeAdjustmentId: Long? = null
     ): List<CourseAdjustment> {
         val endSection = startSection + sectionCount
         return adjustmentDao.getAdjustmentsInNewTimeRange(
             scheduleId, weekNumber, dayOfWeek, startSection, endSection
-        )
+        ).filter { it.id != excludeAdjustmentId }
     }
     
     /**

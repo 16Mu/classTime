@@ -10,9 +10,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import com.wind.ggbond.classtime.util.AppLogger
+import com.wind.ggbond.classtime.util.CourseDisplayFormatter
+import com.wind.ggbond.classtime.util.DateUtils
 
 data class CourseColorItem(
     val courseName: String,
@@ -23,7 +26,8 @@ data class CourseColorItem(
 @HiltViewModel
 class ManualColorAdjustmentViewModel @Inject constructor(
     private val courseRepository: CourseRepository,
-    private val scheduleRepository: ScheduleRepository
+    private val scheduleRepository: ScheduleRepository,
+    private val themes: com.wind.ggbond.classtime.ui.theme.BackgroundThemeManager
 ) : ViewModel() {
 
     private val _courseItems = MutableStateFlow<List<CourseColorItem>>(emptyList())
@@ -47,16 +51,17 @@ class ManualColorAdjustmentViewModel @Inject constructor(
             try {
                 val schedule = scheduleRepository.getCurrentSchedule()
                 if (schedule != null) {
-                    courseRepository.getAllCoursesBySchedule(schedule.id).collect { list ->
-                        val dayNames = mapOf(1 to "周一", 2 to "周二", 3 to "周三", 4 to "周四", 5 to "周五", 6 to "周六", 7 to "周日")
+                    combine(courseRepository.getAllCoursesBySchedule(schedule.id), themes.observeCourseTheme(schedule.id)) { rows, theme ->
+                        rows to com.wind.ggbond.classtime.ui.theme.WallpaperCoursePalette.colors(rows, theme)
+                    }.collect { (list, colors) ->
                         val grouped = list.groupBy { it.courseName }
                         _courseItems.value = grouped.map { (name, courses) ->
                             val timeInfos = courses.map { course ->
-                                "${dayNames[course.dayOfWeek] ?: "周${course.dayOfWeek}"} ${course.startSection}-${course.startSection + course.sectionCount - 1}节"
+                                "${DateUtils.getDayOfWeekName(course.dayOfWeek)} ${CourseDisplayFormatter.formatSectionRange(course.startSection, course.sectionCount)}"
                             }.distinct().sorted().joinToString("、")
                             CourseColorItem(
                                 courseName = name,
-                                color = courses.first().color,
+                                color = _pendingColorChanges.value[name] ?: colors.getValue(name),
                                 timeInfo = timeInfos
                             )
                         }
@@ -89,15 +94,8 @@ class ManualColorAdjustmentViewModel @Inject constructor(
                     _saveResult.value = "没有需要保存的修改"
                     return@launch
                 }
-                val courses = courseRepository.getAllCoursesBySchedule(schedule.id).first()
-                var count = 0
-                courses.forEach { course ->
-                    val newColor = changes[course.courseName]
-                    if (newColor != null && course.color != newColor) {
-                        courseRepository.updateCourse(course.copy(color = newColor))
-                        count++
-                    }
-                }
+                val count = _pendingColorChanges.value.size
+                themes.setManualCourseColors(schedule.id, _pendingColorChanges.value)
                 _pendingColorChanges.value = emptyMap()
                 _saveResult.value = "已保存 $count 门课程的颜色修改"
             } catch (e: Exception) {

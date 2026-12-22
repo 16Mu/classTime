@@ -10,6 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -17,6 +18,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.wind.ggbond.classtime.data.local.entity.Schedule
 import com.wind.ggbond.classtime.ui.theme.Spacing
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassDatePickerDialog
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassDropdownMenu
+import com.wind.ggbond.classtime.ui.theme.glass.GlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.glassOutlinedTextFieldColors
 import com.wind.ggbond.classtime.util.Constants
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -50,8 +56,10 @@ fun ScheduleQuickEditDialog(
     
     val dateFormatter = DateTimeFormatter.ofPattern("yyyy年MM月dd日")
     val datePickerState = rememberDatePickerState(
-        initialSelectedDateMillis = startDate.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        initialSelectedDateMillis = startDate.atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
     )
+    val fieldColors = glassOutlinedTextFieldColors()
+    val isGlassEnabled = LocalGlassMaterial.current != GlassMaterial.NONE
     
     AppDialog(
         onDismissRequest = onDismiss,
@@ -90,12 +98,13 @@ fun ScheduleQuickEditDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .menuAnchor(MenuAnchorType.PrimaryNotEditable),
-                        colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
+                        colors = fieldColors,
                         singleLine = true
                     )
-                    ExposedDropdownMenu(
+                    AppGlassDropdownMenu(
                         expanded = showSemesterOptions,
-                        onDismissRequest = { showSemesterOptions = false }
+                        onDismissRequest = { showSemesterOptions = false },
+                        matchAnchorWidth = true
                     ) {
                         // 生成学期选项
                         val currentYear = LocalDate.now().year
@@ -124,11 +133,7 @@ fun ScheduleQuickEditDialog(
                     modifier = Modifier
                         .fillMaxWidth(),
                     readOnly = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        disabledTextColor = MaterialTheme.colorScheme.onSurface,
-                        disabledBorderColor = MaterialTheme.colorScheme.outline,
-                        disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    ),
+                    colors = fieldColors,
                     trailingIcon = {
                         IconButton(onClick = { showDatePicker = true }) {
                             Icon(Icons.Default.CalendarMonth, "选择日期")
@@ -136,60 +141,32 @@ fun ScheduleQuickEditDialog(
                     }
                 )
                 
-                // 总周数 - NumberStepper + 手动输入 + 快速选择
-                NumberStepper(
-                    value = totalWeeks,
-                    onValueChange = {
-                        totalWeeks = it
-                        weeksInput = it.toString()
-                        weeksError = null
-                    },
-                    range = Constants.Semester.MIN_WEEK_NUMBER..Constants.Semester.MAX_WEEK_NUMBER,
-                    label = "周",
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                OutlinedTextField(
-                    value = weeksInput,
-                    onValueChange = { input ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("学期总周数", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                    IconButton(onClick = {
+                        totalWeeks--; weeksInput = totalWeeks.toString(); weeksError = null
+                    }, enabled = totalWeeks > Constants.Semester.MIN_WEEK_NUMBER) {
+                        Icon(Icons.Default.Remove, "减少一周")
+                    }
+                    OutlinedTextField(value = weeksInput, onValueChange = { input ->
                         weeksInput = input
                         val parsed = input.toIntOrNull()
-                        weeksError = when {
-                            parsed == null -> "请输入有效的数字"
-                            parsed < Constants.Semester.MIN_WEEK_NUMBER -> "最少${Constants.Semester.MIN_WEEK_NUMBER}周"
-                            parsed > Constants.Semester.MAX_WEEK_NUMBER -> "最多${Constants.Semester.MAX_WEEK_NUMBER}周"
-                            else -> {
-                                totalWeeks = parsed
-                                null
-                            }
-                        }
-                    },
-                    label = { Text("学期总周数") },
-                    isError = weeksError != null,
-                    supportingText = weeksError?.let { { Text(it) } },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                )
-
-                // 快速选择
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    listOf(16, 18, 20, 22, 24).forEach { weeks ->
-                        FilterChip(
-                            selected = totalWeeks == weeks,
-                            onClick = {
-                                totalWeeks = weeks
-                                weeksInput = weeks.toString()
-                                weeksError = null
-                            },
-                            label = { Text("${weeks}周") }
-                        )
+                        weeksError = if (parsed == null || parsed !in Constants.Semester.MIN_WEEK_NUMBER..Constants.Semester.MAX_WEEK_NUMBER)
+                            "请输入${Constants.Semester.MIN_WEEK_NUMBER}–${Constants.Semester.MAX_WEEK_NUMBER}周" else null
+                        if (weeksError == null) totalWeeks = requireNotNull(parsed)
+                    }, modifier = Modifier.width(64.dp), singleLine = true, isError = weeksError != null,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        colors = fieldColors,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center))
+                    IconButton(onClick = {
+                        totalWeeks++; weeksInput = totalWeeks.toString(); weeksError = null
+                    }, enabled = totalWeeks < Constants.Semester.MAX_WEEK_NUMBER) {
+                        Icon(Icons.Default.Add, "增加一周")
                     }
                 }
-                
+                weeksError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+
                 // 显示计算的结束日期
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -238,7 +215,7 @@ fun ScheduleQuickEditDialog(
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onConfirm(scheduleName, startDate, totalWeeks)
                     },
-                    enabled = scheduleName.isNotBlank()
+                    enabled = scheduleName.isNotBlank() && weeksError == null
                 ) {
                     Text("保存")
                 }
@@ -248,14 +225,14 @@ fun ScheduleQuickEditDialog(
     
     // 日期选择器对话框
     if (showDatePicker) {
-        DatePickerDialog(
+        AppGlassDatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
                 TextButton(
                     onClick = {
                         datePickerState.selectedDateMillis?.let { millis ->
                             startDate = java.time.Instant.ofEpochMilli(millis)
-                                .atZone(java.time.ZoneId.systemDefault())
+                                .atZone(java.time.ZoneOffset.UTC)
                                 .toLocalDate()
                         }
                         showDatePicker = false
@@ -270,7 +247,14 @@ fun ScheduleQuickEditDialog(
                 }
             }
         ) {
-            DatePicker(state = datePickerState)
+            DatePicker(
+                state = datePickerState,
+                colors = if (isGlassEnabled) {
+                    DatePickerDefaults.colors(containerColor = Color.Transparent)
+                } else {
+                    DatePickerDefaults.colors()
+                }
+            )
         }
     }
 }

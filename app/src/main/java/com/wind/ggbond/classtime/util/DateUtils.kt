@@ -28,30 +28,26 @@ object DateUtils {
      * @throws IllegalArgumentException 如果日期参数无效
      */
     fun calculateWeekNumber(
-        semesterStartDate: LocalDate, 
+        semesterStartDate: LocalDate,
         currentDate: LocalDate = LocalDate.now()
     ): Int {
-        // ✅ 验证：currentDate不能早于semesterStartDate
-        if (currentDate.isBefore(semesterStartDate)) {
-            AppLogger.w(TAG, "currentDate ($currentDate) is before semesterStartDate ($semesterStartDate), returning week 1")
-            return 1  // 返回第1周而不是负数
+        // 与 timetableWeek/网格保持一致：以学期第一周的周一为锚点，非周一开学也不会把第 1 周算短
+        val firstMonday = getMondayOfWeek(semesterStartDate, MIN_WEEK_NUMBER)
+        val weekNumber = (Math.floorDiv(
+            ChronoUnit.DAYS.between(firstMonday, currentDate),
+            7L
+        ) + 1).toInt()
+
+        if (weekNumber < MIN_WEEK_NUMBER) {
+            AppLogger.w(TAG, "currentDate ($currentDate) is before semesterStartDate ($semesterStartDate), returning week $MIN_WEEK_NUMBER")
+            return MIN_WEEK_NUMBER
         }
-        
-        val days = ChronoUnit.DAYS.between(semesterStartDate, currentDate)
-        
-        // ✅ 边界检查：防止计算结果异常
-        if (days < 0) {
-            AppLogger.e(TAG, "Unexpected negative days: $days, returning week 1")
-            return 1
-        }
-        
-        val weekNumber = (days / 7 + 1).toInt()
-        
+
         // ✅ 合理性检查：周次不应超过30周
         if (weekNumber > MAX_WEEK_NUMBER) {
             AppLogger.w(TAG, "Week number $weekNumber exceeds maximum $MAX_WEEK_NUMBER, check semester configuration")
         }
-        
+
         return weekNumber.coerceIn(MIN_WEEK_NUMBER, MAX_WEEK_NUMBER)
     }
     

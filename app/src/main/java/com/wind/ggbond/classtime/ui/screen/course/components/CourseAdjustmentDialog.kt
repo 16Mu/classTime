@@ -1,5 +1,6 @@
 package com.wind.ggbond.classtime.ui.screen.course.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -16,10 +17,17 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import com.wind.ggbond.classtime.data.local.entity.Course
+import com.wind.ggbond.classtime.ui.theme.LocalAppDarkTheme
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassAlertDialog
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassDialog
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassDropdownMenu
+import com.wind.ggbond.classtime.ui.theme.glass.GlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.glassOutlinedTextFieldColors
 import com.wind.ggbond.classtime.util.DateUtils
 
 /**
@@ -54,22 +62,29 @@ fun CourseAdjustmentDialog(
 
     // 周次选择器状态
     var showWeekPicker by remember { mutableStateOf(false) }
+    val isDark = LocalAppDarkTheme.current
+    val isGlass = LocalGlassMaterial.current != GlassMaterial.NONE
+    val selectorCardColors = CardDefaults.outlinedCardColors(
+        containerColor = if (isGlass) {
+            if (isDark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.48f)
+        } else {
+            MaterialTheme.colorScheme.surface
+        }
+    )
+    val selectorCardBorder = BorderStroke(
+        width = 1.dp,
+        color = if (isGlass && isDark) Color.White.copy(alpha = 0.22f) else MaterialTheme.colorScheme.outlineVariant
+    )
 
-    Dialog(onDismissRequest = onDismiss) {
-        Card(
+    AppGlassDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp)
+    ) {
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp),
-            shape = MaterialTheme.shapes.large,
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surface
-            )
+                .padding(18.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp)
-            ) {
                 // 标题区 - 紧凑设计
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -105,10 +120,22 @@ fun CourseAdjustmentDialog(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 // 课程信息 - 单行紧凑显示
+                val bannerContainerColor = if (isGlass) {
+                    if (isDark) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                    else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                } else {
+                    MaterialTheme.colorScheme.primaryContainer
+                }
+                val bannerContentColor = if (isGlass) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                }
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer
+                    color = bannerContainerColor,
+                    border = if (isGlass) BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)) else null
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -117,7 +144,7 @@ fun CourseAdjustmentDialog(
                         Icon(
                             Icons.Default.Book,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            tint = if (isGlass) MaterialTheme.colorScheme.primary else bannerContentColor,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -125,14 +152,14 @@ fun CourseAdjustmentDialog(
                             text = course.courseName,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            color = bannerContentColor,
                             modifier = Modifier.weight(1f)
                         )
                         // 原始时间信息
                         Text(
-                            text = "第${currentWeekNumber}周 ${DateUtils.getDayOfWeekName(course.dayOfWeek)} 第${course.startSection}节",
+                            text = "第${currentWeekNumber}周 ${DateUtils.getDayOfWeekName(course.dayOfWeek)} ${com.wind.ggbond.classtime.util.CourseDisplayFormatter.formatSectionRange(course.startSection, course.sectionCount)}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                            color = bannerContentColor.copy(alpha = 0.8f)
                         )
                     }
                 }
@@ -158,7 +185,9 @@ fun CourseAdjustmentDialog(
                     OutlinedCard(
                         modifier = Modifier
                             .weight(1f)
-                            .clickable { showWeekPicker = true }
+                            .clickable { showWeekPicker = true },
+                        colors = selectorCardColors,
+                        border = selectorCardBorder
                     ) {
                         Row(
                             modifier = Modifier
@@ -198,7 +227,9 @@ fun CourseAdjustmentDialog(
                         OutlinedCard(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                                .menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                            colors = selectorCardColors,
+                            border = selectorCardBorder
                         ) {
                             Row(
                                 modifier = Modifier
@@ -214,7 +245,7 @@ fun CourseAdjustmentDialog(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     Text(
-                                        text = "第${newStartSection}-${newStartSection + newSectionCount - 1}节",
+                                        text = com.wind.ggbond.classtime.util.CourseDisplayFormatter.formatSectionRange(newStartSection, newSectionCount),
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.Medium
                                     )
@@ -227,9 +258,10 @@ fun CourseAdjustmentDialog(
                                 )
                             }
                         }
-                        ExposedDropdownMenu(
+                        AppGlassDropdownMenu(
                             expanded = expandedStart,
-                            onDismissRequest = { expandedStart = false }
+                            onDismissRequest = { expandedStart = false },
+                            matchAnchorWidth = true
                         ) {
                             (1..12).forEach { section ->
                                 DropdownMenuItem(
@@ -254,6 +286,11 @@ fun CourseAdjustmentDialog(
                     listOf("一", "二", "三", "四", "五", "六", "日").forEachIndexed { index, day ->
                         val dayOfWeek = index + 1
                         val isSelected = newDayOfWeek == dayOfWeek
+                        val unselectedDayBg = if (isGlass) {
+                            if (isDark) Color.White.copy(alpha = 0.09f) else Color.White.copy(alpha = 0.45f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant
+                        }
                         Box(
                             modifier = Modifier
                                 .weight(1f)
@@ -263,7 +300,7 @@ fun CourseAdjustmentDialog(
                                     if (isSelected)
                                         MaterialTheme.colorScheme.primary
                                     else
-                                        MaterialTheme.colorScheme.surfaceVariant
+                                        unselectedDayBg
                                 )
                                 .clickable { onNewDayOfWeekChange(dayOfWeek) },
                             contentAlignment = Alignment.Center
@@ -275,7 +312,7 @@ fun CourseAdjustmentDialog(
                                 color = if (isSelected)
                                     MaterialTheme.colorScheme.onPrimary
                                 else
-                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                    MaterialTheme.colorScheme.onSurface
                             )
                         }
                     }
@@ -300,6 +337,7 @@ fun CourseAdjustmentDialog(
                         .height(56.dp),
                     singleLine = true,
                     shape = RoundedCornerShape(10.dp),
+                    colors = glassOutlinedTextFieldColors(),
                     textStyle = MaterialTheme.typography.bodyMedium
                 )
 
@@ -376,7 +414,6 @@ fun CourseAdjustmentDialog(
                         )
                     }
                 }
-            }
         }
     }
 
@@ -406,7 +443,7 @@ fun WeekPickerDialog(
 ) {
     val haptic = LocalHapticFeedback.current
 
-    AlertDialog(
+    AppGlassAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("选择周次") },
         text = {
@@ -426,7 +463,7 @@ fun WeekPickerDialog(
                                 if (week == currentWeek)
                                     MaterialTheme.colorScheme.primaryContainer
                                 else
-                                    MaterialTheme.colorScheme.surface
+                                    Color.Transparent
                             )
                             .padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically

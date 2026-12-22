@@ -273,7 +273,7 @@ class CourseUseCaseTest {
         assertTrue(result.wasFullDelete)
         assertEquals(singleWeekCourse, result.originalCourse)
         assertEquals(3, result.weekNumber)
-        coVerify { courseRepository.deleteCourse(singleWeekCourse) }
+        coVerify { courseRepository.deleteCourseAndRemoveWeekAdjustments(singleWeekCourse, 3) }
     }
 
     @Test
@@ -284,9 +284,9 @@ class CourseUseCaseTest {
         assertEquals(testCourse, result.originalCourse)
         assertEquals(3, result.weekNumber)
         coVerify {
-            courseRepository.updateCourse(match { course ->
-                course.weeks == listOf(1, 2, 4, 5)
-            })
+            courseRepository.updateCourseAndRemoveWeekAdjustments(match { course ->
+                course.weeks == listOf(1, 2, 4, 5) && course.weekExpression == "1-2,4-5周"
+            }, 3)
         }
     }
 
@@ -298,9 +298,9 @@ class CourseUseCaseTest {
 
         assertFalse(result.wasFullDelete)
         coVerify {
-            courseRepository.updateCourse(match { course ->
+            courseRepository.updateCourseAndRemoveWeekAdjustments(match { course ->
                 course.weeks == listOf(2)
-            })
+            }, 1)
         }
     }
 
@@ -312,9 +312,9 @@ class CourseUseCaseTest {
 
         assertFalse(result.wasFullDelete)
         coVerify {
-            courseRepository.updateCourse(match { course ->
+            courseRepository.updateCourseAndRemoveWeekAdjustments(match { course ->
                 course.weeks == listOf(1)
-            })
+            }, 2)
         }
     }
 
@@ -340,7 +340,9 @@ class CourseUseCaseTest {
 
         coVerify {
             courseRepository.updateCourse(match { course ->
-                3 in course.weeks && course.weeks.containsAll(listOf(1, 2, 3, 4, 5))
+                3 in course.weeks &&
+                    course.weeks.containsAll(listOf(1, 2, 3, 4, 5)) &&
+                    course.weekExpression == "1-5周"
             })
         }
     }

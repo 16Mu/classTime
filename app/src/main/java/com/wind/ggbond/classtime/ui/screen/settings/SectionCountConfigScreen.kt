@@ -13,33 +13,43 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
+import com.wind.ggbond.classtime.ui.components.rememberAppHapticFeedback
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelSurface
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelTier
+import com.wind.ggbond.classtime.ui.theme.glass.GlassTopAppBar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SectionCountConfigScreen(
     navController: NavController,
-    viewModel: ClassTimeConfigViewModel = hiltViewModel()
+    viewModel: ClassTimeConfigViewModel = hiltViewModel(),
+    settings: SettingsViewModel = hiltViewModel(),
 ) {
     val morningSectionCount by viewModel.morningSections.collectAsState()
     val afternoonSectionCount by viewModel.afternoonSections.collectAsState()
     val showMorningSectionsDialog by viewModel.showMorningSectionsDialog.collectAsState()
     val showAfternoonSectionsDialog by viewModel.showAfternoonSectionsDialog.collectAsState()
     val displayMode by viewModel.displayMode.collectAsState()
+    val focus by settings.compactModeEnabled.collectAsState()
+    val currentSchedule by viewModel.currentSchedule.collectAsState()
     val maxCourseSection by viewModel.maxCourseSection.collectAsState()
     val sectionWarning by viewModel.sectionWarning.collectAsState()
+    val haptic = rememberAppHapticFeedback()
     
     val totalSections = morningSectionCount + afternoonSectionCount
-    val recommendedMode = totalSections <= 12
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            TopAppBar(
-                windowInsets = WindowInsets(0, 0, 0, 0),
-                title = { Text("课程数设置") },
+            GlassTopAppBar(
+                title = { Text("课表设置") },
                 navigationIcon = {
                     IconButton(onClick = { navController.navigateUp() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回")
@@ -52,314 +62,110 @@ fun SectionCountConfigScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                top = 16.dp,
+                end = 16.dp,
+                bottom = 16.dp + navBarBottom,
+            ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 说明卡片
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
-                    )
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = "设置说明",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = "• 上午节次：设置上午课程的节次数（如4节）\n• 下午节次：设置下午课程的节次数（如4节）\n• 设置为0表示该时段没有课程\n• 设置后系统会自动生成对应的课程时间表",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                }
-            }
-            
-            // 节次不足警告卡片
             if (sectionWarning != null) {
                 item {
-                    Card(
+                    Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f)
-                        )
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
                     ) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Icon(
-                                Icons.Default.Warning,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.size(24.dp)
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "节次设置不足",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.error
-                                )
-                                Text(
-                                    text = sectionWarning!!,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onErrorContainer
-                                )
-                            }
+                            Icon(Icons.Default.Warning, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Text(sectionWarning!!, style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                 }
             }
-            
-            // 节次数设置卡片
             item {
-                Card(
+                Text(
+                    currentSchedule?.name?.let { "$it · 每天节次" } ?: "每天节次",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = 6.dp, bottom = 8.dp).semantics { heading() },
+                )
+                GlassPanelSurface(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surface
-                    )
+                    shape = RoundedCornerShape(18.dp),
+                    tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+                    tonalFallbackColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    borderWhenFlat = true,
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        // 上午节次数
+                    Column {
+                        SectionSettingRow("上午节次", morningSectionCount) {
+                            haptic.click()
+                            viewModel.showMorningSectionsDialog()
+                        }
+                        HorizontalDivider(Modifier.padding(horizontal = 16.dp), thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                        SectionSettingRow("下午节次", afternoonSectionCount) {
+                            haptic.click()
+                            viewModel.showAfternoonSectionsDialog()
+                        }
+                        HorizontalDivider(Modifier.padding(horizontal = 16.dp), thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { viewModel.showMorningSectionsDialog() }
-                                .padding(vertical = 8.dp),
+                            Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 12.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
+                            Text("每天总节次", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
                                 Text(
-                                    text = "上午节次",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                Text(
-                                    text = "上午课程节次数",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = "${morningSectionCount}节",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Icon(
-                                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
-                        }
-                        
-                        HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                        )
-                        
-                        // 下午节次数
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { viewModel.showAfternoonSectionsDialog() }
-                                .padding(vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "下午节次",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                Text(
-                                    text = "下午课程节次数",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = "${afternoonSectionCount}节",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Icon(
-                                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(24.dp)
+                                    "$totalSections 节",
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         }
                     }
                 }
             }
-            
-            // 总计提示
             item {
-                Card(
+                Text(
+                    "课程表显示模式",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = 6.dp, top = 4.dp, bottom = 8.dp).semantics { heading() },
+                )
+                GlassPanelSurface(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.3f)
-                    )
+                    shape = RoundedCornerShape(18.dp),
+                    tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+                    tonalFallbackColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    borderWhenFlat = true,
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text(
-                                text = "每天总节次数",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Medium
-                            )
-                            if (maxCourseSection > 0) {
-                                Text(
-                                    text = "课程最大节次：第${maxCourseSection}节",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (totalSections < maxCourseSection) {
-                                        MaterialTheme.colorScheme.error
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    }
-                                )
-                            }
-                        }
-                        Text(
-                            text = "${morningSectionCount + afternoonSectionCount}节",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = if (maxCourseSection > 0 && totalSections < maxCourseSection) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                MaterialTheme.colorScheme.primary
-                            }
-                        )
-                    }
-                }
-            }
-            
-            // 显示模式设置卡片
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surface
-                    )
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Text(
-                            text = "课程表显示模式",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "选择课程表的显示方式，影响节次高度和滚动行为",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            FilterChip(
-                                selected = displayMode == ClassTimeConfigViewModel.DISPLAY_MODE_ADAPTIVE,
-                                onClick = { viewModel.updateDisplayMode(ClassTimeConfigViewModel.DISPLAY_MODE_ADAPTIVE) },
-                                label = { Text("自适应一屏") },
-                                modifier = Modifier.weight(1f)
-                            )
-                            FilterChip(
-                                selected = displayMode == ClassTimeConfigViewModel.DISPLAY_MODE_FIXED_SCROLL,
-                                onClick = { viewModel.updateDisplayMode(ClassTimeConfigViewModel.DISPLAY_MODE_FIXED_SCROLL) },
-                                label = { Text("固定高度滚动") },
-                                modifier = Modifier.weight(1f)
-                            )
+                            Text("课程聚焦", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                            Switch(checked = focus, onCheckedChange = {
+                                haptic.tick()
+                                settings.updateCompactModeEnabled(it)
+                            })
                         }
-                        
-                        Text(
-                            text = if (displayMode == ClassTimeConfigViewModel.DISPLAY_MODE_ADAPTIVE) {
-                                "所有节次均分屏幕高度，在一页内完整显示"
-                            } else {
-                                "格子高度固定，超出屏幕时可以滚动查看"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        
-                        if (displayMode != recommendedMode) {
-                            Card(
-                                colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f)
-                                ),
-                                shape = RoundedCornerShape(8.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(12.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "💡 智能推荐",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.tertiary
-                                        )
-                                        Text(
-                                            text = if (recommendedMode) "当前${totalSections}节，推荐自适应一屏" else "当前${totalSections}节，推荐固定高度滚动",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    TextButton(
-                                        onClick = { viewModel.updateDisplayMode(recommendedMode) }
-                                    ) {
-                                        Text("应用推荐")
-                                    }
-                                }
-                            }
-                        }
+                        TimetableDisplayModeSelector(adaptive = displayMode, focus = focus,
+                            onModeSelected = {
+                                haptic.tick()
+                                viewModel.updateDisplayMode(it)
+                            })
                     }
                 }
             }
@@ -376,6 +182,7 @@ fun SectionCountConfigScreen(
             otherSections = afternoonSectionCount,
             onDismiss = { viewModel.hideMorningSectionsDialog() },
             onConfirm = { sections ->
+                haptic.confirm()
                 viewModel.updateMorningSections(sections)
                 viewModel.hideMorningSectionsDialog()
             }
@@ -392,9 +199,40 @@ fun SectionCountConfigScreen(
             otherSections = morningSectionCount,
             onDismiss = { viewModel.hideAfternoonSectionsDialog() },
             onConfirm = { sections ->
+                haptic.confirm()
                 viewModel.updateAfternoonSections(sections)
                 viewModel.hideAfternoonSectionsDialog()
             }
+        )
+    }
+}
+
+@Composable
+private fun SectionSettingRow(label: String, value: Int, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+        Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+            Text(
+                "$value 节",
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+        }
+        Spacer(Modifier.width(6.dp))
+        Icon(
+            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
         )
     }
 }

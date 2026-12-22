@@ -37,6 +37,13 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.wind.ggbond.classtime.data.local.entity.CourseAdjustment
+import com.wind.ggbond.classtime.ui.theme.LocalWallpaperEnabled
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassAlertDialog
+import com.wind.ggbond.classtime.ui.theme.glass.GlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelSurface
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelTier
+import com.wind.ggbond.classtime.ui.theme.glass.GlassTopAppBar
+import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassMaterial
 import com.wind.ggbond.classtime.util.DateUtils
 import java.text.SimpleDateFormat
 import java.util.*
@@ -81,13 +88,14 @@ fun AdjustmentManagementScreen(
         }
     }
     
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        snackbarHost = { SnackbarHost(snackbarHostState, modifier = Modifier.navigationBarsPadding()) },
         topBar = {
-            TopAppBar(
-                // 外层 Scaffold 已处理状态栏 insets，此处置空避免双重添加
-                windowInsets = WindowInsets(0, 0, 0, 0),
-                title = { 
+            GlassTopAppBar(
+                title = {
                     Column {
                         Text("调课记录")
                         // 显示记录数量
@@ -101,17 +109,13 @@ fun AdjustmentManagementScreen(
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = { 
+                    IconButton(onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        navController.navigateUp() 
+                        navController.navigateUp()
                     }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface
-                )
+                }
             )
         }
     ) { paddingValues ->
@@ -121,13 +125,15 @@ fun AdjustmentManagementScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(paddingValues)
+                    .navigationBarsPadding()
             )
         } else {
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(paddingValues),
-                contentPadding = PaddingValues(bottom = 32.dp)
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp + navBarBottom),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 // 调课记录列表
                 items(adjustmentsWithCourses, key = { it.adjustment.id }) { item ->
@@ -135,13 +141,13 @@ fun AdjustmentManagementScreen(
                         adjustment = item.adjustment,
                         courseName = item.course?.courseName ?: "未知课程",
                         courseColor = item.course?.color,
-                        onCancelClick = { 
+                        onCancelClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            showCancelDialog = item.adjustment 
+                            showCancelDialog = item.adjustment
                         }
                     )
                 }
-                
+
                 // 底部提示
                 item {
                     AdjustmentFooterTip()
@@ -149,10 +155,10 @@ fun AdjustmentManagementScreen(
             }
         }
     }
-    
+
     // 取消调课确认对话框
     showCancelDialog?.let { adjustment ->
-        AlertDialog(
+        AppGlassAlertDialog(
             onDismissRequest = { showCancelDialog = null },
             icon = {
                 Surface(
@@ -191,9 +197,9 @@ fun AdjustmentManagementScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { 
+                TextButton(onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    showCancelDialog = null 
+                    showCancelDialog = null
                 }) {
                     Text("保留")
                 }
@@ -209,43 +215,54 @@ fun AdjustmentManagementScreen(
 private fun AdjustmentEmptyState(
     modifier: Modifier = Modifier
 ) {
+    val isGlassOrWallpaper = LocalGlassMaterial.current != GlassMaterial.NONE || LocalWallpaperEnabled.current
     Box(
         modifier = modifier,
         contentAlignment = Alignment.Center
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = Modifier.padding(32.dp)
+        GlassPanelSurface(
+            modifier = Modifier.padding(horizontal = 24.dp),
+            shape = RoundedCornerShape(22.dp),
+            tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
         ) {
-            // 图标容器 - 与ProfileScreen风格一致
-            Surface(
-                modifier = Modifier.size(80.dp),
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceVariant
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier.padding(32.dp)
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        Icons.Default.SwapHoriz,
-                        contentDescription = null,
-                        modifier = Modifier.size(40.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                    )
+                // 图标容器 - 与ProfileScreen风格一致
+                Surface(
+                    modifier = Modifier.size(80.dp),
+                    shape = CircleShape,
+                    color = if (isGlassOrWallpaper) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant
+                    }
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Default.SwapHoriz,
+                            contentDescription = null,
+                            modifier = Modifier.size(40.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                        )
+                    }
                 }
+
+                Text(
+                    text = "暂无调课记录",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+
+                Text(
+                    text = "在课程详情页可设置临时调课",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
-            
-            Text(
-                text = "暂无调课记录",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            
-            Text(
-                text = "在课程详情页可设置临时调课",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
     }
 }
@@ -277,19 +294,19 @@ private fun AdjustmentListItem(
     }
     val cardColor = parsedColor?.let { Color(it) } ?: MaterialTheme.colorScheme.primary
     
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                isExpanded = !isExpanded
-            },
-        color = Color.Transparent
+    GlassPanelSurface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp)
+                .clickable {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    isExpanded = !isExpanded
+                }
+                .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
             // 主要信息行
             Row(
@@ -434,12 +451,6 @@ private fun AdjustmentListItem(
             }
         }
     }
-    
-    // 分隔线
-    HorizontalDivider(
-        modifier = Modifier.padding(start = 76.dp, end = 20.dp),
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-    )
 }
 
 /**
@@ -450,12 +461,13 @@ private fun AdjustmentDetailCard(
     adjustment: CourseAdjustment,
     cardColor: Color
 ) {
-    Surface(
+    GlassPanelSurface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = 56.dp),
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+        shape = RoundedCornerShape(14.dp),
+        tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+        tonalFallbackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
     ) {
         Column(
             modifier = Modifier.padding(12.dp)
@@ -554,7 +566,7 @@ private fun TimelineItem(
             Spacer(modifier = Modifier.height(2.dp))
             
             Text(
-                text = "第${weekNumber}周 ${DateUtils.getDayOfWeekName(dayOfWeek)} 第${startSection}-${startSection + sectionCount - 1}节",
+                text = "第${weekNumber}周 ${DateUtils.getDayOfWeekName(dayOfWeek)} ${com.wind.ggbond.classtime.util.CourseDisplayFormatter.formatSectionRange(startSection, sectionCount)}",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -567,12 +579,13 @@ private fun TimelineItem(
  */
 @Composable
 private fun AdjustmentFooterTip() {
-    Surface(
+    GlassPanelSurface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+            .padding(top = 6.dp),
+        shape = RoundedCornerShape(16.dp),
+        tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+        tonalFallbackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
     ) {
         Row(
             modifier = Modifier.padding(16.dp),
@@ -600,17 +613,30 @@ private fun AdjustmentFooterTip() {
 private fun formatBriefChange(adjustment: CourseAdjustment): String {
     val originalDay = DateUtils.getDayOfWeekName(adjustment.originalDayOfWeek)
     val newDay = DateUtils.getDayOfWeekName(adjustment.newDayOfWeek)
-    
-    val timeChange = if (adjustment.originalWeekNumber == adjustment.newWeekNumber) {
-        "第${adjustment.originalWeekNumber}周 $originalDay → $newDay"
-    } else {
-        "第${adjustment.originalWeekNumber}周 → 第${adjustment.newWeekNumber}周"
+    val originalSections = com.wind.ggbond.classtime.util.CourseDisplayFormatter.formatSectionRange(
+        adjustment.originalStartSection,
+        adjustment.originalSectionCount
+    )
+    val newSections = com.wind.ggbond.classtime.util.CourseDisplayFormatter.formatSectionRange(
+        adjustment.newStartSection,
+        adjustment.newSectionCount
+    )
+
+    val timeChange = when {
+        adjustment.originalWeekNumber != adjustment.newWeekNumber ->
+            "第${adjustment.originalWeekNumber}周 → 第${adjustment.newWeekNumber}周"
+        adjustment.originalDayOfWeek != adjustment.newDayOfWeek ->
+            "第${adjustment.originalWeekNumber}周 $originalDay → $newDay"
+        originalSections != newSections ->
+            "第${adjustment.originalWeekNumber}周 $originalDay $originalSections → $newSections"
+        else ->
+            "第${adjustment.originalWeekNumber}周 $originalDay $originalSections"
     }
-    
+
     val classroomChange = if (adjustment.newClassroom.isNotEmpty()) " 📍${
         adjustment.newClassroom
     }" else ""
-    
+
     return timeChange + classroomChange
 }
 
@@ -640,9 +666,9 @@ fun formatAdjustmentChange(
 ): String {
     return if (originalWeek == newWeek) {
         // 同周：显示节次变化
-        val originalEnd = originalStart + originalCount - 1
-        val newEnd = newStart + newCount - 1
-        "$courseName: 第${originalStart}-${originalEnd}节 → 第${newStart}-${newEnd}节"
+        val originalSections = com.wind.ggbond.classtime.util.CourseDisplayFormatter.formatSectionRange(originalStart, originalCount)
+        val newSections = com.wind.ggbond.classtime.util.CourseDisplayFormatter.formatSectionRange(newStart, newCount)
+        "$courseName: $originalSections → $newSections"
     } else {
         // 跨周：显示周次变化
         "$courseName: 第${originalWeek}周 → 第${newWeek}周"

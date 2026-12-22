@@ -7,7 +7,7 @@
     android:shape="rectangle">
     
     <!-- 圆角 -->
-    <corners android:radius="16dp" />
+    <corners android:radius="24dp" />
     
     <!-- 背景色 -->
     <solid android:color="@color/widget_card_bg" />

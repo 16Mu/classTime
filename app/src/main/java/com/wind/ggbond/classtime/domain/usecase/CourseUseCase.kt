@@ -4,6 +4,7 @@ import com.wind.ggbond.classtime.data.local.entity.Course
 import com.wind.ggbond.classtime.data.repository.CourseRepository
 import com.wind.ggbond.classtime.util.Constants
 import com.wind.ggbond.classtime.util.CourseColorProvider
+import com.wind.ggbond.classtime.util.WeekParser
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import java.util.concurrent.ConcurrentHashMap
@@ -180,33 +181,40 @@ class CourseUseCase @Inject constructor(
     }
     
     suspend fun deleteCourseForWeek(course: Course, weekNumber: Int): DeleteCourseForWeekResult {
+        weekCoursesCache.clear()
         return if (course.weeks.size == 1) {
-            deleteCourse(course)
+            courseRepository.deleteCourseAndRemoveWeekAdjustments(course, weekNumber)
             DeleteCourseForWeekResult(wasFullDelete = true, originalCourse = course, weekNumber = weekNumber)
         } else {
             val updatedWeeks = course.weeks.filter { it != weekNumber }
             if (updatedWeeks.isNotEmpty()) {
-                updateCourse(course.copy(
-                    weeks = updatedWeeks,
-                    updatedAt = System.currentTimeMillis()
-                ))
+                courseRepository.updateCourseAndRemoveWeekAdjustments(
+                    course.copy(
+                        weeks = updatedWeeks,
+                        weekExpression = WeekParser.formatWeekList(updatedWeeks)
+                    ),
+                    weekNumber
+                )
                 DeleteCourseForWeekResult(wasFullDelete = false, originalCourse = course, weekNumber = weekNumber)
             } else {
-                deleteCourse(course)
+                courseRepository.deleteCourseAndRemoveWeekAdjustments(course, weekNumber)
                 DeleteCourseForWeekResult(wasFullDelete = true, originalCourse = course, weekNumber = weekNumber)
             }
         }
     }
-    
+
     suspend fun undoDeleteCourse(originalCourse: Course, weekNumber: Int, wasFullDelete: Boolean) {
+        // 删除时相关的调课记录已在同一事务中清理，撤销不恢复它们，
+        // 避免撤销后再次出现指向已删周次的调课记录。
         if (wasFullDelete) {
             insertCourse(originalCourse.copy(id = 0))
         } else {
             val currentCourse = getCourseById(originalCourse.id)
             if (currentCourse != null) {
-                val restoredWeeks = (currentCourse.weeks + weekNumber).sorted()
+                val restoredWeeks = (currentCourse.weeks + weekNumber).distinct().sorted()
                 updateCourse(currentCourse.copy(
                     weeks = restoredWeeks,
+                    weekExpression = WeekParser.formatWeekList(restoredWeeks),
                     updatedAt = System.currentTimeMillis()
                 ))
             } else {

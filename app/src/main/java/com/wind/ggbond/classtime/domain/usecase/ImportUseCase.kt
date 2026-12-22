@@ -8,9 +8,8 @@ import com.wind.ggbond.classtime.service.helper.ImportValidator
 import com.wind.ggbond.classtime.util.AppLogger
 import com.wind.ggbond.classtime.util.CourseColorPalette
 import com.wind.ggbond.classtime.util.WeekParser
-import com.google.gson.Gson
 import com.google.gson.JsonObject
-import com.google.gson.reflect.TypeToken
+import com.google.gson.JsonParser
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -24,8 +23,6 @@ class ImportUseCase @Inject constructor(
     companion object {
         private const val TAG = "ImportUseCase"
     }
-
-    private val gson = Gson()
 
     data class FormatDetectionResult(
         val format: FormatDetector.DetectedFormat,
@@ -59,38 +56,23 @@ class ImportUseCase @Inject constructor(
 
     fun parseJsonToParsedCourses(jsonContent: String): ParsedCourseResult {
         return try {
-            val jsonObject = gson.fromJson(jsonContent, JsonObject::class.java)
-            val courses: List<ParsedCourse> = if (jsonObject.has("courses")) {
-                val coursesArray = jsonObject.getAsJsonArray("courses")
-                val fullCourses: List<Course> = gson.fromJson(
-                    coursesArray,
-                    object : TypeToken<List<Course>>() {}.type
-                )
-                fullCourses.map { course ->
-                    ParsedCourse(
-                        courseName = course.courseName,
-                        teacher = course.teacher,
-                        classroom = course.classroom,
-                        dayOfWeek = course.dayOfWeek,
-                        startSection = course.startSection,
-                        sectionCount = course.sectionCount,
-                        weekExpression = course.weekExpression,
-                        weeks = course.weeks,
-                        credit = course.credit,
-                        courseCode = course.courseCode
-                    )
-                }
-            } else {
-                try {
-                    val type = object : TypeToken<List<ParsedCourse>>() {}.type
-                    gson.fromJson<List<ParsedCourse>>(jsonContent, type) ?: emptyList()
-                } catch (e: Exception) {
-                    AppLogger.e(TAG, "无法解析JSON为任何已知格式", e)
-                    emptyList()
+            val root = JsonParser.parseString(jsonContent)
+            val array = when {
+                root.isJsonArray -> root.asJsonArray
+                root.isJsonObject && root.asJsonObject.has("courses") -> root.asJsonObject.getAsJsonArray("courses")
+                else -> error("课表 JSON 须为课程数组或包含 courses 的对象")
+            }
+            val courses = array.map { parseCourse(it.asJsonObject) }
+
+            val normalizedCourses = courses.map { course ->
+                if (course.weeks.isNotEmpty() || course.weekExpression.isBlank()) {
+                    course
+                } else {
+                    course.copy(weeks = WeekParser.parseWeekExpression(course.weekExpression))
                 }
             }
 
-            val validCourses = courses.filter { course ->
+            val validCourses = normalizedCourses.filter { course ->
                 course.courseName.isNotBlank() &&
                 course.dayOfWeek in 1..7 &&
                 course.startSection > 0 &&
@@ -104,6 +86,28 @@ class ImportUseCase @Inject constructor(
             AppLogger.e(TAG, "JSON解析失败", e)
             ParsedCourseResult(courses = emptyList(), errors = listOf("JSON解析失败：${e.message}"))
         }
+    }
+
+    private fun parseCourse(json: JsonObject): ParsedCourse {
+        fun text(name: String) = json.get(name)?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+        fun number(name: String, default: Int = 0) = json.get(name)?.takeUnless { it.isJsonNull }?.asInt ?: default
+        return ParsedCourse(
+            courseName = text("courseName"),
+            teacher = text("teacher"),
+            classroom = text("classroom"),
+            dayOfWeek = number("dayOfWeek"),
+            startSection = number("startSection"),
+            sectionCount = number("sectionCount", 1),
+            weekExpression = text("weekExpression"),
+            weeks = json.get("weeks")?.takeUnless { it.isJsonNull }?.asJsonArray?.map { it.asInt } ?: emptyList(),
+            credit = json.get("credit")?.takeUnless { it.isJsonNull }?.asFloat ?: 0f,
+            courseCode = text("courseCode"),
+            className = text("className"),
+            courseNature = text("courseNature"),
+            studentCount = number("studentCount"),
+            selectedCount = number("selectedCount"),
+            courseHours = text("courseHours")
+        )
     }
 
     fun convertParsedCoursesToCourses(
@@ -141,8 +145,7 @@ class ImportUseCase @Inject constructor(
                 color = color,
                 scheduleId = scheduleId,
                 credit = parsed.credit,
-                courseCode = parsed.courseCode,
-                reminderEnabled = false
+                courseCode = parsed.courseCode
             )
         }
 
@@ -168,11 +171,13 @@ class ImportUseCase @Inject constructor(
     fun resolveWeeksForCourse(parsed: ParsedCourse): Pair<List<Int>, String> {
         val weeks = if (parsed.weeks.isNotEmpty()) {
             parsed.weeks
+        } else if (parsed.weekExpression.isBlank()) {
+            emptyList()
         } else {
             importParser.parseWeeks(parsed.weekExpression).takeIf { it.isNotEmpty() }
                 ?: WeekParser.parseWeekExpression(parsed.weekExpression)
         }
-        val finalWeeks = weeks.takeIf { it.isNotEmpty() } ?: emptyList()
+        val finalWeeks = weeks
         val weekExpr = parsed.weekExpression.takeIf { it.isNotEmpty() }
             ?: if (finalWeeks.isNotEmpty()) WeekParser.formatWeekList(finalWeeks) else ""
         return Pair(finalWeeks, weekExpr)

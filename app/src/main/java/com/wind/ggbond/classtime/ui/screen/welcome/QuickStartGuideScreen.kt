@@ -100,7 +100,7 @@ fun QuickStartGuideScreen(
                 Spacer(Modifier.height(24.dp))
                 
                 Text(
-                    text = "三步开始使用",
+                    text = "开始使用",
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -126,7 +126,7 @@ fun QuickStartGuideScreen(
                     stepNumber = 1,
                     icon = Icons.Default.School,
                     title = "选择你的学校",
-                    description = "从110+所支持的高校中选择",
+                    description = "打开当前学校适配目录",
                     actionText = "选择学校",
                     onAction = onSelectSchool
                 )
@@ -134,9 +134,9 @@ fun QuickStartGuideScreen(
                 GuideStepCard(
                     stepNumber = 2,
                     icon = Icons.Default.Download,
-                    title = "导入课程表",
-                    description = "通过教务系统登录导入课表",
-                    actionText = "立即导入",
+                    title = "导入课表文件",
+                    description = "选择文件或粘贴课表内容",
+                    actionText = "文件导入",
                     onAction = onImportSchedule
                 )
                 

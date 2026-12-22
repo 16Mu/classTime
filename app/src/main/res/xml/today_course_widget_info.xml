@@ -18,9 +18,11 @@
     android:maxResizeWidth="420dp"
     android:maxResizeHeight="500dp"
     android:updatePeriodMillis="1800000"
-    android:previewImage="@drawable/widget_preview_image"
+    android:previewImage="@drawable/day_widget_preview_image"
     android:previewLayout="@layout/widget_preview"
     android:initialLayout="@layout/widget_loading"
     android:resizeMode="horizontal|vertical"
+    android:configure="com.wind.ggbond.classtime.widget.DayWidgetSettingsActivity"
+    android:widgetFeatures="reconfigurable|configuration_optional"
     android:widgetCategory="home_screen"
     android:description="@string/widget_description" />

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 由 WidgetRenderingTest 从正式 Glance 布局导出；更新布局时同步预览资源。 -->
+<ImageView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:src="@drawable/week_widget_preview_image"
+    android:scaleType="fitCenter"
+    android:contentDescription="周课表示例" />

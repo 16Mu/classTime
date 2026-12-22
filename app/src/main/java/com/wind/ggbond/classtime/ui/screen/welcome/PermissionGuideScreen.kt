@@ -130,7 +130,6 @@ fun PermissionGuideScreen(
                     title = "📱 为什么需要这个权限？",
                     items = listOf(
                         "上课前及时提醒" to "不错过任何一节课",
-                        "调课变更通知" to "自动更新检测到调课时通知你",
                         "考试提醒" to "重要考试不会忘记"
                     ),
                     backgroundColor = MaterialTheme.colorScheme.primaryContainer

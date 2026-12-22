@@ -13,6 +13,9 @@ interface CourseDao {
     @Query("SELECT * FROM courses WHERE scheduleId = :scheduleId ORDER BY dayOfWeek, startSection")
     fun getAllCoursesBySchedule(scheduleId: Long): Flow<List<Course>>
 
+    @Query("SELECT * FROM courses WHERE scheduleId = :scheduleId ORDER BY dayOfWeek, startSection")
+    suspend fun getAllCoursesByScheduleSync(scheduleId: Long): List<Course>
+
     @Query("SELECT * FROM courses WHERE scheduleId = :scheduleId AND dayOfWeek = :dayOfWeek ORDER BY startSection")
     fun getCoursesByDay(scheduleId: Long, dayOfWeek: Int): Flow<List<Course>>
 
@@ -34,9 +37,6 @@ interface CourseDao {
     @Update
     suspend fun updateCourses(courses: List<Course>)
 
-    @Query("UPDATE courses SET reminderEnabled = :enabled, reminderMinutes = CASE WHEN :enabled THEN CASE WHEN reminderMinutes > 0 THEN reminderMinutes ELSE :minutes END ELSE :minutes END, updatedAt = :updatedAt WHERE scheduleId = :scheduleId AND reminderEnabled != :enabled")
-    suspend fun updateReminderBySchedule(scheduleId: Long, enabled: Boolean, minutes: Int, updatedAt: Long): Int
-
     @Query("DELETE FROM courses WHERE id IN (:ids)")
     suspend fun deleteCoursesByIds(ids: List<Long>)
 
@@ -45,6 +45,31 @@ interface CourseDao {
 
     @Query("DELETE FROM courses WHERE scheduleId = :scheduleId")
     suspend fun deleteAllCoursesBySchedule(scheduleId: Long)
+
+    /**
+     * 删除某课程在指定周相关的调课记录。
+     * originalWeekNumber 或 newWeekNumber 命中该周时都视为依赖该课次。
+     */
+    @Query("""
+        DELETE FROM course_adjustments
+        WHERE originalCourseId = :courseId
+        AND (originalWeekNumber = :weekNumber OR newWeekNumber = :weekNumber)
+    """)
+    suspend fun deleteWeekAdjustments(courseId: Long, weekNumber: Int): Int
+
+    /** 删除课程，并在同一事务内清理其在该周的调课记录。 */
+    @Transaction
+    suspend fun deleteCourseAndAdjustmentsForWeek(course: Course, weekNumber: Int) {
+        deleteWeekAdjustments(course.id, weekNumber)
+        deleteCourse(course)
+    }
+
+    /** 更新课程周次，并在同一事务内清理其在该周的调课记录。 */
+    @Transaction
+    suspend fun updateCourseAndAdjustmentsForWeek(course: Course, weekNumber: Int) {
+        deleteWeekAdjustments(course.id, weekNumber)
+        updateCourse(course)
+    }
 
     @Query("DELETE FROM courses WHERE id = :courseId")
     suspend fun deleteCourseById(courseId: Long)

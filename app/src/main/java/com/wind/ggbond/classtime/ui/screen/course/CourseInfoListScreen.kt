@@ -2,6 +2,7 @@ package com.wind.ggbond.classtime.ui.screen.course
 
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,17 +24,29 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.ColorUtils
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.wind.ggbond.classtime.data.local.entity.Course
 import com.wind.ggbond.classtime.ui.theme.CourseColors
+import com.wind.ggbond.classtime.ui.theme.LocalAppDarkTheme
+import com.wind.ggbond.classtime.ui.theme.LocalWallpaperEnabled
+import com.wind.ggbond.classtime.ui.theme.contentColorForBackground
+import com.wind.ggbond.classtime.ui.theme.glass.GlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelSurface
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelTier
+import com.wind.ggbond.classtime.ui.theme.glass.GlassTopAppBar
+import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassMaterial
 import com.wind.ggbond.classtime.ui.navigation.Screen
 import com.wind.ggbond.classtime.ui.screen.course.CourseInfoListViewModel
 import com.wind.ggbond.classtime.util.CourseColorProvider
+import com.wind.ggbond.classtime.util.CourseDisplayFormatter
+import com.wind.ggbond.classtime.util.DateUtils
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedback
@@ -68,15 +81,8 @@ fun CourseInfoListScreen(
     val listState = rememberLazyListState()
     
     // 动态课程颜色Map（莫奈颜色支持）
-    var courseColorMap by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-    
-    LaunchedEffect(aggregatedCourses) {
-        if (aggregatedCourses.isNotEmpty()) {
-            val courseNames = aggregatedCourses.map { it.courseName }
-            courseColorMap = CourseColorProvider.assignColorsForCourses(courseNames)
-        }
-    }
-    
+    val courseColorMap = com.wind.ggbond.classtime.ui.theme.LocalCourseColors.current
+
     // BottomSheet 课程详情/编辑状态
     var selectedCourseId by remember { mutableStateOf<Long?>(null) }
     
@@ -104,18 +110,17 @@ fun CourseInfoListScreen(
     }
     
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            TopAppBar(
-                // 外层 Scaffold 已处理状态栏 insets，此处置空避免双重添加
-                windowInsets = WindowInsets(0, 0, 0, 0),
-                title = { 
+            GlassTopAppBar(
+                title = {
                     Text(
                         text = "课程信息",
                         style = MaterialTheme.typography.titleLarge
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = { 
+                    IconButton(onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         navController.navigateUp()
                     }) {
@@ -127,7 +132,7 @@ fun CourseInfoListScreen(
                     if (!isLoading && aggregatedCourses.isNotEmpty()) {
                         val totalSlots = aggregatedCourses.sumOf { it.timeSlots.size }
                         Text(
-                            text = "${aggregatedCourses.size}门课程 • ${totalSlots}个时段",
+                            text = "${aggregatedCourses.size}门课程 · ${totalSlots}个时段",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(end = 16.dp)
@@ -249,12 +254,19 @@ fun CourseInfoListScreen(
                 }
             }
         } else {
+            val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             // 课程列表
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(paddingValues),
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    top = 16.dp,
+                    end = 16.dp,
+                    bottom = 16.dp + navBarBottom
+                ),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // 显示当前课程表信息
@@ -300,18 +312,15 @@ fun CourseInfoListScreen(
         }
     }
     
-    // 课程详情 BottomSheet - 从时间段点击进入时直接进入编辑模式
+    // 课程详情 BottomSheet - 从时间段点击进入时直接进入编辑模式；Room Flow 会自动同步变更，无需整页重刷
     selectedCourseId?.let { courseId ->
         com.wind.ggbond.classtime.ui.components.CourseDetailBottomSheet(
             courseId = courseId,
             onDismiss = {
                 selectedCourseId = null
-                // 刷新课程列表数据
-                viewModel.refresh()
             },
             onDelete = { _ ->
                 selectedCourseId = null
-                viewModel.refresh()
             },
             startInEditMode = true  // 直接进入编辑模式
         )
@@ -326,13 +335,11 @@ fun CourseInfoListScreen(
 private fun CourseTableInfoCard(
     schedule: com.wind.ggbond.classtime.data.local.entity.Schedule?
 ) {
-    Card(
+    GlassPanelSurface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+        tonalFallbackColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
             modifier = Modifier
@@ -478,7 +485,12 @@ private fun AggregatedCourseCard(
         }
     }
     
-    Card(
+    val isDark = LocalAppDarkTheme.current
+    val accentColor = remember(courseColor, isDark) {
+        readableCourseAccent(courseColor, isDark)
+    }
+
+    GlassPanelSurface(
         modifier = Modifier
             .fillMaxWidth()
             .graphicsLayer {
@@ -486,7 +498,8 @@ private fun AggregatedCourseCard(
                 scaleY = pressScale
             },
         shape = RoundedCornerShape(16.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+        tonalFallbackColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             // 课程标题栏（可点击展开/折叠，带按压缩放反馈）
@@ -506,7 +519,7 @@ private fun AggregatedCourseCard(
                             }
                         )
                     },
-                color = courseColor.copy(alpha = 0.15f)
+                color = courseColor.copy(alpha = if (isDark) 0.16f else 0.15f)
             ) {
                 Row(
                     modifier = Modifier
@@ -518,13 +531,17 @@ private fun AggregatedCourseCard(
                     Surface(
                         modifier = Modifier.size(32.dp),
                         shape = CircleShape,
-                        color = courseColor
+                        color = courseColor,
+                        border = BorderStroke(
+                            width = 0.75.dp,
+                            color = if (isDark) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.08f)
+                        )
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 Icons.Default.Book,
                                 contentDescription = null,
-                                tint = Color.White,
+                                tint = contentColorForBackground(courseColor),
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -567,7 +584,9 @@ private fun AggregatedCourseCard(
                             }
                             
                             if (aggregatedCourse.credit > 0) {
-                                Spacer(modifier = Modifier.width(8.dp))
+                                if (aggregatedCourse.teacher.isNotBlank()) {
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                }
                                 Icon(
                                     Icons.Default.Star,
                                     contentDescription = null,
@@ -576,7 +595,7 @@ private fun AggregatedCourseCard(
                                 )
                                 Spacer(modifier = Modifier.width(2.dp))
                                 Text(
-                                    text = "${aggregatedCourse.credit}学分",
+                                    text = CourseDisplayFormatter.formatCredit(aggregatedCourse.credit),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -587,7 +606,7 @@ private fun AggregatedCourseCard(
                         Text(
                             text = "${aggregatedCourse.timeSlots.size} 个时间段",
                             style = MaterialTheme.typography.bodySmall,
-                            color = courseColor,
+                            color = accentColor,
                             fontWeight = FontWeight.Medium
                         )
                     }
@@ -675,10 +694,11 @@ private fun AggregatedCourseCard(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(10.dp),
                         colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = courseColor
+                            contentColor = accentColor
                         ),
-                        border = ButtonDefaults.outlinedButtonBorder(enabled = true).copy(
-                            brush = androidx.compose.ui.graphics.SolidColor(courseColor.copy(alpha = 0.5f))
+                        border = BorderStroke(
+                            width = 1.dp,
+                            color = accentColor.copy(alpha = if (isDark) 0.65f else 0.55f)
                         )
                     ) {
                         Icon(
@@ -707,11 +727,21 @@ private fun TimeSlotCard(
     haptic: HapticFeedback,
     onTimeSlotClick: (Long) -> Unit
 ) {
-    // 格式化周次显示
-    val weeksText = if (timeSlot.weeks.isEmpty()) {
-        "未设置周次"
+    // 格式化周次显示（统一复用 WeekParser 动态规划压缩算法）
+    val weeksText = CourseDisplayFormatter.formatCourseWeeks(timeSlot.weeks).ifEmpty { "未设置周次" }
+    val customClockText = CourseDisplayFormatter.formatClockRange(timeSlot.customStartTime, timeSlot.customEndTime)
+    val isDark = LocalAppDarkTheme.current
+    val isGlassOrWallpaper = LocalGlassMaterial.current != GlassMaterial.NONE || LocalWallpaperEnabled.current
+    val accentColor = remember(courseColor, isDark) { readableCourseAccent(courseColor, isDark) }
+    val slotContainerColor = if (isGlassOrWallpaper) {
+        if (isDark) Color.White.copy(alpha = 0.07f) else Color.White.copy(alpha = 0.48f)
     } else {
-        formatWeeksDisplay(timeSlot.weeks)
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+    }
+    val slotBorderColor = if (isGlassOrWallpaper) {
+        if (isDark) Color.White.copy(alpha = 0.14f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
     }
     
     Surface(
@@ -722,12 +752,8 @@ private fun TimeSlotCard(
                 onTimeSlotClick(timeSlot.id)
             },
         shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-        border = ButtonDefaults.outlinedButtonBorder(enabled = true).copy(
-            brush = androidx.compose.ui.graphics.SolidColor(
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
-            )
-        )
+        color = slotContainerColor,
+        border = BorderStroke(0.75.dp, slotBorderColor)
     ) {
         Row(
             modifier = Modifier
@@ -755,25 +781,39 @@ private fun TimeSlotCard(
                 ) {
                     // 星期标签
                     Surface(
-                        shape = RoundedCornerShape(4.dp),
-                        color = courseColor.copy(alpha = 0.15f)
+                        shape = RoundedCornerShape(6.dp),
+                        color = accentColor.copy(alpha = if (isDark) 0.22f else 0.14f)
                     ) {
                         Text(
-                            text = dayNames.getOrNull(timeSlot.dayOfWeek - 1) ?: "周${timeSlot.dayOfWeek}",
+                            text = DateUtils.getDayOfWeekName(timeSlot.dayOfWeek).ifEmpty { dayNames.getOrNull(timeSlot.dayOfWeek - 1) ?: "周${timeSlot.dayOfWeek}" },
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
-                            color = courseColor,
+                            color = accentColor,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
                     
-                    // 节次
+                    // 节次（单节自动省略重复区间）
                     Text(
-                        text = "第${timeSlot.startSection}-${timeSlot.startSection + timeSlot.sectionCount - 1}节",
+                        text = CourseDisplayFormatter.formatSectionRange(timeSlot.startSection, timeSlot.sectionCount),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
+
+                    if (customClockText != null) {
+                        Surface(
+                            shape = RoundedCornerShape(4.dp),
+                            color = MaterialTheme.colorScheme.tertiaryContainer
+                        ) {
+                            Text(
+                                text = customClockText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
                 }
                 
                 Spacer(modifier = Modifier.height(4.dp))
@@ -783,9 +823,12 @@ private fun TimeSlotCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    // 教室
+                    // 教室（限宽省略，防止长教室名挤出周次）
                     if (timeSlot.classroom.isNotBlank()) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f, fill = false)
+                        ) {
                             Icon(
                                 Icons.Default.Place,
                                 contentDescription = null,
@@ -796,13 +839,18 @@ private fun TimeSlotCard(
                             Text(
                                 text = timeSlot.classroom,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
                     
                     // 周次
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f, fill = false)
+                    ) {
                         Icon(
                             Icons.Default.DateRange,
                             contentDescription = null,
@@ -833,47 +881,6 @@ private fun TimeSlotCard(
 }
 
 /**
- * 格式化周次显示
- * 将周次列表转换为易读的字符串，如 "1-8周" 或 "1-5,7-9周"
- * 采用智能连续区间合并算法，确保显示完整的周次信息
- */
-private fun formatWeeksDisplay(weeks: List<Int>): String {
-    if (weeks.isEmpty()) return "未设置"
-    
-    val sortedWeeks = weeks.sorted()
-    
-    // 使用区间合并算法，将连续的周次合并为区间
-    val ranges = mutableListOf<Pair<Int, Int>>()
-    var rangeStart = sortedWeeks.first()
-    var rangeEnd = sortedWeeks.first()
-    
-    for (i in 1 until sortedWeeks.size) {
-        if (sortedWeeks[i] == rangeEnd + 1) {
-            // 连续，扩展当前区间
-            rangeEnd = sortedWeeks[i]
-        } else {
-            // 不连续，保存当前区间并开始新区间
-            ranges.add(Pair(rangeStart, rangeEnd))
-            rangeStart = sortedWeeks[i]
-            rangeEnd = sortedWeeks[i]
-        }
-    }
-    // 添加最后一个区间
-    ranges.add(Pair(rangeStart, rangeEnd))
-    
-    // 格式化输出
-    val result = ranges.joinToString(",") { (start, end) ->
-        if (start == end) {
-            "$start"
-        } else {
-            "$start-$end"
-        }
-    }
-    
-    return "${result}周"
-}
-
-/**
  * 信息标签组件
  * 用于显示带图标的键值对信息
  */
@@ -884,10 +891,27 @@ private fun InfoChip(
     value: String,
     modifier: Modifier = Modifier
 ) {
+    val isDark = LocalAppDarkTheme.current
+    val isGlassOrWallpaper = LocalGlassMaterial.current != GlassMaterial.NONE || LocalWallpaperEnabled.current
+    val chipColor = if (isGlassOrWallpaper) {
+        if (isDark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.50f)
+    } else {
+        MaterialTheme.colorScheme.surface
+    }
+    val chipBorder = if (isGlassOrWallpaper) {
+        BorderStroke(
+            width = 0.5.dp,
+            color = if (isDark) Color.White.copy(alpha = 0.14f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.38f)
+        )
+    } else {
+        null
+    }
+
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(8.dp),
-        color = MaterialTheme.colorScheme.surface
+        shape = RoundedCornerShape(10.dp),
+        color = chipColor,
+        border = chipBorder
     ) {
         Row(
             modifier = Modifier
@@ -919,4 +943,25 @@ private fun InfoChip(
             }
         }
     }
+}
+
+private fun readableCourseAccent(color: Color, isDark: Boolean): Color {
+    val hsl = FloatArray(3)
+    ColorUtils.colorToHSL(color.toArgb(), hsl)
+    if (isDark) {
+        if (hsl[2] < 0.72f) {
+            hsl[2] = 0.72f
+            if (hsl[1] > 0.08f) {
+                hsl[1] = hsl[1].coerceAtLeast(0.42f)
+            }
+        }
+    } else {
+        if (hsl[2] > 0.42f) {
+            hsl[2] = 0.38f
+            if (hsl[1] > 0.08f) {
+                hsl[1] = hsl[1].coerceAtLeast(0.42f)
+            }
+        }
+    }
+    return Color(ColorUtils.HSLToColor(hsl))
 }

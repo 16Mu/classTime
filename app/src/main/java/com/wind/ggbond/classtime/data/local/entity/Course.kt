@@ -1,5 +1,6 @@
 package com.wind.ggbond.classtime.data.local.entity
 
+import androidx.compose.runtime.Immutable
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.PrimaryKey
@@ -24,6 +25,7 @@ import com.wind.ggbond.classtime.data.local.converter.Converters
         androidx.room.Index(value = ["scheduleId", "dayOfWeek", "startSection"])
     ]
 )
+@Immutable
 @TypeConverters(Converters::class)
 data class Course(
     @PrimaryKey(autoGenerate = true)
@@ -52,14 +54,12 @@ data class Course(
     val note: String = "",            // 备注
     val color: String = "#42A5F5",    // 课程颜色 (16进制颜色值)
     
-    // 提醒设置
-    val reminderEnabled: Boolean = true,   // 是否启用提醒（默认开启）
-    val reminderMinutes: Int = 10,         // 提前提醒分钟数
-    
     // 时间戳
     val createdAt: Long = System.currentTimeMillis(),
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    val courseType: String? = null,
+    val customStartTime: java.time.LocalTime? = null,
+    val customEndTime: java.time.LocalTime? = null,
+    val creditProvided: Boolean? = null,
+    val importedColor: String? = null
 )
-
-
-

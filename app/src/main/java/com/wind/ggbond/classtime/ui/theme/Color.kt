@@ -28,9 +28,9 @@ val BackgroundLight = Color(0xFFFFFBF5)    // 极浅米白背景
 val SurfaceLight = Color(0xFFFFF9F0)       // 米白表面
 val SurfaceVariantLight = Color(0xFFFFF3E6) // 浅米色变体
 
-val BackgroundDark = Color(0xFF3E2723)     // 深棕背景
-val SurfaceDark = Color(0xFF4E342E)        // 中棕表面
-val SurfaceVariantDark = Color(0xFF5D4037) // 浅棕变体
+val BackgroundDark = Color(0xFF161210)     // 深暖炭背景（OLED 友好）
+val SurfaceDark = Color(0xFF211B18)        // 深炭表面
+val SurfaceVariantDark = Color(0xFF2E2622) // 次级深炭表面
 
 // ==================== 课程表UI优化配色方案 - 米白色系 ====================
 // 温暖舒适的米白配色体系，清晰不疲劳
@@ -42,10 +42,10 @@ val ScheduleSectionBackground = Color(0xFFFFF3E6) // 节次栏背景 - 浅米色
 val ScheduleTodayHighlight = Color(0xFFFFE8CC)    // 今日高亮 - 暖米色背景
 
 // 基础UI颜色 - 深色模式
-val ScheduleBackgroundDark = Color(0xFF3E2723)         // 整体背景 - 深棕
-val ScheduleGridLineDark = Color(0xFF5D4037)           // 网格线/分隔线 - 中棕
-val ScheduleSectionBackgroundDark = Color(0xFF4E342E)  // 节次栏背景 - 中棕
-val ScheduleTodayHighlightDark = Color(0xFF6D4C41)     // 今日高亮 - 浅棕背景
+val ScheduleBackgroundDark = Color(0xFF161210)         // 整体背景 - 深暖炭
+val ScheduleGridLineDark = Color(0xFF332B27)           // 网格线/分隔线 - 柔和深棕线
+val ScheduleSectionBackgroundDark = Color(0xFF211B18)  // 节次栏背景 - 深炭
+val ScheduleTodayHighlightDark = Color(0xFF3A2E28)     // 今日高亮 - 暖炭高亮
 
 // 文字层次颜色 - 浅色模式（米白主题）
 val ScheduleTextPrimary = Color(0xFF3E2723)       // 主体文字 - 深棕

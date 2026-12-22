@@ -76,7 +76,7 @@ class ImportValidator @Inject constructor() {
         validations.add(validateDayOfWeek(course.dayOfWeek))
         validations.add(validateStartSection(course.startSection))
         validations.add(validateSectionCount(course.sectionCount))
-        validations.add(validateWeeks(course.weeks, course.weekExpression))
+        validations.add(validateWeeks(course.weeks))
         validations.add(validateCredit(course.credit))
 
         return validations
@@ -113,9 +113,9 @@ class ImportValidator @Inject constructor() {
         }
     }
 
-    private fun validateWeeks(weeks: List<Int>, weekExpression: String): FieldValidation {
+    private fun validateWeeks(weeks: List<Int>): FieldValidation {
         return when {
-            weeks.isEmpty() && weekExpression.isBlank() ->
+            weeks.isEmpty() ->
                 FieldValidation("weeks", false, "周次信息为必填字段，未能自动识别")
             weeks.any { it < 1 || it > 30 } ->
                 FieldValidation("weeks", false, "周次超出有效范围(1-30)")

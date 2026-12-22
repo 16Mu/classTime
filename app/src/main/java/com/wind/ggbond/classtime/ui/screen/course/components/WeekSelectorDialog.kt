@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInRoot
@@ -30,7 +31,11 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
+import com.wind.ggbond.classtime.ui.theme.LocalAppDarkTheme
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassDialog
+import com.wind.ggbond.classtime.ui.theme.glass.GlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.glassOutlinedTextFieldColors
 import com.wind.ggbond.classtime.util.WeekParser
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -53,12 +58,25 @@ fun WeekSelectorDialog(
     var pasteInputText by remember { mutableStateOf("") }
     var parseResultText by remember { mutableStateOf("") }
     
-    Dialog(onDismissRequest = onDismiss) {
-        Card(
-            modifier = Modifier.fillMaxWidth().heightIn(max = 580.dp),
-            shape = RoundedCornerShape(12.dp)
-        ) {
-            Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+    val isDark = LocalAppDarkTheme.current
+    val isGlass = LocalGlassMaterial.current != GlassMaterial.NONE
+    val unselectedCellBg = when {
+        isDark -> Color.White.copy(alpha = 0.10f)
+        isGlass -> Color.White.copy(alpha = 0.45f)
+        else -> MaterialTheme.colorScheme.surfaceVariant
+    }
+    val unselectedCellBorder = if (isDark) {
+        Color.White.copy(alpha = 0.18f)
+    } else {
+        MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+    }
+    
+    AppGlassDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.heightIn(max = 580.dp),
+        shape = RoundedCornerShape(24.dp)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 16.dp)) {
                 Text(text = "选择周次", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 
                 Spacer(modifier = Modifier.height(16.dp))
@@ -153,11 +171,11 @@ fun WeekSelectorDialog(
                                         Box(
                                             modifier = Modifier.weight(1f).aspectRatio(1f)
                                                 .onGloballyPositioned { weekItemBounds[week] = it.boundsInRoot() }
-                                                .background(if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp))
-                                                .border(width = if (isSelected) 2.dp else 1.dp, color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f), shape = RoundedCornerShape(12.dp)),
+                                                .background(if (isSelected) MaterialTheme.colorScheme.primary else unselectedCellBg, shape = RoundedCornerShape(12.dp))
+                                                .border(width = if (isSelected) 2.dp else 1.dp, color = if (isSelected) MaterialTheme.colorScheme.primary else unselectedCellBorder, shape = RoundedCornerShape(12.dp)),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            Text(text = week.toString(), style = MaterialTheme.typography.bodyMedium, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal, color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text(text = week.toString(), style = MaterialTheme.typography.bodyMedium, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal, color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
                                         }
                                     } else Spacer(modifier = Modifier.weight(1f))
                                 }
@@ -168,35 +186,88 @@ fun WeekSelectorDialog(
                 
                 Spacer(modifier = Modifier.height(12.dp))
                 
-                OutlinedTextField(value = pasteInputText, onValueChange = { newText ->
-                    pasteInputText = newText
-                    if (newText.isNotBlank()) {
-                        val parsedWeeks = WeekParser.parseWeekExpression(newText)
-                        val validWeeks = parsedWeeks.filter { it in 1..maxWeeks }
-                        parseResultText = if (validWeeks.isNotEmpty()) "识别: ${validWeeks.size}周(${WeekParser.formatWeekList(validWeeks)})" else "未识别到有效周次"
-                    } else parseResultText = ""
-                }, label = { Text("粘贴周次表达式") }, placeholder = { Text("例如: 1-8周, 1-16周, 1,3,5周") }, modifier = Modifier.fillMaxWidth(), singleLine = true, trailingIcon = {
-                    if (pasteInputText.isNotBlank()) {
-                        IconButton(onClick = {
-                            val parsedWeeks = WeekParser.parseWeekExpression(pasteInputText)
+                var parseHasError by remember { mutableStateOf(false) }
+                val pendingPasteWeeks = remember(pasteInputText, maxWeeks) {
+                    if (pasteInputText.isBlank()) emptyList()
+                    else WeekParser.parseWeekExpression(pasteInputText).filter { it in 1..maxWeeks }
+                }
+                OutlinedTextField(
+                    value = pasteInputText,
+                    onValueChange = { newText ->
+                        pasteInputText = newText
+                        if (newText.isNotBlank()) {
+                            val parsedWeeks = WeekParser.parseWeekExpression(newText)
                             val validWeeks = parsedWeeks.filter { it in 1..maxWeeks }
-                            if (validWeeks.isNotEmpty()) { tempSelectedWeeks = validWeeks.toSet(); selectionMode = SelectionMode.MANUAL }
-                        }) { Icon(Icons.Default.Check, contentDescription = "应用", tint = MaterialTheme.colorScheme.primary) }
-                    }
-                }, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = {
-                    val parsedWeeks = WeekParser.parseWeekExpression(pasteInputText)
-                    val validWeeks = parsedWeeks.filter { it in 1..maxWeeks }
-                    if (validWeeks.isNotEmpty()) { tempSelectedWeeks = validWeeks.toSet(); selectionMode = SelectionMode.MANUAL }
-                }), supportingText = if (parseResultText.isNotEmpty()) ({ Text(parseResultText, color = MaterialTheme.colorScheme.primary) }) else null, shape = RoundedCornerShape(10.dp))
+                            val overflowCount = parsedWeeks.size - validWeeks.size
+                            if (validWeeks.isNotEmpty()) {
+                                parseHasError = false
+                                val overflowHint = if (overflowCount > 0) "，已忽略超限${overflowCount}周" else ""
+                                parseResultText = "识别: ${validWeeks.size}周(${WeekParser.formatWeekList(validWeeks)})$overflowHint"
+                            } else {
+                                parseHasError = true
+                                parseResultText = if (parsedWeeks.isNotEmpty()) {
+                                    "周次超出本学期上限(1-${maxWeeks}周)"
+                                } else {
+                                    "未识别到有效周次"
+                                }
+                            }
+                        } else {
+                            parseHasError = false
+                            parseResultText = ""
+                        }
+                    },
+                    label = { Text("粘贴周次表达式") },
+                    placeholder = { Text("例如: 1-9,11-15(单),16-17,18-22(双)") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    isError = parseHasError,
+                    trailingIcon = {
+                        if (pendingPasteWeeks.isNotEmpty()) {
+                            IconButton(onClick = {
+                                tempSelectedWeeks = pendingPasteWeeks.toSet()
+                                selectionMode = SelectionMode.MANUAL
+                                pasteInputText = ""
+                                parseResultText = ""
+                                parseHasError = false
+                            }) { Icon(Icons.Default.Check, contentDescription = "应用", tint = MaterialTheme.colorScheme.primary) }
+                        }
+                    },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = {
+                        if (pendingPasteWeeks.isNotEmpty()) {
+                            tempSelectedWeeks = pendingPasteWeeks.toSet()
+                            selectionMode = SelectionMode.MANUAL
+                            pasteInputText = ""
+                            parseResultText = ""
+                            parseHasError = false
+                        }
+                    }),
+                    supportingText = if (parseResultText.isNotEmpty()) {
+                        {
+                            Text(
+                                text = parseResultText,
+                                color = if (parseHasError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    } else null,
+                    shape = RoundedCornerShape(10.dp),
+                    colors = glassOutlinedTextFieldColors()
+                )
                 
                 Spacer(modifier = Modifier.height(16.dp))
                 
+                val effectiveWeeks = if (pendingPasteWeeks.isNotEmpty()) pendingPasteWeeks else tempSelectedWeeks.toList().sorted()
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onDismiss() }) { Text("取消") }
                     Spacer(modifier = Modifier.width(8.dp))
-                    Button(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onConfirm(tempSelectedWeeks.toList().sorted()) }, enabled = tempSelectedWeeks.isNotEmpty()) { Text("确定") }
+                    Button(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onConfirm(effectiveWeeks)
+                        },
+                        enabled = effectiveWeeks.isNotEmpty()
+                    ) { Text("确定") }
                 }
-            }
         }
     }
 }

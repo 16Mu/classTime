@@ -46,15 +46,42 @@ class ScheduleRepository @Inject constructor(
     suspend fun insertSchedule(schedule: Schedule): Long {
         return scheduleDao.insertSchedule(schedule)
     }
+
+    /** 新建课表并设为当前（插入与切换同事务）。 */
+    suspend fun insertCurrentSchedule(schedule: Schedule): Long {
+        return scheduleDao.insertCurrentSchedule(schedule)
+    }
     
-    // 更新课表
+    /** 新建课表；库里没有当前课表时才把新表设为当前（判断与写入同事务）。 */
+    suspend fun insertScheduleForAdding(schedule: Schedule): Long {
+        return scheduleDao.insertScheduleWithCurrentRule(schedule)
+    }
+
+    // 更新课表内容。isCurrent 不在这里写：当前课表只能经 switchCurrentSchedule 改变，
+    // 否则携带过期 isCurrent=true 的整行覆盖会制造第二张当前课表。
     suspend fun updateSchedule(schedule: Schedule) {
-        scheduleDao.updateSchedule(schedule.copy(updatedAt = System.currentTimeMillis()))
+        scheduleDao.updateScheduleDetails(
+            id = schedule.id,
+            name = schedule.name,
+            schoolName = schedule.schoolName,
+            startDate = schedule.startDate,
+            endDate = schedule.endDate,
+            totalWeeks = schedule.totalWeeks,
+            classTimeConfigName = schedule.classTimeConfigName,
+            datedTimeSlotsJson = schedule.datedTimeSlotsJson,
+            updatedAt = System.currentTimeMillis()
+        )
     }
     
     // 删除课表
     suspend fun deleteSchedule(schedule: Schedule) {
-        scheduleDao.deleteSchedule(schedule)
+        // 事务内删除；若删掉的是 current，则把最近更新的剩余课表提升为 current
+        scheduleDao.deleteScheduleAndPromoteFallback(schedule.id)
+    }
+
+    // 删除所有课表（课程与调课记录随外键级联删除）
+    suspend fun deleteAllSchedules() {
+        scheduleDao.deleteAllSchedules()
     }
     
     /**

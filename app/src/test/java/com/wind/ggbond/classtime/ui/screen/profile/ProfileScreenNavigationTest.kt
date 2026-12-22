@@ -1,4 +1,4 @@
-﻿package com.wind.ggbond.classtime.ui.screen.profile
+package com.wind.ggbond.classtime.ui.screen.profile
 
 import androidx.navigation.NavController
 import com.wind.ggbond.classtime.ui.navigation.Screen
@@ -34,7 +34,6 @@ class ProfileScreenNavigationTest {
     private val testDispatcher = StandardTestDispatcher()
     
     // StateFlows for testing
-    private val glassEffectEnabledFlow = MutableStateFlow(true)
     private val compactModeEnabledFlow = MutableStateFlow(false)
     private val showWeekendEnabledFlow = MutableStateFlow(true)
     private val reminderEnabledFlow = MutableStateFlow(false)
@@ -52,7 +51,6 @@ class ProfileScreenNavigationTest {
         navController = mockk(relaxed = true)
         
         // Setup StateFlow mocks
-        every { settingsViewModel.glassEffectEnabled } returns glassEffectEnabledFlow
         every { settingsViewModel.compactModeEnabled } returns compactModeEnabledFlow
         every { settingsViewModel.showWeekendEnabled } returns showWeekendEnabledFlow
         every { settingsViewModel.reminderEnabled } returns reminderEnabledFlow
@@ -276,33 +274,6 @@ class ProfileScreenNavigationTest {
         // - Use underscores for word separation
         assertTrue("Routes should use underscores", 
             backgroundRoute.contains("_") || reminderRoute.contains("_") || sectionRoute.contains("_"))
-    }
-    
-    /**
-     * Test 10: Navigation preserves ViewModel state
-     * 
-     * Validates: Requirement 11.2
-     * 
-     * Verifies that navigating to BackgroundSettings and back
-     * preserves the ViewModel state in ProfileScreen
-     */
-    @Test
-    fun `navigation to BackgroundSettings should preserve ViewModel state`() = runTest {
-        // Given: User has set some preferences
-        glassEffectEnabledFlow.value = false
-        compactModeEnabledFlow.value = true
-        
-        // When: User navigates to BackgroundSettings
-        navController.navigate(Screen.BackgroundSettings.route)
-        advanceUntilIdle()
-        
-        // And: User navigates back
-        navController.popBackStack()
-        advanceUntilIdle()
-        
-        // Then: ViewModel state should be preserved
-        assertEquals(false, glassEffectEnabledFlow.value)
-        assertEquals(true, compactModeEnabledFlow.value)
     }
     
     /**

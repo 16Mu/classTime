@@ -9,16 +9,23 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wind.ggbond.classtime.data.local.entity.Exam
+import com.wind.ggbond.classtime.ui.theme.glass.GlassMaterial
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelSurface
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelTier
+import com.wind.ggbond.classtime.ui.theme.glass.GlassSurfaceRole
+import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassMaterial
 import com.wind.ggbond.classtime.util.AppLogger
 import com.wind.ggbond.classtime.util.DateUtils
+
+private val ExamBannerShape = RoundedCornerShape(14.dp)
 
 /**
  * 嵌入式考试通知条 - 简洁优雅的跑马灯设计
@@ -119,8 +126,15 @@ private fun ExamBannerContent(
         label = "offset"
     )
 
+    val isGlassEnabled = LocalGlassMaterial.current != GlassMaterial.NONE
+    val bannerTextColor = if (isGlassEnabled) {
+        MaterialTheme.colorScheme.onSurface
+    } else {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    }
+
     // 简洁的通知条
-    Surface(
+    GlassPanelSurface(
         modifier = modifier
             .fillMaxWidth()
             .height(24.dp)
@@ -139,17 +153,19 @@ private fun ExamBannerContent(
                     "考试提醒：共${exams.size}场考试"
                 }
             },
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f),
-        shape = RoundedCornerShape(4.dp)
+        shape = ExamBannerShape,
+        tier = GlassPanelTier.REAL_GLASS,
+        role = GlassSurfaceRole.FLOATING_PILL,
+        tonalFallbackColor = MaterialTheme.colorScheme.primaryContainer,
     ) {
         Box(
             modifier = Modifier.fillMaxSize()
         ) {
-            // 跑马灯文本
+            // 跑马灯文本：使用 graphicsLayer 平移避免每帧触发布局阶段重排
             Row(
                 modifier = Modifier
                     .fillMaxHeight()
-                    .offset { IntOffset(marqueeOffset.toInt(), 0) }
+                    .graphicsLayer { translationX = marqueeOffset }
                     .padding(vertical = 2.dp, horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -160,13 +176,13 @@ private fun ExamBannerContent(
                         style = MaterialTheme.typography.bodySmall.copy(
                             fontSize = 11.sp
                         ),
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = bannerTextColor,
                         maxLines = 1,
                         softWrap = false,
                         fontWeight = FontWeight.Medium,
-                        modifier = Modifier.onGloballyPositioned { coordinates ->
-                            if (textWidth == 0f) {
-                                textWidth = coordinates.size.width.toFloat()
+                        modifier = Modifier.onSizeChanged { size ->
+                            if (textWidth == 0f && size.width > 0) {
+                                textWidth = size.width.toFloat()
                             }
                         }
                     )
@@ -187,7 +203,7 @@ private fun ExamBannerContent(
                     imageVector = Icons.Default.Close,
                     contentDescription = "关闭",
                     modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                    tint = bannerTextColor.copy(alpha = 0.65f)
                 )
             }
         }

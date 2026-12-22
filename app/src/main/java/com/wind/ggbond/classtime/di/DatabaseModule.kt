@@ -6,7 +6,6 @@ import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.wind.ggbond.classtime.data.local.dao.*
 import com.wind.ggbond.classtime.data.local.database.CourseDatabase
-import com.wind.ggbond.classtime.data.local.database.Migrations
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -27,7 +26,7 @@ object DatabaseModule {
             CourseDatabase::class.java,
             CourseDatabase.DATABASE_NAME
         )
-            .addMigrations(*Migrations.getAllMigrations())
+            .fallbackToDestructiveMigration(dropAllTables = true)
             .addCallback(object : RoomDatabase.Callback() {
                 override fun onCreate(db: SupportSQLiteDatabase) {
                     super.onCreate(db)
@@ -37,6 +36,13 @@ object DatabaseModule {
                 override fun onOpen(db: SupportSQLiteDatabase) {
                     super.onOpen(db)
                     AppLogger.i("DatabaseModule", "数据库已打开 - 版本: ${db.version}")
+                    // 已核对 v1 schema（schedules.id / isCurrent / updatedAt）：
+                    // Room 不支持部分唯一索引（unique 的 isCurrent 会限制只能有一张非当前课表），
+                    // 因此在打开时归一化历史遗留的多张 current：只保留最近更新的一张。
+                    db.execSQL(
+                        "UPDATE schedules SET isCurrent = 0 WHERE isCurrent = 1 AND id NOT IN (" +
+                            "SELECT id FROM schedules WHERE isCurrent = 1 ORDER BY updatedAt DESC, id DESC LIMIT 1)"
+                    )
                 }
 
                 override fun onDestructiveMigration(db: SupportSQLiteDatabase) {
@@ -62,20 +68,8 @@ object DatabaseModule {
 
     @Provides
     @Singleton
-    fun provideReminderDao(database: CourseDatabase): ReminderDao {
-        return database.reminderDao()
-    }
-
-    @Provides
-    @Singleton
     fun provideScheduleDao(database: CourseDatabase): ScheduleDao {
         return database.scheduleDao()
-    }
-
-    @Provides
-    @Singleton
-    fun provideSchoolDao(database: CourseDatabase): SchoolDao {
-        return database.schoolDao()
     }
 
     @Provides
@@ -90,15 +84,4 @@ object DatabaseModule {
         return database.examDao()
     }
 
-    @Provides
-    @Singleton
-    fun provideAutoUpdateLogDao(database: CourseDatabase): AutoUpdateLogDao {
-        return database.autoUpdateLogDao()
-    }
-
-    @Provides
-    @Singleton
-    fun provideAutoLoginLogDao(database: CourseDatabase): AutoLoginLogDao {
-        return database.autoLoginLogDao()
-    }
 }

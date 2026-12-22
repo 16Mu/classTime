@@ -24,15 +24,23 @@ import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.wind.ggbond.classtime.data.repository.AppearanceRepository
 import com.wind.ggbond.classtime.data.repository.ScheduleRepository
 import com.wind.ggbond.classtime.initializer.AppInitializer
 import com.wind.ggbond.classtime.initializer.InitializationResult
-import com.wind.ggbond.classtime.service.contract.IUpdateManager
+import com.wind.ggbond.classtime.service.CourseReminderNotifications
+import com.wind.ggbond.classtime.service.contract.IAlarmScheduler
 import com.wind.ggbond.classtime.ui.components.MainContent
 import com.wind.ggbond.classtime.ui.theme.BackgroundThemeManager
+import com.wind.ggbond.classtime.ui.theme.ThemePreferences
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPreferences
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPreferencesRepository
 import com.wind.ggbond.classtime.util.StartupTracker
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import com.wind.ggbond.classtime.util.AppLogger
 import javax.inject.Inject
 
@@ -55,16 +63,34 @@ class MainActivity : ComponentActivity() {
     lateinit var backgroundThemeManager: BackgroundThemeManager
 
     @Inject
-    lateinit var updateOrchestrator: IUpdateManager
-    
+    lateinit var appearanceRepository: AppearanceRepository
+
+    @Inject
+    lateinit var glassPreferencesRepository: GlassPreferencesRepository
+
+    @Inject
+    lateinit var reminderScheduler: IAlarmScheduler
+
     private var initState by mutableStateOf<InitializationState>(InitializationState.Loading)
+    private var initialAppearance by mutableStateOf(ThemePreferences())
+    private var initialGlassPreferences by mutableStateOf(GlassPreferences())
     private var deepLinkIntent by mutableStateOf<Intent?>(null)
+    private var lastNotificationCapability: Triple<Boolean, Boolean, Boolean>? = null
 
     private val requestPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { isGranted: Boolean ->
         if (isGranted) {
             AppLogger.d("MainActivity", "通知权限已授予")
+            lifecycleScope.launch {
+                try {
+                    reminderScheduler.rescheduleAllReminders()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    AppLogger.e("MainActivity", "恢复通知权限后重排课程通知失败", e)
+                }
+            }
         } else {
             AppLogger.w("MainActivity", "通知权限被拒绝")
         }
@@ -73,6 +99,35 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         deepLinkIntent = intent
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val currentCapability = currentNotificationCapability()
+        val previousCapability = lastNotificationCapability
+        lastNotificationCapability = currentCapability
+        if (previousCapability != null && previousCapability != currentCapability) {
+            lifecycleScope.launch {
+                try {
+                    reminderScheduler.rescheduleAllReminders()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    AppLogger.e("MainActivity", "权限状态变化后重排课程通知失败", e)
+                }
+            }
+        }
+    }
+
+    private fun currentNotificationCapability(): Triple<Boolean, Boolean, Boolean> {
+        val enabled = CourseReminderNotifications.areNotificationsEnabled(this)
+        val promote = CourseReminderNotifications.canPromote(this)
+        val liveChannel = if (Build.VERSION.SDK_INT >= 36) {
+            CourseReminderNotifications.hasLiveChannelPermission(this)
+        } else {
+            false
+        }
+        return Triple(enabled, promote, liveChannel)
     }
     
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -97,21 +152,22 @@ class MainActivity : ComponentActivity() {
                 StartupTracker.markFirstFrameRendered()
                 StartupTracker.report()
                 appInitializer.refreshWidgets()
-                launch { appInitializer.initializeDeferred() }
-                launch { checkAndTriggerAutoUpdate() }
             }
         }
         
         setContent {
+            val appearance by appearanceRepository.preferences.collectAsStateWithLifecycle(initialValue = null)
             MainContent(
                 initState = initState,
-                appInitializer = appInitializer,
+                themePreferences = appearance ?: initialAppearance,
                 backgroundThemeManager = backgroundThemeManager,
                 intent = deepLinkIntent ?: intent,
                 onRetry = {
                     initState = InitializationState.Loading
                     lifecycleScope.launch { initState = performCriticalInitialization() }
-                }
+                },
+                glassPreferencesRepository = glassPreferencesRepository,
+                initialGlassPreferences = initialGlassPreferences,
             )
         }
     }
@@ -127,6 +183,9 @@ class MainActivity : ComponentActivity() {
     
     private suspend fun performCriticalInitialization(): InitializationState {
         return try {
+            // 启动画面结束前读取外观与玻璃材质配置，避免首帧闪动。
+            initialAppearance = appearanceRepository.preferences.first()
+            initialGlassPreferences = glassPreferencesRepository.preferences.first()
             when (val result = appInitializer.initializeCritical()) {
                 is InitializationResult.Success -> InitializationState.Success
                 is InitializationResult.Timeout -> InitializationState.Error(
@@ -146,16 +205,4 @@ class MainActivity : ComponentActivity() {
         }
     }
     
-    private suspend fun checkAndTriggerAutoUpdate() {
-        try {
-            val decision = updateOrchestrator.checkAndTriggerAutoUpdate()
-            if (decision.shouldUpdate) {
-                AppLogger.d("MainActivity", "✅ 自动更新已触发: ${decision.reason}")
-            } else {
-                AppLogger.d("MainActivity", "跳过自动更新: ${decision.reason}")
-            }
-        } catch (e: Exception) {
-            AppLogger.e("MainActivity", "检查自动更新失败", e)
-        }
-    }
 }

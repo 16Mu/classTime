@@ -16,7 +16,7 @@ fun contentColorForBackground(background: Color): Color {
     val contrastWithWhite = (1.0f + 0.05f) / (bgLuminance + 0.05f)  // 白色文字对比度
     val contrastWithBlack = (bgLuminance + 0.05f) / (0.0f + 0.05f)  // 黑色文字对比度
     // 选择对比度更高的颜色，确保最佳可读性
-    return if (contrastWithBlack >= contrastWithWhite) Color(0xFF1A1A1A) else Color(0xFFFFFFFF)
+    return if (contrastWithBlack >= contrastWithWhite) Color.Black else Color.White
 }
 
 /**

@@ -1,241 +1,89 @@
 package com.wind.ggbond.classtime.widget
 
+import android.appwidget.AppWidgetManager
 import android.content.Context
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.glance.GlanceId
-import androidx.glance.GlanceModifier
-import androidx.glance.GlanceTheme
-import androidx.glance.action.ActionParameters
-import androidx.glance.action.actionParametersOf
+import androidx.glance.*
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
-import androidx.glance.appwidget.GlanceAppWidget
-import androidx.glance.appwidget.cornerRadius
+import androidx.glance.appwidget.*
 import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.appwidget.lazy.items
-import androidx.glance.appwidget.provideContent
-import androidx.glance.background
-import androidx.glance.layout.Alignment
-import androidx.glance.layout.Box
-import androidx.glance.layout.Column
-import androidx.glance.layout.Row
-import androidx.glance.layout.Spacer
-import androidx.glance.layout.fillMaxSize
-import androidx.glance.layout.fillMaxWidth
-import androidx.glance.layout.height
-import androidx.glance.layout.padding
-import androidx.glance.layout.width
-import androidx.glance.text.FontWeight
-import androidx.glance.text.Text
-import androidx.glance.text.TextStyle
+import androidx.glance.layout.*
 import com.wind.ggbond.classtime.MainActivity
-import com.wind.ggbond.classtime.util.AppLogger
-import com.wind.ggbond.classtime.widget.data.WidgetDisplayData
+import com.wind.ggbond.classtime.data.repository.TimetableQuery
+import com.wind.ggbond.classtime.domain.usecase.CoursePhase
+import com.wind.ggbond.classtime.widget.preferences.WidgetPreferencesManager
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.flow.first
 
 class TodayCourseWidget : GlanceAppWidget() {
-
+    override val sizeMode = SizeMode.Exact
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val displayData = try {
-            WidgetDataProvider.getTodayCourses(context)
-        } catch (e: Exception) {
-            AppLogger.e("TodayCourseWidget", "加载数据失败", e)
-            WidgetDisplayData.empty("数据加载失败")
-        }
-
+        val widgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
+        val legacy = AppWidgetManager.getInstance(context).getAppWidgetInfo(widgetId)?.provider?.className?.endsWith("TomorrowCourseWidgetReceiver") == true
+        val preferences = WidgetPreferencesManager.observeShowTomorrow(context, widgetId, legacy)
+        val initialPreference = preferences.first()
+        val data = observeWidget(context)
+        val initial = data.first()
         provideContent {
-            GlanceTheme {
-                TodayCourseContent(data = displayData)
-            }
+            val state by data.collectAsState(initial)
+            val afterClasses by preferences.collectAsState(initialPreference)
+            val now by widgetNow(state)
+            GlanceTheme { DayWidgetContent(state, now, afterClasses, widgetId = widgetId) }
         }
+    }
+    override suspend fun onDelete(context: Context, glanceId: GlanceId) {
+        WidgetPreferencesManager.remove(context, GlanceAppWidgetManager(context).getAppWidgetId(glanceId))
     }
 }
 
 @Composable
-private fun TodayCourseContent(data: WidgetDisplayData) {
-    Column(
-        modifier = GlanceModifier
-            .fillMaxSize()
-            .background(dayNightColorProvider(day = WidgetColors.cardBgDay, night = WidgetColors.cardBgNight))
-            .cornerRadius(16.dp)
-            .padding(12.dp)
-    ) {
-        HeaderRow(dateText = data.dateText, dayOfWeek = data.dayOfWeekText, count = data.courseItems.size)
-
-        Spacer(modifier = GlanceModifier.height(6.dp))
-
-        Box(
-            modifier = GlanceModifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(dayNightColorProvider(day = WidgetColors.dividerDay, night = WidgetColors.dividerNight))
-        ) {}
-
-        Spacer(modifier = GlanceModifier.height(6.dp))
-
-        if (data.courseItems.isEmpty()) {
-            EmptyState(message = data.emptyMessage ?: "今天没有课程")
-        } else {
-            CourseList(courses = data.courseItems)
-        }
-    }
-}
-
-@Composable
-private fun HeaderRow(dateText: String, dayOfWeek: String, count: Int) {
-    Row(
-        modifier = GlanceModifier
-            .fillMaxWidth()
-            .clickable(actionStartActivity<MainActivity>()),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = "$dateText $dayOfWeek",
-            style = TextStyle(
-                color = dayNightColorProvider(day = WidgetColors.textPrimaryDay, night = WidgetColors.textPrimaryNight),
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold
-            ),
-            modifier = GlanceModifier.defaultWeight()
-        )
-
-        Box(
-            modifier = GlanceModifier
-                .background(dayNightColorProvider(day = WidgetColors.accentBgDay, night = WidgetColors.accentBgNight))
-                .cornerRadius(8.dp)
-                .padding(horizontal = 8.dp, vertical = 4.dp)
-        ) {
-            Text(
-                text = "$count 门",
-                style = TextStyle(
-                    color = dayNightColorProvider(day = WidgetColors.accentTextDay, night = WidgetColors.accentTextNight),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium
-                )
-            )
-        }
-    }
-}
-
-@Composable
-private fun EmptyState(message: String) = WidgetEmptyState(
-    message = message,
-    primaryFontSize = 24f,
-    secondaryFontSize = 13f,
-    spacerHeight = 4f
-)
-
-@Composable
-private fun CourseList(courses: List<com.wind.ggbond.classtime.widget.data.WidgetCourseItem>) {
-    LazyColumn(modifier = GlanceModifier.fillMaxSize()) {
-        items(courses) { course ->
-            CourseItemRow(course = course)
-            Spacer(modifier = GlanceModifier.height(6.dp))
-        }
-    }
-}
-
-@Composable
-private fun CourseItemRow(course: com.wind.ggbond.classtime.widget.data.WidgetCourseItem) {
-    val color = parseCourseColor(course.color)
-    val endSec = course.startSection + course.sectionCount - 1
-    val courseIdKey = ActionParameters.Key<Long>("courseId")
-    val actionParams = actionParametersOf(courseIdKey to course.courseId)
-
-    Row(
-        modifier = GlanceModifier
-            .fillMaxWidth()
-            .background(courseItemBg(isOngoing = course.isOngoing, courseColor = color))
-            .cornerRadius(12.dp)
-            .clickable(actionStartActivity<MainActivity>(actionParams))
-            .padding(10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = GlanceModifier
-                .width(5.dp)
-                .height(40.dp)
-                .background(dayNightColorProvider(day = color, night = color))
-                .cornerRadius(3.dp)
-        ) {}
-
-        Spacer(modifier = GlanceModifier.width(10.dp))
-
-        Column(
-            modifier = GlanceModifier.width(50.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = "${course.startSection}-${endSec}节",
-                style = TextStyle(
-                    color = dayNightColorProvider(day = WidgetColors.textPrimaryDay, night = WidgetColors.textPrimaryNight),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            )
-            if (course.startTimeText.isNotEmpty()) {
-                Text(
-                    text = course.startTimeText,
-                    style = TextStyle(
-                        color = dayNightColorProvider(day = WidgetColors.textSecondaryDay, night = WidgetColors.textSecondaryNight),
-                        fontSize = 10.sp
-                    )
-                )
+internal fun DayWidgetContent(state: WidgetLoad, now: LocalDateTime, afterClasses: Boolean = false, preview: Boolean = false,
+    widgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID) {
+    val context = LocalContext.current
+    val resolver = state.snapshot?.timetable
+    val date = resolver?.displayDate(now, afterClasses) ?: now.toLocalDate()
+    val courses = resolver?.day(date).orEmpty()
+    val size = LocalSize.current
+    val compact = context.getSharedPreferences("day_widget_style", 0).getBoolean("compact", false)
+    val expanded = !compact && size.height >= 280.dp
+    val tiny = compact || size.height < 140.dp
+    WidgetFrame(padding = if (tiny) 8.dp else 12.dp) {
+        Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(GlanceModifier.defaultWeight().clickable(actionStartActivity<MainActivity>())) {
+                WidgetText("${date.format(DateTimeFormatter.ofPattern("M月d日"))} ${com.wind.ggbond.classtime.util.DateUtils.getDayOfWeekName(date.dayOfWeek.value)}", if (size.width < 240.dp) 12 else 15, bold = true)
+                if (expanded) WidgetText(weekLabel(resolver?.weekNumber(date), resolver?.schedule?.totalWeeks), 11, secondary = true)
             }
+            if (date != now.toLocalDate()) WidgetBadge("明日", compact = tiny)
+            else if (courses.isNotEmpty() && size.width >= 240.dp) WidgetBadge("${courses.size}次课")
+            Spacer(GlanceModifier.width(4.dp))
+            androidx.glance.Image(ImageProvider(com.wind.ggbond.classtime.R.drawable.ic_widget_settings), "日课表设置",
+                modifier = GlanceModifier.size(28.dp).padding(5.dp).clickable(
+                    androidx.glance.appwidget.action.actionStartActivity(android.content.Intent(context, DayWidgetSettingsActivity::class.java)
+                        .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))))
         }
-
-        Spacer(modifier = GlanceModifier.width(10.dp))
-
-        Column(modifier = GlanceModifier.defaultWeight()) {
-            Text(
-                text = course.courseName,
-                style = TextStyle(
-                    color = dayNightColorProvider(day = WidgetColors.textPrimaryDay, night = WidgetColors.textPrimaryNight),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                ),
-                maxLines = 1
-            )
-            if (course.classroom.isNotEmpty()) {
-                Text(
-                    text = course.classroom,
-                    style = TextStyle(
-                        color = dayNightColorProvider(day = WidgetColors.textSecondaryDay, night = WidgetColors.textSecondaryNight),
-                        fontSize = 11.sp
-                    ),
-                    maxLines = 1
-                )
+        Spacer(GlanceModifier.height(if (tiny) 4.dp else 8.dp))
+        if (courses.isEmpty()) WidgetEmptyState(state.message ?: if (date == now.toLocalDate()) "今日无课" else "明日无课")
+        else {
+            val available = (size.height - if (expanded) 96.dp else if (tiny) 52.dp else 60.dp).coerceAtLeast(44.dp)
+            val minimum = if (expanded) 68.dp else 52.dp
+            val visibleRows = minOf(courses.size, (available.value / minimum.value).toInt().coerceAtLeast(1))
+            val rowHeight = (available / visibleRows).coerceIn(minimum, if (expanded) 82.dp else 60.dp)
+            if (preview) Column(GlanceModifier.fillMaxWidth().defaultWeight()) {
+                val count = visibleRows
+                courses.take(count).forEach { DayCourseRow(it, state.snapshot!!.colors, now, rowHeight, expanded) }
+            } else LazyColumn(GlanceModifier.fillMaxWidth().defaultWeight()) {
+                items(courses) { resolved -> DayCourseRow(resolved, state.snapshot!!.colors, now, rowHeight, expanded) }
             }
-            if (course.teacher.isNotEmpty()) {
-                Text(
-                    text = course.teacher,
-                    style = TextStyle(
-                        color = dayNightColorProvider(day = WidgetColors.textTertiaryDay, night = WidgetColors.textTertiaryNight),
-                        fontSize = 10.sp
-                    ),
-                    maxLines = 1
-                )
-            }
-        }
-
-        if (course.isOngoing) {
-            Spacer(modifier = GlanceModifier.width(6.dp))
-            Box(
-                modifier = GlanceModifier
-                    .background(dayNightColorProvider(day = color, night = color))
-                    .cornerRadius(6.dp)
-                    .padding(horizontal = 8.dp, vertical = 3.dp)
-            ) {
-                Text(
-                    text = "进行中",
-                    style = TextStyle(
-                        color = dayNightColorProvider(day = Color.White, night = Color.White),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                )
+            if (expanded) {
+                val completed = courses.count { it.phase(now) == CoursePhase.FINISHED }
+                Spacer(GlanceModifier.height(4.dp))
+                WidgetText("已结束 $completed / ${courses.size}", 11, secondary = true)
             }
         }
     }

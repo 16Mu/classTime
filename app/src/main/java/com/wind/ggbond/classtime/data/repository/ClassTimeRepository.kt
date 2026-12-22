@@ -76,7 +76,10 @@ class ClassTimeRepository @Inject constructor(
     suspend fun deleteAllByConfig(configName: String = "default") =
         dao.deleteAllByConfig(configName)
 
-    private inline fun <T> runBlockingOrNull(block: () -> T): T? {
-        return try { block() } catch (_: Exception) { null }
-    }
+    /** 清空所有作息配置，用于「清除所有数据」。 */
+    suspend fun deleteAllConfigs() = dao.deleteAll()
+
+    /** 原子替换一套作息，避免删除成功而插入失败时留下空配置。 */
+    suspend fun replaceConfig(configName: String, times: List<ClassTime>) =
+        dao.replaceConfig(configName, times)
 }

@@ -37,7 +37,11 @@ sealed class BottomNavItem(
     )
 
     companion object {
-        val items = listOf(Schedule, Tools, Profile)
-        val routes = items.map { it.route }.toSet()
+        val items: List<BottomNavItem> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+            listOf(Schedule, Tools, Profile)
+        }
+        val routes: Set<String> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+            items.mapTo(linkedSetOf()) { it.route }
+        }
     }
 }

@@ -18,7 +18,8 @@ import com.wind.ggbond.classtime.util.AppLogger
 @HiltViewModel
 class CourseColorPickerViewModel @Inject constructor(
     private val courseRepository: CourseRepository,
-    private val scheduleRepository: ScheduleRepository
+    private val scheduleRepository: ScheduleRepository,
+    private val themes: com.wind.ggbond.classtime.ui.theme.BackgroundThemeManager
 ) : ViewModel() {
 
     private val _courseName = MutableStateFlow("")
@@ -45,8 +46,10 @@ class CourseColorPickerViewModel @Inject constructor(
                     val courses = courseRepository.getAllCoursesBySchedule(schedule.id).first()
                     val course = courses.find { it.courseName == courseName }
                     if (course != null) {
-                        _selectedColor.value = course.color
-                        _originalColor.value = course.color
+                        val theme = themes.observeCourseTheme(schedule.id).first()
+                        val palette = com.wind.ggbond.classtime.ui.theme.WallpaperCoursePalette.colors(courses, theme)
+                        _selectedColor.value = palette.getValue(courseName)
+                        _originalColor.value = _selectedColor.value
                     }
                 }
             } catch (e: Exception) { AppLogger.e("Safety", "操作异常", e) }
@@ -73,11 +76,7 @@ class CourseColorPickerViewModel @Inject constructor(
                     return@launch
                 }
                 val newColor = _selectedColor.value
-                targetCourses.forEach { course ->
-                    if (course.color != newColor) {
-                        courseRepository.updateCourse(course.copy(color = newColor))
-                    }
-                }
+                themes.setManualCourseColors(schedule.id, mapOf(_courseName.value to newColor))
                 _originalColor.value = newColor
                 _saveResult.value = "颜色已保存"
             } catch (e: Exception) {

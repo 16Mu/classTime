@@ -22,17 +22,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.withResumed
 import androidx.navigation.NavController
-import android.content.Intent
-import android.net.Uri
-import android.os.Build
-import android.provider.Settings
+import android.widget.Toast
+import com.wind.ggbond.classtime.ui.components.rememberAppHapticFeedback
+import com.wind.ggbond.classtime.ui.screen.course.components.AddExamDialog
 import com.wind.ggbond.classtime.ui.navigation.Screen
 import kotlinx.coroutines.launch
 import com.wind.ggbond.classtime.util.DateUtils
@@ -40,8 +38,11 @@ import com.wind.ggbond.classtime.util.WeekParser
 import com.wind.ggbond.classtime.ui.theme.contentColorForBackground
 import com.wind.ggbond.classtime.ui.theme.topGradientOverlayAlpha
 import com.wind.ggbond.classtime.ui.theme.wallpaperAwareBackground
-import com.wind.ggbond.classtime.BuildConfig
 import com.wind.ggbond.classtime.util.CourseColorProvider
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassAlertDialog
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelSurface
+import com.wind.ggbond.classtime.ui.theme.glass.GlassPanelTier
+import com.wind.ggbond.classtime.ui.theme.glass.GlassTopAppBar
 
 /**
  * 课程详情页面
@@ -53,137 +54,51 @@ fun CourseDetailScreen(
     courseId: Long,
     viewModel: CourseDetailViewModel = hiltViewModel()
 ) {
-    LaunchedEffect(courseId) {
+    LaunchedEffect(courseId, viewModel) {
         viewModel.loadCourse(courseId)
     }
     
     val course by viewModel.course.collectAsState()
-    val showDeleteDialog by viewModel.showDeleteDialog.collectAsState()
     val showAdjustmentDialog by viewModel.showAdjustmentDialog.collectAsState()
-    val showAddExamDialog by viewModel.showAddExamDialog.collectAsState()
     val currentSchedule by viewModel.currentSchedule.collectAsState()
     val currentWeekNumber by viewModel.currentWeekNumber.collectAsState()
-    val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
+    val haptic = rememberAppHapticFeedback()
     
-    var dynamicCourseColor by remember { mutableStateOf<String?>(null) }
-    
-    LaunchedEffect(course) {
-        course?.let { c ->
-            if (c.color.isEmpty()) {
-                dynamicCourseColor = CourseColorProvider.getColorForCourse(c.courseName)
-            } else {
-                dynamicCourseColor = c.color
-            }
-        }
-    }
-    
+    val dynamicCourseColor = com.wind.ggbond.classtime.ui.theme.LocalCourseColors.current[course?.courseName]
+
     // 临时调课 ViewModel
     val adjustmentViewModel: CourseAdjustmentViewModel = hiltViewModel()
     val adjustmentSaveState by adjustmentViewModel.saveState.collectAsState()
     
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.navigationBarsPadding()
+            )
+        },
         topBar = {
-            TopAppBar(
-                // 外层 Scaffold 已处理状态栏 insets，此处置空避免双重添加
-                windowInsets = WindowInsets(0, 0, 0, 0),
+            GlassTopAppBar(
                 title = { Text("课程详情") },
                 navigationIcon = {
-                IconButton(onClick = { navController.navigateUp() }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回")
+                    IconButton(onClick = { navController.navigateUp() }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回")
                     }
                 },
                 actions = {
-                    // Debug模式：测试通知按钮
-                    if (BuildConfig.DEBUG) {
-                        IconButton(
-                            onClick = {
-                                course?.let { c ->
-                                    viewModel.sendTestNotification(c)
-                                    coroutineScope.launch {
-                                        snackbarHostState.showSnackbar("已发送测试通知")
-                                    }
-                                }
-                            }
-                        ) {
-                            Icon(Icons.Default.Notifications, "测试通知")
-                        }
-                        
-                        if (BuildConfig.DEBUG) {
-                            // 后台测试按钮（仅在 Debug 构建中可见）
-                            IconButton(
-                                onClick = {
-                                    course?.let { c ->
-                                        // 检查全屏通知权限（Android 14+）
-                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                                            val notificationManager = context.getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
-                                            if (!notificationManager.canUseFullScreenIntent()) {
-                                                coroutineScope.launch {
-                                                    snackbarHostState.showSnackbar("需要开启全屏通知权限才能在后台弹出，即将跳转到设置页面")
-                                                }
-                                                try {
-                                                    val intent = Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply {
-                                                        data = Uri.parse("package:${context.packageName}")
-                                                    }
-                                                    context.startActivity(intent)
-                                                } catch (e: Exception) {
-                                                    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                                                        data = Uri.parse("package:${context.packageName}")
-                                                    }
-                                                    context.startActivity(intent)
-                                                }
-                                                return@IconButton
-                                            }
-                                        }
-                                        
-                                        viewModel.sendBackgroundTestNotification(c, 10)
-                                        coroutineScope.launch {
-                                            snackbarHostState.showSnackbar("10秒后将发送通知，请切换到后台观察")
-                                        }
-                                    }
-                                }
-                            ) {
-                                Icon(Icons.Default.Schedule, "后台测试")
-                            }
-                        }
-                        
-                        // 通知设置按钮
-                        IconButton(
-                            onClick = {
-                                // 跳转到应用通知设置
-                                try {
-                                    val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-                                            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                                        }
-                                    } else {
-                                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                                            data = Uri.parse("package:${context.packageName}")
-                                        }
-                                    }
-                                    context.startActivity(intent)
-                                    coroutineScope.launch {
-                                        snackbarHostState.showSnackbar("请检查通知权限是否开启")
-                                    }
-                                } catch (e: Exception) {
-                                    coroutineScope.launch {
-                                        snackbarHostState.showSnackbar("无法打开设置页面")
-                                    }
-                                }
-                            }
-                        ) {
-                            Icon(Icons.Default.Settings, "通知设置")
-                        }
-                    }
-                    
                     IconButton(onClick = {
+                        haptic.click()
                         navController.navigate(Screen.CourseEdit.createRoute(courseId))
                     }) {
                         Icon(Icons.Default.Edit, "编辑")
                     }
-                    IconButton(onClick = { viewModel.showDeleteDialog() }) {
+                    IconButton(onClick = {
+                        haptic.reject()
+                        viewModel.showDeleteDialog()
+                    }, enabled = course?.id == courseId) {
                         Icon(Icons.Default.Delete, "删除")
                     }
                 }
@@ -196,6 +111,7 @@ fun CourseDetailScreen(
                     .fillMaxSize()
                     .padding(paddingValues)
                     .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
                     .padding(16.dp)
             ) {
                 // 课程颜色卡片 - 现代化设计
@@ -204,7 +120,7 @@ fun CourseDetailScreen(
                         .fillMaxWidth()
                         .height(160.dp)
                         .clip(RoundedCornerShape(16.dp))
-                        .wallpaperAwareBackground(
+                        .background(
                             try {
                                 val colorStr = dynamicCourseColor ?: c.color
                                 Color(android.graphics.Color.parseColor(colorStr))
@@ -275,8 +191,8 @@ fun CourseDetailScreen(
                     InfoItem(label = "教师", value = c.teacher.ifEmpty { "未设置" })
                     InfoItem(label = "教室", value = c.classroom.ifEmpty { "未设置" })
                     InfoItem(
-                        label = "学分", 
-                        value = if (c.credit > 0) "${c.credit}" else "未设置"
+                        label = "学分",
+                        value = com.wind.ggbond.classtime.util.CourseDisplayFormatter.formatCredit(c.credit).ifEmpty { "未设置" }
                     )
                     if (c.courseCode.isNotEmpty()) {
                         InfoItem(label = "课程代码", value = c.courseCode)
@@ -288,29 +204,32 @@ fun CourseDetailScreen(
                 // 时间信息
                 InfoSection(title = "时间安排") {
                     InfoItem(label = "星期", value = DateUtils.getDayOfWeekName(c.dayOfWeek))
-                    InfoItem(label = "节次", value = "第${c.startSection}节 (共${c.sectionCount}节)")
+                    InfoItem(
+                        label = "节次",
+                        value = com.wind.ggbond.classtime.util.CourseDisplayFormatter.formatSectionRange(c.startSection, c.sectionCount)
+                    )
+                    com.wind.ggbond.classtime.util.CourseDisplayFormatter.formatClockRange(c.customStartTime, c.customEndTime)?.let { clock ->
+                        InfoItem(label = "自定义时间", value = clock)
+                    }
                     InfoItem(
                         label = "周次",
-                        value = if (c.weekExpression.isNotEmpty()) {
-                            c.weekExpression
-                        } else {
-                            WeekParser.formatWeekList(c.weeks)
-                        }
+                        value = com.wind.ggbond.classtime.util.CourseDisplayFormatter.formatCourseWeeks(c.weeks, c.weekExpression)
                     )
                 }
                 
                 Spacer(modifier = Modifier.height(16.dp))
                 
                 // 临时调课功能卡片
-                Card(
+                GlassPanelSurface(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer
-                    ),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(16.dp),
+                    tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+                    tonalFallbackColor = MaterialTheme.colorScheme.surfaceContainerLow
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically
@@ -325,7 +244,7 @@ fun CourseDetailScreen(
                                 text = "临时调课",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                         }
                         
@@ -334,7 +253,7 @@ fun CourseDetailScreen(
                         Text(
                             text = "如遇临时调课，可快速调整本周或其他周次的上课时间",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         
                         Spacer(modifier = Modifier.height(12.dp))
@@ -343,7 +262,8 @@ fun CourseDetailScreen(
                             onClick = { viewModel.showAdjustmentDialog() },
                             modifier = Modifier.fillMaxWidth(),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.secondary
+                                containerColor = MaterialTheme.colorScheme.secondary,
+                                contentColor = MaterialTheme.colorScheme.onSecondary
                             )
                         ) {
                             Icon(Icons.Default.Schedule, contentDescription = null)
@@ -361,140 +281,6 @@ fun CourseDetailScreen(
                     viewModel = viewModel,
                     navController = navController
                 )
-                
-                Spacer(modifier = Modifier.height(16.dp))
-                
-                // 提醒设置卡片 - 带开关
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant
-                    ),
-                    elevation = CardDefaults.cardElevation(
-                        defaultElevation = 0.dp
-                    )
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(20.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Surface(
-                                modifier = Modifier.size(6.dp),
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.primary
-                            ) {}
-                        
-                            Text(
-                                text = "提醒设置",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        
-                        Spacer(modifier = Modifier.height(16.dp))
-                        
-                        // 通知开关
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(
-                                    text = "上课提醒",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                Text(
-                                    text = if (c.reminderEnabled) "已开启" else "已关闭",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                                )
-                            }
-                            Switch(
-                                checked = c.reminderEnabled,
-                                onCheckedChange = { enabled ->
-                                    viewModel.toggleReminderEnabled(enabled)
-                                    coroutineScope.launch {
-                                        snackbarHostState.showSnackbar(if (enabled) "已开启上课提醒" else "已关闭上课提醒")
-                                    }
-                                }
-                            )
-                        }
-                        
-                        // 提前提醒时间设置（仅在开启提醒时显示）
-                        if (c.reminderEnabled) {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            HorizontalDivider(
-                                modifier = Modifier.padding(vertical = 8.dp),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.1f)
-                            )
-                            InfoItem(
-                                label = "提前提醒",
-                                value = "${c.reminderMinutes}分钟"
-                            )
-                        }
-
-                        if (BuildConfig.DEBUG) {
-                            Spacer(modifier = Modifier.height(16.dp))
-                            HorizontalDivider(
-                                modifier = Modifier.padding(vertical = 8.dp),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.1f)
-                            )
-                            Text(
-                                text = "后台通知测试（开发专用）",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Button(
-                                onClick = {
-                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                                        val notificationManager = context.getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
-                                        if (!notificationManager.canUseFullScreenIntent()) {
-                                            coroutineScope.launch {
-                                                snackbarHostState.showSnackbar("需要开启全屏通知权限才能在后台弹出，即将跳转设置")
-                                            }
-                                            try {
-                                                val intent = Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply {
-                                                    data = Uri.parse("package:${context.packageName}")
-                                                }
-                                                context.startActivity(intent)
-                                            } catch (e: Exception) {
-                                                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                                                    data = Uri.parse("package:${context.packageName}")
-                                                }
-                                                context.startActivity(intent)
-                                            }
-                                            return@Button
-                                        }
-                                    }
-                                    viewModel.sendBackgroundTestNotification(c, 10)
-                                    coroutineScope.launch {
-                                        snackbarHostState.showSnackbar("10秒后将发送通知，请切换到后台观察")
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Icon(Icons.Default.Schedule, contentDescription = null)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("后台通知测试（10秒）")
-                            }
-                        }
-                    }
-                }
                 
                 // 备注
                 if (c.note.isNotEmpty()) {
@@ -520,32 +306,17 @@ fun CourseDetailScreen(
         }
     }
     
-    // 删除确认对话框
-    if (showDeleteDialog) {
-        AlertDialog(
-            onDismissRequest = { viewModel.hideDeleteDialog() },
-            title = { Text("删除课程") },
-            text = { Text("确定要删除这门课程吗？此操作无法撤销。") },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.deleteCourse()
-                    navController.navigateUp()
-                }) {
-                    Text("删除", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { viewModel.hideDeleteDialog() }) {
-                    Text("取消")
-                }
-            }
-        )
-    }
+    CourseDetailWriteDialogs(
+        courseId = courseId,
+        viewModel = viewModel,
+        snackbarHostState = snackbarHostState,
+        onCourseDeleted = { navController.navigateUp() }
+    )
     
     // 临时调课对话框
     if (showAdjustmentDialog && course != null && currentSchedule != null) {
         LaunchedEffect(Unit) {
-            adjustmentViewModel.loadCourse(courseId, currentWeekNumber)
+            adjustmentViewModel.loadCourse(courseId, currentWeekNumber, currentSchedule?.totalWeeks ?: 20)
         }
         
         LaunchedEffect(adjustmentSaveState) {
@@ -594,23 +365,130 @@ fun CourseDetailScreen(
             )
         }
     }
+}
 
-    // 添加考试对话框
-    val courseVal = course
-    val scheduleVal = currentSchedule
-    if (showAddExamDialog && courseVal != null && scheduleVal != null) {
-        com.wind.ggbond.classtime.ui.screen.course.components.AddExamDialog(
+/** 整页和底部弹层共用的写入结果与课程、考试操作。 */
+@Composable
+internal fun CourseDetailWriteDialogs(
+    courseId: Long,
+    viewModel: CourseDetailViewModel,
+    snackbarHostState: SnackbarHostState,
+    onCourseDeleted: () -> Unit,
+    onExamDeleted: () -> Unit = {},
+    onCourseUpdated: () -> Unit = {}
+) {
+    // 消费成功结果会移除对话框，提示需要跟随页面的生命周期。
+    val scope = rememberCoroutineScope()
+    val haptic = rememberAppHapticFeedback()
+    val writeState by viewModel.writeState.collectAsState()
+    val state = writeState?.takeIf { it.courseId == courseId } ?: return
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val currentOnDeleted by rememberUpdatedState(onCourseDeleted)
+    val currentOnExamDeleted by rememberUpdatedState(onExamDeleted)
+    val currentOnUpdated by rememberUpdatedState(onCourseUpdated)
+    if (state.status == DetailWriteStatus.Succeeded) {
+        // 删除提交后 Room 可先发出空课程，成功回调不依赖课程行仍在界面上。
+        LaunchedEffect(viewModel, state, lifecycle) {
+            lifecycle.withResumed {
+                if (viewModel.consumeSuccess(state)) {
+                    haptic.confirm()
+                    when (state.action) {
+                        DetailAction.DeleteCourse -> currentOnDeleted()
+                        DetailAction.DeleteExam -> currentOnExamDeleted()
+                        DetailAction.AddExam -> scope.launch { snackbarHostState.showSnackbar("考试已添加") }
+                        DetailAction.UpdateCourse -> currentOnUpdated()
+                    }
+                }
+            }
+        }
+        return
+    }
+
+    // 课程编辑保留在弹层内；失败提示与重试按钮跟随原表单。
+    if (state.action == DetailAction.UpdateCourse) return
+
+    val saving = state.status == DetailWriteStatus.Saving
+    val failed = state.status == DetailWriteStatus.Failed
+    if (state.action == DetailAction.DeleteCourse) {
+        AppGlassAlertDialog(
+            onDismissRequest = viewModel::hideDeleteDialog,
+            title = { Text("删除课程") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("删除课程会一并删除相关考试和调课记录。此操作无法撤销。")
+                    if (failed) Text("删除失败，请重试", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        haptic.reject()
+                        viewModel.deleteCourse(courseId)
+                    },
+                    enabled = !saving,
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text(if (saving) "删除中…" else "删除")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::hideDeleteDialog, enabled = !saving) { Text("取消") }
+            }
+        )
+    } else if (state.action == DetailAction.DeleteExam) {
+        val exams by viewModel.exams.collectAsState()
+        val examName = exams.firstOrNull { it.id == state.examId }?.examType ?: "考试"
+        AppGlassAlertDialog(
+            onDismissRequest = viewModel::hideDeleteExamDialog,
+            title = { Text("删除考试") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("确定要删除这场${examName}吗？此操作无法撤销。")
+                    if (failed) Text("删除失败，请重试", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        haptic.reject()
+                        state.examId?.let(viewModel::deleteExam)
+                    },
+                    enabled = !saving,
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text(if (saving) "删除中…" else "删除")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::hideDeleteExamDialog, enabled = !saving) { Text("取消") }
+            }
+        )
+    } else {
+        val course by viewModel.course.collectAsState()
+        val schedule by viewModel.currentSchedule.collectAsState()
+        val currentWeekNumber by viewModel.currentWeekNumber.collectAsState()
+        val courseVal = course?.takeIf { it.id == courseId } ?: return
+        val scheduleVal = schedule ?: return
+        val context = LocalContext.current
+        if (failed) {
+            LaunchedEffect(viewModel, state, lifecycle) {
+                lifecycle.withResumed {
+                    if (viewModel.resumeExamEditing(state)) {
+                        Toast.makeText(context, "考试添加失败，请重试", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+        // 仅在对话框重新创建时回填已提交的内容，普通失败重试保留原表单的编辑状态。
+        val restoredDraft = remember(courseId) { state.examDraft }
+        AddExamDialog(
             course = courseVal,
             currentWeek = currentWeekNumber,
             totalWeeks = scheduleVal.totalWeeks,
-            onDismiss = { viewModel.hideAddExamDialog() },
-            onConfirm = { exam ->
-                viewModel.saveExam(exam)
-                coroutineScope.launch {
-                    snackbarHostState.showSnackbar("考试已添加")
-                }
-                viewModel.hideAddExamDialog()
-            }
+            onDismiss = viewModel::hideAddExamDialog,
+            onConfirm = viewModel::saveExam,
+            existingExam = restoredDraft,
+            isSaving = saving
         )
     }
 }
@@ -620,15 +498,11 @@ fun InfoSection(
     title: String,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Card(
+    GlassPanelSurface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
-        ),
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = 0.dp
-        )
+        shape = RoundedCornerShape(16.dp),
+        tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+        tonalFallbackColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
             modifier = Modifier
@@ -688,15 +562,16 @@ fun ExamInfoSection(
 ) {
     val exams by viewModel.exams.collectAsState()
     
-    Card(
+    GlassPanelSurface(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.6f)
-        ),
-        shape = RoundedCornerShape(12.dp)
+        shape = RoundedCornerShape(16.dp),
+        tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+        tonalFallbackColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
-            modifier = Modifier.padding(16.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -717,7 +592,7 @@ fun ExamInfoSection(
                         text = "考试安排",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
                 
@@ -738,7 +613,7 @@ fun ExamInfoSection(
                 Text(
                     text = "暂无考试安排",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.6f)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
                 Spacer(modifier = Modifier.height(12.dp))
@@ -746,7 +621,7 @@ fun ExamInfoSection(
                 exams.forEach { exam ->
                     ExamInfoItem(
                         exam = exam,
-                        onDelete = { viewModel.deleteExam(exam.id) }
+                        onDelete = { viewModel.showDeleteExamDialog(exam.id) }
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                 }
@@ -760,18 +635,17 @@ fun ExamInfoItem(
     exam: com.wind.ggbond.classtime.data.local.entity.Exam,
     onDelete: () -> Unit
 ) {
-    var showDeleteDialog by remember { mutableStateOf(false) }
-    
-    Card(
+    GlassPanelSurface(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        shape = RoundedCornerShape(8.dp)
+        shape = RoundedCornerShape(12.dp),
+        tier = GlassPanelTier.LIGHTWEIGHT_GLASS,
+        tonalFallbackColor = MaterialTheme.colorScheme.surfaceContainer,
+        borderWhenFlat = true
     ) {
         Column(
-            modifier = Modifier.padding(12.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -796,7 +670,7 @@ fun ExamInfoItem(
                 }
                 
                 IconButton(
-                    onClick = { showDeleteDialog = true },
+                    onClick = onDelete,
                     modifier = Modifier.size(32.dp)
                 ) {
                     Icon(
@@ -861,29 +735,4 @@ fun ExamInfoItem(
             }
         }
     }
-    
-    // 删除确认对话框
-    if (showDeleteDialog) {
-        AlertDialog(
-            onDismissRequest = { showDeleteDialog = false },
-            title = { Text("删除考试") },
-            text = { Text("确定要删除这场考试吗？") },
-            confirmButton = {
-                TextButton(onClick = {
-                    onDelete()
-                    showDeleteDialog = false
-                }) {
-                    Text("删除", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) {
-                    Text("取消")
-                }
-            }
-        )
-    }
 }
-
-
-

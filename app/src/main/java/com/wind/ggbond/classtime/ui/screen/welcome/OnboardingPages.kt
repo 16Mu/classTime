@@ -3,9 +3,9 @@ package com.wind.ggbond.classtime.ui.screen.welcome
 import android.content.Context
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -14,22 +14,26 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
+import com.wind.ggbond.classtime.ui.theme.glass.AppGlassDialog
 import kotlinx.coroutines.delay
 
 // ==================== 第1页：欢迎 ====================
 
 /**
  * 欢迎页 - 大标题 + 简洁品牌介绍
- * 视觉焦点：App名称和一句话介绍，底部三个核心标签
+ * 视觉焦点：App名称、用途与三个核心标签
  */
 @Composable
 fun WelcomePage(
@@ -75,14 +79,14 @@ fun WelcomePage(
                     alpha = logoAlpha
                 },
             shape = CircleShape,
-            color = primaryColor.copy(alpha = 0.15f)
+            color = MaterialTheme.colorScheme.primaryContainer
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = Icons.Outlined.CalendarMonth,
                     contentDescription = null,
                     modifier = Modifier.size(52.dp),
-                    tint = primaryColor
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer
                 )
             }
         }
@@ -117,9 +121,9 @@ fun WelcomePage(
             )
         ) {
             Text(
-                text = "你的智能课表助手",
+                text = "课表管理与课程提醒",
                 style = MaterialTheme.typography.titleMedium,
-                color = textColor.copy(alpha = 0.55f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontWeight = FontWeight.Medium
             )
         }
@@ -132,9 +136,9 @@ fun WelcomePage(
             enter = fadeIn(tween(600, delayMillis = 500))
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OnboardingTag(Icons.Outlined.Lock, "本地存储", surfaceColor, textColor)
-                OnboardingTag(Icons.Outlined.School, "27+高校", surfaceColor, textColor)
-                OnboardingTag(Icons.Outlined.Notifications, "课前提醒", surfaceColor, textColor)
+                OnboardingTag(Icons.Outlined.Lock, "本地存储", surfaceColor)
+                OnboardingTag(Icons.Outlined.School, "教务导入", surfaceColor)
+                OnboardingTag(Icons.Outlined.Notifications, "课前提醒", surfaceColor)
             }
         }
     }
@@ -147,23 +151,22 @@ fun WelcomePage(
 private fun OnboardingTag(
     icon: ImageVector,
     text: String,
-    surfaceColor: Color,
-    textColor: Color
+    surfaceColor: Color
 ) {
     Surface(
         shape = MaterialTheme.shapes.large,
-        color = surfaceColor.copy(alpha = 0.5f)
+        color = surfaceColor
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(3.dp)
         ) {
-            Icon(icon, null, Modifier.size(13.dp), tint = textColor.copy(alpha = 0.6f))
+            Icon(icon, null, Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
                 text = text,
                 style = MaterialTheme.typography.labelSmall,
-                color = textColor.copy(alpha = 0.6f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 softWrap = false
             )
@@ -174,8 +177,7 @@ private fun OnboardingTag(
 // ==================== 第2页：核心亮点 ====================
 
 /**
- * 核心亮点页 - 3个大特性卡片，纵向排列
- * 每个特性用图标+标题+描述，依次从下方滑入
+ * 核心功能页 - 3个纵向卡片，说明导入、分享和调课能力
  */
 @Composable
 fun HighlightsPage(
@@ -192,9 +194,9 @@ fun HighlightsPage(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 28.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         // 页面标题
         AnimatedVisibility(
@@ -206,27 +208,21 @@ fun HighlightsPage(
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    text = "为你而设计",
+                    text = "课表管理",
                     style = MaterialTheme.typography.headlineLarge,
                     fontWeight = FontWeight.Bold,
                     color = textColor
                 )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "简单高效的课表管理",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = textColor.copy(alpha = 0.5f)
-                )
             }
         }
 
-        Spacer(Modifier.height(36.dp))
+        Spacer(Modifier.height(28.dp))
 
         // 三个特性卡片（依次滑入）
         val features = listOf(
-            Triple(Icons.Outlined.CloudDownload, "一键导入", "从教务系统自动获取课表，支持27+所高校"),
-            Triple(Icons.Outlined.Sync, "自动更新", "每次打开自动检查课表变化，告别旷课"),
-            Triple(Icons.Outlined.EditCalendar, "灵活调课", "临时调课一键记录，自动同步到课表")
+            Triple(Icons.Outlined.CloudDownload, "教务导入", "登录教务网页，确认后导入课程"),
+            Triple(Icons.Outlined.Sync, "课表传输", "从文件导入，或扫码接收分享的课表"),
+            Triple(Icons.Outlined.EditCalendar, "临时调课", "记录调整，课表随之更新")
         )
 
         features.forEachIndexed { index, (icon, title, desc) ->
@@ -270,7 +266,7 @@ private fun FeatureCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = surfaceColor.copy(alpha = 0.35f),
+        color = surfaceColor,
         tonalElevation = 0.dp
     ) {
         Row(
@@ -281,14 +277,14 @@ private fun FeatureCard(
             Surface(
                 modifier = Modifier.size(48.dp),
                 shape = RoundedCornerShape(14.dp),
-                color = primaryColor.copy(alpha = 0.12f)
+                color = MaterialTheme.colorScheme.primaryContainer
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
                         modifier = Modifier.size(26.dp),
-                        tint = primaryColor
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                 }
             }
@@ -307,7 +303,7 @@ private fun FeatureCard(
                 Text(
                     text = description,
                     style = MaterialTheme.typography.bodySmall,
-                    color = textColor.copy(alpha = 0.6f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     lineHeight = 18.sp
                 )
             }
@@ -315,11 +311,10 @@ private fun FeatureCard(
     }
 }
 
-// ==================== 第3页：开始使用 + 免责声明 ====================
+// ==================== 第3页：开始使用与条款确认 ====================
 
 /**
- * 开始使用页 - 简洁的操作引导 + 底部免责声明CheckBox
- * 免责声明不再独占整页，改为内联在底部
+ * 开始使用页 - 展示实际操作路径、完整条款入口和独立的同意选择
  */
 @Composable
 fun GetStartedPage(
@@ -330,136 +325,177 @@ fun GetStartedPage(
     onDisclaimerCheckedChange: (Boolean) -> Unit,
     context: Context
 ) {
-    var animStarted by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        delay(150)
-        animStarted = true
+    val disclaimerContent = remember(context) {
+        context.assets.open("disclaimer.txt").bufferedReader().use { it.readText() }
     }
+    var showDisclaimer by rememberSaveable { mutableStateOf(false) }
 
-    // 读取完整的免责声明内容
-    val disclaimerContent = remember {
-        try {
-            context.assets.open("disclaimer.txt").bufferedReader().use { it.readText() }
-        } catch (_: Exception) {
-            "本应用为个人学习项目，仅供参考，不保证课表数据准确性。"
-        }
+    if (showDisclaimer) {
+        DisclaimerDialog(
+            content = disclaimerContent,
+            onDismiss = { showDisclaimer = false }
+        )
     }
-
-    // 免责声明区域滚动状态
-    val disclaimerScrollState = rememberScrollState()
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 28.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 20.dp),
+        horizontalAlignment = Alignment.Start
     ) {
-        // 上半部分：标题 + 步骤列表，垂直居中分布
-        Column(
-            modifier = Modifier.weight(1f),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            // 页面标题
-            AnimatedVisibility(
-                visible = animStarted,
-                enter = fadeIn(tween(600)) + slideInVertically(
-                    tween(600, easing = FastOutSlowInEasing),
-                    initialOffsetY = { -30 }
-                )
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "准备好了吗",
-                        style = MaterialTheme.typography.headlineLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = textColor
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = "几步即可开始使用",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = textColor.copy(alpha = 0.5f)
-                    )
-                }
-            }
+        Text(
+            text = "开始使用",
+            style = MaterialTheme.typography.headlineLarge,
+            fontWeight = FontWeight.Bold,
+            color = textColor
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "先导入课表；提醒可以稍后设置。",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
 
-            Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(24.dp))
 
-            // 步骤列表
-            val steps = listOf(
-                Triple(Icons.Outlined.School, "选择你的学校", "支持27+所高校的教务系统"),
-                Triple(Icons.Outlined.CloudDownload, "导入课表", "登录教务系统后自动获取课表数据"),
-                Triple(Icons.Outlined.Notifications, "开启提醒", "课前自动提醒，不再错过课程")
+        val steps = listOf(
+            Triple(Icons.Outlined.CloudDownload, "导入课表", "教务网页、文件或扫码都可以"),
+            Triple(Icons.Outlined.CalendarMonth, "核对学期与作息", "确认课程周次和上课时间"),
+            Triple(Icons.Outlined.Notifications, "按需开启提醒", "可稍后调整通知时间")
+        )
+
+        steps.forEachIndexed { index, (icon, title, description) ->
+            StepItem(
+                stepNumber = index + 1,
+                icon = icon,
+                title = title,
+                description = description,
+                primaryColor = primaryColor,
+                textColor = textColor
             )
+            if (index < steps.size - 1) Spacer(Modifier.height(8.dp))
+        }
 
-            steps.forEachIndexed { index, (icon, title, desc) ->
-                AnimatedVisibility(
-                    visible = animStarted,
-                    enter = fadeIn(
-                        tween(500, delayMillis = 200 + index * 150)
-                    ) + slideInVertically(
-                        tween(500, delayMillis = 200 + index * 150, easing = FastOutSlowInEasing),
-                        initialOffsetY = { 50 }
-                    )
-                ) {
-                    StepItem(
-                        stepNumber = index + 1,
-                        icon = icon,
-                        title = title,
-                        description = desc,
-                        primaryColor = primaryColor,
-                        textColor = textColor
-                    )
-                }
-                if (index < steps.size - 1) {
-                    Spacer(Modifier.height(8.dp))
-                }
+        Spacer(Modifier.height(20.dp))
+
+        Card(
+            onClick = { showDisclaimer = true },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = surfaceColor)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 64.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Description,
+                    contentDescription = null,
+                    tint = primaryColor
+                )
+                Text(
+                    text = "阅读免责声明与用户协议",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = textColor,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    imageVector = Icons.Default.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 
-        // 下半部分：免责声明（紧贴底部，不参与居中）
-        AnimatedVisibility(
-            visible = animStarted,
-            enter = fadeIn(tween(600, delayMillis = 700))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .toggleable(
+                    value = disclaimerChecked,
+                    role = Role.Checkbox,
+                    onValueChange = onDisclaimerCheckedChange
+                )
+                .semantics(mergeDescendants = true) { },
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
-                // 免责声明内容（支持内部滚动）
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 150.dp),
-                    shape = RoundedCornerShape(10.dp),
-                    color = surfaceColor.copy(alpha = 0.25f)
-                ) {
-                    Text(
-                        text = disclaimerContent,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = textColor.copy(alpha = 0.4f),
-                        lineHeight = 15.sp,
-                        modifier = Modifier
-                            .padding(10.dp)
-                            .verticalScroll(disclaimerScrollState)
-                    )
-                }
+            Checkbox(
+                checked = disclaimerChecked,
+                onCheckedChange = null
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = "我已阅读并同意《免责声明与用户协议》",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
 
-                // CheckBox + 文案（紧凑行）
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp)
+@Composable
+private fun DisclaimerDialog(
+    content: String,
+    onDismiss: () -> Unit
+) {
+    val scrollState = rememberScrollState()
+
+    AppGlassDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier
+            .fillMaxWidth()
+            .fillMaxHeight(0.92f)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        shape = RoundedCornerShape(24.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "免责声明与用户协议",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.size(48.dp)
                 ) {
-                    Checkbox(
-                        checked = disclaimerChecked,
-                        onCheckedChange = onDisclaimerCheckedChange
-                    )
-                    Text(
-                        text = "我已阅读并同意使用条款",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = textColor.copy(alpha = 0.7f)
-                    )
+                    Icon(Icons.Default.Close, contentDescription = "关闭")
                 }
+            }
+
+            HorizontalDivider()
+
+            Text(
+                text = content,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(scrollState)
+                    .padding(vertical = 16.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                lineHeight = 24.sp
+            )
+
+            Button(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Text("返回引导")
             }
         }
     }
@@ -487,14 +523,14 @@ private fun StepItem(
         Surface(
             modifier = Modifier.size(36.dp),
             shape = CircleShape,
-            color = primaryColor.copy(alpha = 0.12f)
+            color = MaterialTheme.colorScheme.primaryContainer
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Text(
                     text = "$stepNumber",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = primaryColor
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
                 )
             }
         }
@@ -512,7 +548,7 @@ private fun StepItem(
             Text(
                 text = description,
                 style = MaterialTheme.typography.bodySmall,
-                color = textColor.copy(alpha = 0.5f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 lineHeight = 17.sp
             )
         }
@@ -522,7 +558,7 @@ private fun StepItem(
             imageVector = icon,
             contentDescription = null,
             modifier = Modifier.size(22.dp),
-            tint = primaryColor.copy(alpha = 0.5f)
+            tint = primaryColor
         )
     }
 }

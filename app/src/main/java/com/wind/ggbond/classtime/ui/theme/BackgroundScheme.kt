@@ -1,84 +1,117 @@
 package com.wind.ggbond.classtime.ui.theme
 
-import com.wind.ggbond.classtime.data.datastore.DataStoreManager
+import androidx.compose.runtime.Immutable
+import com.google.gson.Gson
+import com.google.gson.JsonArray
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 import com.wind.ggbond.classtime.util.AppLogger
+import java.util.UUID
 
-enum class BackgroundType(val value: String) {
-    IMAGE("image"),
-    VIDEO("video"),
-    GIF("gif");
-    
-    companion object {
-        fun fromValue(value: String): BackgroundType = 
-            values().find { it.value == value } ?: IMAGE
-    }
-}
-
+@Immutable
 data class BackgroundScheme(
-    val id: String = java.util.UUID.randomUUID().toString(),
+    val id: String = UUID.randomUUID().toString(),
     val name: String = "自定义背景",
     val uri: String,
-    val type: BackgroundType = BackgroundType.IMAGE,
     val seedColor: Int = DEFAULT_SEED_COLOR,
-    val blurRadius: Int = DEFAULT_BLUR_RADIUS,
-    val dimAmount: Int = DEFAULT_DIM_AMOUNT,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val timetableOnly: Boolean = false,
+    val courseColors: Map<String, String> = emptyMap(),
+    val lightScrimTransparency: Float = 0.40f,
+    val darkScrimTransparency: Float = 0.25f,
+    val blurRadius: Int = 0,
 ) {
     companion object {
         const val DEFAULT_SEED_COLOR = 0xFFD4A574.toInt()
-        const val DEFAULT_BLUR_RADIUS = 0
-        const val DEFAULT_DIM_AMOUNT = 40
-        
-        fun fromJson(json: String): BackgroundScheme? {
-            return try {
-                val obj = org.json.JSONObject(json)
-                BackgroundScheme(
-                    id = obj.optString("id", java.util.UUID.randomUUID().toString()),
-                    name = obj.optString("name", "自定义背景"),
-                    uri = obj.getString("uri"),
-                    type = BackgroundType.fromValue(obj.optString("type", "image")),
-                    seedColor = obj.optInt("seedColor", DEFAULT_SEED_COLOR),
-                    blurRadius = obj.optInt("blurRadius", DEFAULT_BLUR_RADIUS),
-                    dimAmount = obj.optInt("dimAmount", DEFAULT_DIM_AMOUNT),
-                    createdAt = obj.optLong("createdAt", System.currentTimeMillis())
-                )
-            } catch (e: Exception) {
-                AppLogger.e("BackgroundScheme", "fromJson failed", e)
-                null
-            }
-        }
-        
-        fun fromJsonArray(json: String?): List<BackgroundScheme> {
+
+        internal fun readRecords(json: String?, legacyBlur: Int = 0, legacyIndex: Int = -1): List<BackgroundScheme?> {
             if (json.isNullOrBlank()) return emptyList()
-            
             return try {
-                val array = org.json.JSONArray(json)
-                (0 until array.length()).mapNotNull { index ->
-                    fromJson(array.optString(index, ""))
+                JsonParser.parseString(json).asJsonArray.mapIndexed { index, element ->
+                    try {
+                        val obj = if (element.isJsonPrimitive && element.asJsonPrimitive.isString) {
+                            JsonParser.parseString(element.asString).asJsonObject
+                        } else element.asJsonObject
+                        val type = obj.get("type")?.takeUnless { it.isJsonNull }?.asString
+                        val uri = obj.get("uri")?.asString
+                        if (uri.isNullOrBlank() || (type != null && !type.equals("image", ignoreCase = true))) {
+                            return@mapIndexed null
+                        }
+                        BackgroundScheme(
+                            id = obj.get("id")?.takeUnless { it.isJsonNull }?.asString ?: uri,
+                            name = obj.get("name")?.takeUnless { it.isJsonNull }?.asString ?: "自定义背景",
+                            uri = uri,
+                            seedColor = obj.get("seedColor")?.asInt ?: DEFAULT_SEED_COLOR,
+                            createdAt = obj.get("createdAt")?.asLong ?: 0L,
+                            timetableOnly = obj.get("timetableOnly")?.asBoolean ?: false,
+                            courseColors = obj.getAsJsonObject("courseColors")?.entrySet()
+                                ?.associate { it.key to it.value.asString }.orEmpty(),
+                            lightScrimTransparency = obj.get("lightScrimTransparency")?.asFloat?.coerceIn(0f, 1f) ?: 0.40f,
+                            darkScrimTransparency = obj.get("darkScrimTransparency")?.asFloat?.coerceIn(0f, 1f) ?: 0.25f,
+                            blurRadius = (obj.get("blurRadius")?.takeIf { it.isJsonPrimitive }?.asString?.toIntOrNull()
+                                ?: if (index == legacyIndex) legacyBlur else 0).coerceIn(0, 100),
+                        )
+                    } catch (e: RuntimeException) {
+                        AppLogger.w("BackgroundScheme", "忽略无效壁纸记录：${e.message}")
+                        null
+                    }
                 }
-            } catch (e: Exception) {
-                AppLogger.e("BackgroundScheme", "fromJsonArray failed", e)
+            } catch (e: RuntimeException) {
+                AppLogger.w("BackgroundScheme", "无法读取壁纸列表：${e.message}")
                 emptyList()
             }
         }
-        
-        fun toJsonArray(schemes: List<BackgroundScheme>): String {
-            val array = org.json.JSONArray()
-            schemes.forEach { scheme -> array.put(scheme.toJson()) }
-            return array.toString()
-        }
-    }
-    
-    fun toJson(): String {
-        return org.json.JSONObject().apply {
-            put("id", id)
-            put("name", name)
-            put("uri", uri)
-            put("type", type.value)
-            put("seedColor", seedColor)
-            put("blurRadius", blurRadius)
-            put("dimAmount", dimAmount)
-            put("createdAt", createdAt)
+
+        fun toJsonArray(schemes: List<BackgroundScheme>): String = JsonArray().apply {
+            for (scheme in schemes) add(JsonObject().apply {
+                addProperty("id", scheme.id)
+                addProperty("name", scheme.name)
+                addProperty("uri", scheme.uri)
+                addProperty("seedColor", scheme.seedColor)
+                addProperty("createdAt", scheme.createdAt)
+                addProperty("timetableOnly", scheme.timetableOnly)
+                add("courseColors", Gson().toJsonTree(scheme.courseColors))
+                addProperty("lightScrimTransparency", scheme.lightScrimTransparency)
+                addProperty("darkScrimTransparency", scheme.darkScrimTransparency)
+                addProperty("blurRadius", scheme.blurRadius.coerceIn(0, 100))
+            })
         }.toString()
     }
 }
+
+@Immutable
+internal data class WallpaperLibrary(
+    val images: List<BackgroundScheme> = emptyList(),
+    val selectedId: String? = null,
+    val enabled: Boolean = false,
+    val defaultCourseColors: Map<String, String> = emptyMap(),
+) {
+    val selected: BackgroundScheme? get() = images.firstOrNull { it.id == selectedId }
+    val active: BackgroundScheme? get() = selected.takeIf { enabled }
+    val seedColor: Int get() = active?.seedColor ?: BackgroundScheme.DEFAULT_SEED_COLOR
+
+    fun courseTheme(scheduleId: Long): WallpaperCourseTheme {
+        val prefix = "$scheduleId:"
+        val colors = active?.courseColors ?: defaultCourseColors
+        return WallpaperCourseTheme(seedColor, colors.filterKeys { it.startsWith(prefix) }
+            .mapKeys { it.key.removePrefix(prefix) }, active != null)
+    }
+
+    companion object {
+        fun read(json: String?, selectedId: String?, legacyIndex: Int, enabled: Boolean, legacyBlur: Int = 0): WallpaperLibrary {
+            // 旧版选中项使用原始列表下标，必须在过滤失效记录前定位。
+            val records = BackgroundScheme.readRecords(json, legacyBlur, legacyIndex)
+            val images = records.filterNotNull()
+            val selected = if (selectedId != null) images.firstOrNull { it.id == selectedId }
+                else records.getOrNull(legacyIndex)
+            return WallpaperLibrary(images, (selected ?: images.firstOrNull())?.id, enabled && selected != null)
+        }
+    }
+}
+
+@Immutable
+internal data class WallpaperCourseTheme(
+    val seedColor: Int,
+    val manualColors: Map<String, String>,
+    val fromWallpaper: Boolean,
+)
