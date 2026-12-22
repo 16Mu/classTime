@@ -39,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -99,6 +100,7 @@ fun AppGlassBottomSheet(
     val configuration = LocalConfiguration.current
     val maxSheetHeight = (configuration.screenHeightDp * maxHeightFraction).dp
     val dismissThresholdPx = with(LocalDensity.current) { 96.dp.toPx() }
+    val currentOnDismissRequest by rememberUpdatedState(onDismissRequest)
     val sheetShape: Shape = if (applyGlass) {
         RoundedCornerShape(28.dp)
     } else {
@@ -159,7 +161,7 @@ fun AppGlassBottomSheet(
                         detectVerticalDragGestures(
                             onDragEnd = {
                                 if (dragOffsetY.value > dismissThresholdPx) {
-                                    onDismissRequest()
+                                    currentOnDismissRequest()
                                 } else {
                                     scope.launch {
                                         dragOffsetY.animateTo(

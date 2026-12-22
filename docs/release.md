@@ -29,7 +29,7 @@ Gitee Release APK 文件名为 `classtime-<versionName>.apk`，更新地址沿�
 - `classtime-release.jks`：新应用的 JKS 发布密钥库。
 - `key.properties`：Gradle 使用的密钥库路径、别名和密码。
 
-完整恢复包保存在 `C:\Users\windd\Documents\Classtime-Signing-Recovery`，包含 JKS 类型、密钥库、别名、密钥库密码、密钥密码、证书信息及新电脑恢复步骤。配置中的相对 `storeFile` 路径相对于密钥配置文件所在目录解析。恢复副本须另存到独立介质；若所有私钥副本丢失，后续应用将无法用原签名身份更新。
+完整恢复包保存在 `%USERPROFILE%\Documents\Classtime-Signing-Recovery`，包含 JKS 类型、密钥库、别名、密钥库密码、密钥密码、证书信息及新电脑恢复步骤。配置中的相对 `storeFile` 路径相对于密钥配置文件所在目录解析。恢复副本须另存到独立介质；若所有私钥副本丢失，后续应用将无法用原签名身份更新。
 
 ## 迁移与发布说明
 

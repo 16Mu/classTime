@@ -163,13 +163,19 @@ internal fun GlassOverlayHost(
                 }
             },
     ) {
-        val topBackEntryId = controller.entries.lastOrNull { it.dismissOnBackPress }?.id
+        val topEntryId = controller.entries.lastOrNull()?.id
         controller.entries.forEach { entry ->
             key(entry.id) {
+                val isModalEntry = entry.dismissOnBackPress ||
+                    entry.dismissOnClickOutside ||
+                    entry.scrimColor.alpha > 0f
                 // 在每个弹层条目入栈组合时动态注册 BackHandler，确保其始终位于 NavHost 与页面级
-                // BackHandler 之上，按下系统返回键时必定优先关闭最顶层玻璃弹层。
-                BackHandler(enabled = entry.dismissOnBackPress && entry.id == topBackEntryId) {
-                    entry.onDismissRequest()
+                // BackHandler 之上；栈顶模态弹层始终消费返回键，防止不可取消弹窗被穿透绕过，
+                // 仅在 dismissOnBackPress 为 true 时执行关闭回调。
+                BackHandler(enabled = entry.id == topEntryId && isModalEntry) {
+                    if (entry.dismissOnBackPress) {
+                        entry.onDismissRequest()
+                    }
                 }
                 val visibleState = remember { MutableTransitionState(false).apply { targetState = true } }
                 Box(modifier = Modifier.fillMaxSize()) {

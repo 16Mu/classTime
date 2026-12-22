@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.google.gson.Gson
+import com.google.gson.annotations.SerializedName
 import com.wind.ggbond.classtime.data.datastore.DataStoreManager
 import com.wind.ggbond.classtime.util.AppLogger
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -15,34 +16,34 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 private data class BatchDraftPayload(
-    val version: Int = CURRENT_DRAFT_VERSION,
-    val scheduleId: Long = 0L,
-    val updatedAt: Long = 0L,
-    val courses: List<BatchCourseDraftDto> = emptyList()
+    @SerializedName("version") val version: Int = CURRENT_DRAFT_VERSION,
+    @SerializedName("scheduleId") val scheduleId: Long = 0L,
+    @SerializedName("updatedAt") val updatedAt: Long = 0L,
+    @SerializedName("courses") val courses: List<BatchCourseDraftDto> = emptyList()
 )
 
 private data class BatchCourseDraftDto(
-    val id: Long = 0L,
-    val courseName: String = "",
-    val teacher: String = "",
-    val defaultClassroom: String = "",
-    val credit: Float? = null,
-    val courseType: String? = null,
-    val courseCode: String = "",
-    val note: String = "",
-    val isExpanded: Boolean = false,
-    val timeSlots: List<BatchTimeSlotDraftDto> = emptyList()
+    @SerializedName("id") val id: Long = 0L,
+    @SerializedName("courseName") val courseName: String = "",
+    @SerializedName("teacher") val teacher: String = "",
+    @SerializedName("defaultClassroom") val defaultClassroom: String = "",
+    @SerializedName("credit") val credit: Float? = null,
+    @SerializedName("courseType") val courseType: String? = null,
+    @SerializedName("courseCode") val courseCode: String = "",
+    @SerializedName("note") val note: String = "",
+    @SerializedName("isExpanded") val isExpanded: Boolean = false,
+    @SerializedName("timeSlots") val timeSlots: List<BatchTimeSlotDraftDto> = emptyList()
 )
 
 private data class BatchTimeSlotDraftDto(
-    val id: Long = 0L,
-    val dayOfWeek: Int = 1,
-    val startSection: Int = 1,
-    val sectionCount: Int = 2,
-    val classroom: String = "",
-    val customWeeks: List<Int> = emptyList(),
-    val customStartTime: String? = null,
-    val customEndTime: String? = null
+    @SerializedName("id") val id: Long = 0L,
+    @SerializedName("dayOfWeek") val dayOfWeek: Int = 1,
+    @SerializedName("startSection") val startSection: Int = 1,
+    @SerializedName("sectionCount") val sectionCount: Int = 2,
+    @SerializedName("classroom") val classroom: String = "",
+    @SerializedName("customWeeks") val customWeeks: List<Int> = emptyList(),
+    @SerializedName("customStartTime") val customStartTime: String? = null,
+    @SerializedName("customEndTime") val customEndTime: String? = null
 )
 
 private const val CURRENT_DRAFT_VERSION = 1

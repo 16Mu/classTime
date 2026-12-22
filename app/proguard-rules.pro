@@ -64,6 +64,13 @@
 # 开源致谢贡献者缓存（Gson 反序列化需要保留字段名）
 -keep class com.wind.ggbond.classtime.service.contributors.RepoContributor { *; }
 -keep class com.wind.ggbond.classtime.service.contributors.CachedContributors { *; }
+# 批量添加课程草稿 DTO（顶层私有类，Gson 序列化/反序列化需保留字段与泛型签名）
+-keep class com.wind.ggbond.classtime.ui.screen.scheduleimport.BatchDraftPayload { *; }
+-keep class com.wind.ggbond.classtime.ui.screen.scheduleimport.BatchCourseDraftDto { *; }
+-keep class com.wind.ggbond.classtime.ui.screen.scheduleimport.BatchTimeSlotDraftDto { *; }
+# 课程通知运行态与玻璃材质偏好 DTO（Gson 序列化/反序列化）
+-keep class com.wind.ggbond.classtime.service.SharedPreferencesNotificationRuntimeStore$Persisted* { *; }
+-keep class com.wind.ggbond.classtime.ui.theme.glass.GlassPreferencesDto { *; }
 # 特别保护Course实体的所有字段，防止被混淆
 -keepclassmembers class com.wind.ggbond.classtime.data.local.entity.Course {
     *;

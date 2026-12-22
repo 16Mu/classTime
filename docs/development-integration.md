@@ -5,7 +5,7 @@
 ```text
 主分支：main
 开发分支：develop
-目录：C:\Users\windd\.codex\worktrees\integrate-main-vnext\classtime
+目录：<worktree>/integrate-main-vnext/classtime
 ```
 
 整合结果保存在该工作树的暂存区，尚未提交或推送代码，也未更新 PR。原 `main` 工作区保留原始改动；原 `codex/vnext` 工作区已转为 detached 来源副本，保留全部原始改动。后续修改请在上述 `develop` 工作树进行。
@@ -16,14 +16,14 @@
 
 | 来源 | 工作区 | 快照范围 |
 | --- | --- | --- |
-| main | `C:\Users\windd\Documents\classtime` | Git 状态 14 项，包括新增触觉辅助文件 |
-| 原 codex/vnext，现为 detached 来源副本 | `C:\Users\windd\.codex\worktrees\073a\classtime` | Git 状态 635 项：修改 179、删除 261、新增 195 |
+| main | `<workspace>` | Git 状态 14 项，包括新增触觉辅助文件 |
+| 原 codex/vnext，现为 detached 来源副本 | `<worktree>/073a/classtime` | Git 状态 635 项：修改 179、删除 261、新增 195 |
 | main 被忽略的源文件 | 同上 main 工作区 | 工具页设备测试 1 份、开发文档 5 份 |
 
 完整备份位于：
 
 ```text
-C:\Users\windd\Documents\classtime\.git\integration-backups\20261216-192450
+<workspace>/.git/integration-backups/20261216-192450
 ```
 
 每个来源目录都有 `manifest.json`、`tracked.patch`、`staged.patch` 和 `untracked.zip`，分别保存来源状态、相对 HEAD 的全部已跟踪改动、原暂存改动和新增文件。`main/ignored-source.zip` 补充保存被忽略的六个源码/文档。归档清单与来源新增文件逐项对应；`delivery-source-check.json` 记录双方 HEAD、已跟踪补丁、Git 状态和新增文件内容均与快照一致。
@@ -89,7 +89,7 @@ build/integration-review/screenshots-run-*/
 清理前的分支历史、工作树登记和三个工作区补丁另存于：
 
 ```text
-C:\Users\windd\Documents\classtime\.git\branch-cleanup-backups\20261216-215625
+<workspace>/.git/branch-cleanup-backups/20261216-215625
 ```
 
 其中 `refs-before.bundle` 保存清理前的全部引用及其完整历史，`worktree-metadata` 保存清理前的工作树登记，`main`、`vnext-source`、`integration` 分别保存对应工作区的状态、全部已跟踪修改和暂存补丁。原始新增文件仍可从前述整合备份恢复。
@@ -100,9 +100,9 @@ C:\Users\windd\Documents\classtime\.git\branch-cleanup-backups\20261216-215625
 
 | 分支 | 作用 | 工作树 |
 | --- | --- | --- |
-| `main` | 稳定主线，只接收审查通过的版本 | `C:\Users\windd\Documents\classtime` |
-| `develop` | 分支 C，日常开发、调试和功能验收 | `C:\Users\windd\.codex\worktrees\integrate-main-vnext\classtime` |
-| `review` | 分支 B，集中接收已验收成果，供另一个智能体审查 | `C:\Users\windd\.codex\worktrees\review\classtime` |
+| `main` | 稳定主线，只接收审查通过的版本 | `<workspace>` |
+| `develop` | 分支 C，日常开发、调试和功能验收 | `<worktree>/integrate-main-vnext/classtime` |
+| `review` | 分支 B，集中接收已验收成果，供另一个智能体审查 | `<worktree>/review/classtime` |
 
 执行顺序：
 

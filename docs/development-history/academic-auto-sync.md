@@ -45,7 +45,7 @@
 
 测试入口：`ShiguangNavigationUrlsTest`、`ShiguangPromptAnswerTest`、`ShiguangImportViewModelTest`、`ShiguangAutoSyncWorkerTest`、`WebViewCookieReuseTest`、`ShiguangPromptReplayTest`、`ShiguangSessionTest`、`ShiguangAutoSyncStoreTest` 和 `ShiguangAutoSyncScreenTest`。设备执行时保留对应候选 APK、完整测试结果和截图。
 
-2026 年 12 月 11 日，固定候选 `build/academic-sync-handoff/candidate-v3` 完成教务 JVM 23 项检查，全部通过；协调窗口在 Android 16／API36、WebView 134.0.6998.135 上执行 25 项设备测试，101.82 秒内全部通过。五项新增回调场景、连续十次更新及两次失效恢复均通过。来源窗口实际查看并接受两张设置截图及 `CQEPC` 学校目录搜索截图。最终[设备验收结果](../build/academic-sync-evidence/coordinator-api36-v3/结果.md)、逐项状态、日志及三张截图已归档于项目 `build/academic-sync-evidence/coordinator-api36-v3/`；协调侧原始证据保存在 `C:/Users/windd/.codex/emulator-test-coordination/results/EMU-001-v3/`。本轮使用本地模拟教务服务。
+2026 年 12 月 11 日，固定候选 `build/academic-sync-handoff/candidate-v3` 完成教务 JVM 23 项检查，全部通过；协调窗口在 Android 16／API36、WebView 134.0.6998.135 上执行 25 项设备测试，101.82 秒内全部通过。五项新增回调场景、连续十次更新及两次失效恢复均通过。来源窗口实际查看并接受两张设置截图及 `CQEPC` 学校目录搜索截图。最终[设备验收结果](../build/academic-sync-evidence/coordinator-api36-v3/结果.md)、逐项状态、日志及三张截图已归档于项目 `build/academic-sync-evidence/coordinator-api36-v3/`；协调侧原始证据保存在 `<local-codex-dir>/emulator-test-coordination/results/EMU-001-v3/`。本轮使用本地模拟教务服务。
 
 ## 7 天、10 天和 30 天实机观察
 
