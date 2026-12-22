@@ -1,4 +1,4 @@
-param(
+﻿param(
     [ValidatePattern('^v\d+\.\d+(?:\.\d+)?$')]
     [string]$ReleaseTag = 'v0.1'
 )
