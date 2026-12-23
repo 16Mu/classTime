@@ -44,8 +44,6 @@ internal object CourseNotificationDomainResolver {
 
     private const val ONE_MINUTE_MILLIS = 60_000L
     private const val ONE_HOUR_MILLIS = 60 * ONE_MINUTE_MILLIS
-    private const val TEST_LIVE_UPCOMING_LEAD_MILLIS = 5 * ONE_MINUTE_MILLIS
-    private const val TEST_LIVE_DURATION_MILLIS = 10 * ONE_MINUTE_MILLIS
 
     val OCCURRENCE_COMPARATOR: Comparator<TimedCourseOccurrence> = compareBy(
         { it.startMillis },
@@ -277,57 +275,6 @@ internal object CourseNotificationDomainResolver {
         return listOf(reminderEvaluation, liveEvaluation)
     }
 
-    fun buildTestContent(
-        course: Course,
-        kind: CourseReminderKind,
-        nowMillis: Long,
-        liveActive: Boolean,
-    ): NotificationContent {
-        val eventId = "test:${course.id}:${kind.name}"
-        if (liveActive) {
-            val startMillis = if (kind == CourseReminderKind.END) {
-                nowMillis - ONE_MINUTE_MILLIS
-            } else {
-                nowMillis + TEST_LIVE_UPCOMING_LEAD_MILLIS
-            }
-            val endMillis = nowMillis + TEST_LIVE_DURATION_MILLIS
-            val isUpcoming = nowMillis < startMillis
-            return NotificationContent(
-                sourceId = CourseNotificationSources.LIVE,
-                eventId = eventId,
-                title = course.courseName,
-                body = formatLiveBody(course, isUpcoming),
-                status = if (isUpcoming) NotificationStatus.UPCOMING else NotificationStatus.ONGOING,
-                startMillis = startMillis,
-                endMillis = endMillis,
-                countdownTargetMillis = if (isUpcoming) startMillis else endMillis,
-                destination = NotificationDestination.CourseDetail(course.id),
-                lifecycle = NotificationLifecycle.ONGOING_LIVE,
-                dedupKey = null,
-            )
-        }
-
-        val endMillis = nowMillis + TEST_LIVE_DURATION_MILLIS
-        val status = when (kind) {
-            CourseReminderKind.START -> NotificationStatus.UPCOMING
-            CourseReminderKind.END -> NotificationStatus.ENDING_SOON
-            CourseReminderKind.NEXT -> NotificationStatus.NEXT_UP
-        }
-        return NotificationContent(
-            sourceId = CourseNotificationSources.REMINDER,
-            eventId = eventId,
-            title = formatOneShotTitle(course, kind),
-            body = formatOneShotBody(course),
-            status = status,
-            startMillis = nowMillis,
-            endMillis = endMillis,
-            countdownTargetMillis = if (kind == CourseReminderKind.END) endMillis else nowMillis,
-            destination = NotificationDestination.CourseDetail(course.id),
-            lifecycle = NotificationLifecycle.ONE_SHOT,
-            dedupKey = null,
-        )
-    }
-
     private fun buildLiveContent(
         item: TimedCourseOccurrence,
         nowMillis: Long,
@@ -349,13 +296,13 @@ internal object CourseNotificationDomainResolver {
         )
     }
 
-    private fun formatOneShotTitle(course: Course, kind: CourseReminderKind): String = when (kind) {
+    internal fun formatOneShotTitle(course: Course, kind: CourseReminderKind): String = when (kind) {
         CourseReminderKind.START -> course.courseName
         CourseReminderKind.NEXT -> "下节课 · ${course.courseName}"
         CourseReminderKind.END -> "即将下课 · ${course.courseName}"
     }
 
-    private fun formatOneShotBody(course: Course): String {
+    internal fun formatOneShotBody(course: Course): String {
         val start = course.startSection
         val tail = start + course.sectionCount - 1
         val sections = if (tail == start) "第${start}节" else "第${start}–${tail}节"
@@ -363,7 +310,7 @@ internal object CourseNotificationDomainResolver {
             .joinToString(" · ")
     }
 
-    private fun formatLiveBody(course: Course, isUpcoming: Boolean): String {
+    internal fun formatLiveBody(course: Course, isUpcoming: Boolean): String {
         val phaseLabel = if (isUpcoming) "距上课" else "上课中 · 距下课"
         return listOfNotNull(course.classroom.takeIf(String::isNotBlank), phaseLabel)
             .joinToString(" · ")

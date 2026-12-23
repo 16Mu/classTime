@@ -69,5 +69,13 @@ class UpdateChannelPolicyTest {
 
         val sameRelease = nextRelease.copy(latestVersionCode = 1)
         assertFalse(sameRelease.needUpdate("0.1.0.261219-z9x8", currentVersionCode = 1))
+
+        val patchRelease = nextRelease.copy(
+            latestVersion = "0.1.01.261223-a1b2",
+            latestVersionCode = 2,
+        )
+        assertTrue(patchRelease.needUpdate("0.1.0.261222-j7ai", currentVersionCode = 1))
+        assertTrue(patchRelease.needUpdate("0.1.0.261222-j7ai", currentVersionCode = 0))
+        assertFalse(patchRelease.needForceUpdate("0.1.0.261222-j7ai", currentVersionCode = 1))
     }
 }

@@ -21,8 +21,7 @@ class AcademicPreviewTest {
         val saved = mutableListOf<TimetableTransferStore.ImportOptions>()
         compose.setContent {
             CourseScheduleTheme {
-                TransferPreviewDialog(draft, true, false, {}, { fail("不应走文件导入") },
-                    target = target, onSaveOptions = { saved.add(it) })
+                TransferPreviewDialog(draft, true, false, {}, { saved.add(it) }, target = target)
             }
         }
         compose.onNodeWithText("覆盖当前课表").performScrollTo().performClick()

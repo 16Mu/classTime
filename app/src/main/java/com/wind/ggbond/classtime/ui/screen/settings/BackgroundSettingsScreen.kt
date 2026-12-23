@@ -68,9 +68,8 @@ private enum class BackgroundSettingsTab(
     val tag: String,
     val icon: ImageVector,
 ) {
-    APPEARANCE("外观", "bg-tab-appearance", Icons.Outlined.Contrast),
+    APPEARANCE("外观与材质", "bg-tab-appearance", Icons.Outlined.AutoAwesome),
     WALLPAPER("壁纸", "bg-tab-wallpaper", Icons.Outlined.Wallpaper),
-    GLASS("玻璃材质", "bg-tab-glass", Icons.Outlined.AutoAwesome),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -224,7 +223,7 @@ fun BackgroundSettingsScreen(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
             )
 
-            // 紧凑 3 分段 Tab 导航条（大幅压缩原 3 屏纵深至单屏内舒适交互）
+            // 紧凑 2 分段 Tab 导航条：外观与玻璃材质合一，壁纸独立分页
             BackgroundSettingsTabBar(
                 activeTab = activeTab,
                 wallpaperCount = library.images.size,
@@ -240,7 +239,7 @@ fun BackgroundSettingsScreen(
                     .padding(horizontal = 16.dp, vertical = 2.dp),
             )
 
-            // 下方独立轻滚动面板：仅展示当前 Tab 紧凑内容（≤ 1 屏）
+            // 下方独立轻滚动面板
             val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             LazyColumn(
                 modifier = Modifier
@@ -268,6 +267,19 @@ fun BackgroundSettingsScreen(
                                 onOpenCourseColors = {
                                     navController.navigate(Screen.CourseColorSettings.route)
                                 },
+                            )
+                        }
+                        item(key = "glass-material-card") {
+                            GlassMaterialControlsCard(
+                                glassPrefs = glassPrefs,
+                                enabled = !busy,
+                                onSelectMaterial = { viewModel.selectGlassMaterial(it) },
+                                onPreviewIntensity = { viewModel.previewGlassIntensity(it) },
+                                onCommitPreview = viewModel::commitGlassPreview,
+                                onApplyToCourseCardsChange = { viewModel.setGlassApplyToCourseCards(it) },
+                                onApplyToDialogsChange = { viewModel.setGlassApplyToDialogs(it) },
+                                onReduceOnLowPowerChange = { viewModel.setGlassReduceOnLowPower(it) },
+                                onReset = { viewModel.resetGlassPreferences() },
                             )
                         }
                     }
@@ -331,22 +343,6 @@ fun BackgroundSettingsScreen(
                             }
                         }
                     }
-
-                    BackgroundSettingsTab.GLASS -> {
-                        item(key = "glass-material-card") {
-                            GlassMaterialControlsCard(
-                                glassPrefs = glassPrefs,
-                                enabled = !busy,
-                                onSelectMaterial = { viewModel.selectGlassMaterial(it) },
-                                onPreviewIntensity = { viewModel.previewGlassIntensity(it) },
-                                onCommitPreview = viewModel::commitGlassPreview,
-                                onApplyToCourseCardsChange = { viewModel.setGlassApplyToCourseCards(it) },
-                                onApplyToDialogsChange = { viewModel.setGlassApplyToDialogs(it) },
-                                onReduceOnLowPowerChange = { viewModel.setGlassReduceOnLowPower(it) },
-                                onReset = { viewModel.resetGlassPreferences() },
-                            )
-                        }
-                    }
                 }
             }
         }
@@ -386,8 +382,7 @@ private fun BackgroundSettingsTabBar(
                 )
                 val badgeText = when (tab) {
                     BackgroundSettingsTab.WALLPAPER -> if (wallpaperCount > 0) " $wallpaperCount" else ""
-                    BackgroundSettingsTab.GLASS -> if (glassActive) " · 开" else ""
-                    BackgroundSettingsTab.APPEARANCE -> ""
+                    BackgroundSettingsTab.APPEARANCE -> if (glassActive) " · 玻璃开" else ""
                 }
                 Row(
                     modifier = Modifier

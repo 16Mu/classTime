@@ -67,6 +67,10 @@ class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setHeadsUpNotificationEnabled(enabled: Boolean) = setBool(K.HEADS_UP_NOTIFICATION_ENABLED_KEY, enabled)
     override fun observeHeadsUpNotificationEnabled(): Flow<Boolean> = observeBool(K.HEADS_UP_NOTIFICATION_ENABLED_KEY, true)
 
+    override suspend fun isLiveNotificationEnabled(): Boolean = getBool(K.LIVE_NOTIFICATION_ENABLED_KEY, true)
+    override suspend fun setLiveNotificationEnabled(enabled: Boolean) = setBool(K.LIVE_NOTIFICATION_ENABLED_KEY, enabled)
+    override fun observeLiveNotificationEnabled(): Flow<Boolean> = observeBool(K.LIVE_NOTIFICATION_ENABLED_KEY, true)
+
     override suspend fun getCourseNotificationPolicy(): CourseNotificationPolicy =
         ds.data.first().toCourseNotificationPolicy()
 
@@ -79,7 +83,8 @@ class SettingsRepositoryImpl @Inject constructor(
         CourseNotificationPolicy(
             enabled = this[K.REMINDER_ENABLED_KEY] ?: false,
             leadMinutes = (this[K.DEFAULT_REMINDER_MINUTES_KEY] ?: CourseNotificationPolicy.DEFAULT_LEAD_MINUTES).coerceAtLeast(0),
-            headsUpEnabled = this[K.HEADS_UP_NOTIFICATION_ENABLED_KEY] ?: true
+            headsUpEnabled = this[K.HEADS_UP_NOTIFICATION_ENABLED_KEY] ?: true,
+            liveEnabled = this[K.LIVE_NOTIFICATION_ENABLED_KEY] ?: true,
         )
 
     // ==================== 显示模式 ====================

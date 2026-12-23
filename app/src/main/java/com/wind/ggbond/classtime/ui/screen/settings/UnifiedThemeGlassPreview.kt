@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -56,6 +57,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -63,6 +65,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -72,6 +75,7 @@ import com.wind.ggbond.classtime.ui.components.rememberAppHapticFeedback
 import com.wind.ggbond.classtime.ui.theme.BackgroundScheme
 import com.wind.ggbond.classtime.ui.theme.LocalAppDarkTheme
 import com.wind.ggbond.classtime.ui.theme.WallpaperLayer
+import com.wind.ggbond.classtime.ui.theme.contentColorForBackground
 import com.wind.ggbond.classtime.ui.theme.glass.GlassCardSpec
 import com.wind.ggbond.classtime.ui.theme.glass.GlassLiveParamsState
 import com.wind.ggbond.classtime.ui.theme.glass.GlassMaterial
@@ -87,12 +91,14 @@ import com.wind.ggbond.classtime.ui.theme.glass.rememberGlassBackdropHost
 import kotlin.math.roundToInt
 
 private val UnifiedPreviewCapsuleShape = Capsule()
+private val PreviewTopBarHeight = 32.dp
+private val PreviewBottomBarHeight = 44.dp
+private val PreviewBottomBarMargin = 8.dp
 
 /**
  * 顶部固定的合一实时预览台：
- * - 将原「玻璃材质预览台」与「壁纸效果预览框」合二为一，消除相距 >900dp 反复回滚对照的割裂体验；
- * - **所见即所得**：当壁纸开启时底层直接渲染真实 `WallpaperLayer(livePreview = true)`（受实时模糊与深/浅可见度驱动），
- *   彻底移除旧版覆盖 75% 面积的未压暗假彩块，真实呈现深/浅色模式下顶栏、课程卡片、可拖动浮层与底部导航栏的联动观感；
+ * - 玻璃开启时，将底层壁纸/主题背景与按真实课表比例排布的微缩课程卡片共同纳入采集源，
+ *   使可拖动玻璃胶囊、迷你弹窗和悬浮底栏能够真实透出并折射下方的课程卡片；
  * - 玻璃关闭（`GlassMaterial.NONE`）时干净透出真实壁纸/主题背景（兼容壁纸模糊度像素采样测试）。
  */
 @Composable
@@ -113,7 +119,7 @@ internal fun UnifiedThemeGlassPreview(
     var compactPreview by rememberSaveable { mutableStateOf(false) }
     var showMiniDialogPreview by rememberSaveable { mutableStateOf(false) }
     val previewHeight by animateDpAsState(
-        targetValue = if (compactPreview) 144.dp else 224.dp,
+        targetValue = if (compactPreview) 152.dp else 248.dp,
         animationSpec = tween(durationMillis = 200),
         label = "unifiedPreviewHeight",
     )
@@ -126,26 +132,37 @@ internal fun UnifiedThemeGlassPreview(
         }
     }
 
-    val initialPillOffsetYPx = remember(density) { with(density) { 16.dp.toPx() } }
     var dragOffsetX by remember { mutableFloatStateOf(0f) }
-    var dragOffsetY by remember { mutableFloatStateOf(initialPillOffsetYPx) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
     var previewSize by remember { mutableStateOf(IntSize.Zero) }
     var pillSize by remember { mutableStateOf(IntSize.Zero) }
 
-    LaunchedEffect(previewSize, pillSize, density) {
-        if (previewSize.width > 0 && previewSize.height > 0 && pillSize.width > 0 && pillSize.height > 0) {
-            val edgePaddingPx = with(density) { 10.dp.toPx() }
-            val maxAbsX = ((previewSize.width - pillSize.width) * 0.5f - edgePaddingPx).coerceAtLeast(0f)
-            val maxAbsY = ((previewSize.height - pillSize.height) * 0.5f - edgePaddingPx).coerceAtLeast(0f)
-            dragOffsetX = dragOffsetX.coerceIn(-maxAbsX, maxAbsX)
-            dragOffsetY = dragOffsetY.coerceIn(-maxAbsY, maxAbsY)
+    fun clampDragOffsets(x: Float, y: Float): Pair<Float, Float> {
+        if (previewSize.width <= 0 || previewSize.height <= 0 || pillSize.width <= 0 || pillSize.height <= 0) {
+            return x to y
         }
+        val edgePaddingPx = with(density) { 8.dp.toPx() }
+        val topClearancePx = with(density) { (PreviewTopBarHeight + 6.dp).toPx() }
+        val bottomClearancePx = with(density) { (PreviewBottomBarHeight + PreviewBottomBarMargin + 6.dp).toPx() }
+        val maxAbsX = ((previewSize.width - pillSize.width) * 0.5f - edgePaddingPx).coerceAtLeast(0f)
+        val centerY = previewSize.height * 0.5f
+        val halfPillH = pillSize.height * 0.5f
+        val minY = (topClearancePx + halfPillH - centerY)
+        val maxY = (previewSize.height - bottomClearancePx - halfPillH - centerY)
+        val clampedY = if (minY <= maxY) y.coerceIn(minY, maxY) else (minY + maxY) * 0.5f
+        return x.coerceIn(-maxAbsX, maxAbsX) to clampedY
+    }
+
+    LaunchedEffect(previewSize, pillSize, density) {
+        val (clampedX, clampedY) = clampDragOffsets(dragOffsetX, dragOffsetY)
+        dragOffsetX = clampedX
+        dragOffsetY = clampedY
     }
 
     val pillHeadline = when (glassPrefs.material) {
-        GlassMaterial.FROSTED -> "毛玻璃 · 柔焦通透"
-        GlassMaterial.MATTE -> "磨砂玻璃 · 微粒哑光"
-        GlassMaterial.LIQUID -> "液态玻璃 · 光学折射"
+        GlassMaterial.FROSTED -> "毛玻璃 · 拖动预览"
+        GlassMaterial.MATTE -> "磨砂玻璃 · 拖动预览"
+        GlassMaterial.LIQUID -> "液态玻璃 · 拖动预览"
         GlassMaterial.NONE -> if (isDark) "深色主题" else "浅色主题"
     }
 
@@ -170,22 +187,40 @@ internal fun UnifiedThemeGlassPreview(
                 .onSizeChanged { previewSize = it }
                 .testTag(if (isGlassActive) "glass-live-preview" else "unified-theme-preview"),
         ) {
-            // [Z=0] 真实底层背景采集源：有壁纸时直接渲染实时 WallpaperLayer；无壁纸时渲染真实主题背景
+            // [Z=0] 玻璃采样源：包含真实底层背景 + 微缩课表网格与课程卡片（仅玻璃开启时叠加卡片，
+            // 确保拖动胶囊、弹窗和底栏能真实透出并折射下方课程卡片，同时保持关闭态壁纸采样纯净）
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .testTag("appearance-wallpaper-preview")
-                    .clearAndSetSemantics {}
                     .glassStaticBackgroundSource(previewHost, glassPrefs.material),
             ) {
-                if (visibleWallpaper != null) {
-                    WallpaperLayer(visibleWallpaper, livePreview = true)
-                } else {
-                    ThemeBackgroundBackdrop(isDark = isDark, isGlassActive = isGlassActive)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("appearance-wallpaper-preview")
+                        .clearAndSetSemantics {},
+                ) {
+                    if (visibleWallpaper != null) {
+                        WallpaperLayer(visibleWallpaper, livePreview = true)
+                    } else {
+                        ThemeBackgroundBackdrop(isDark = isDark, isGlassActive = isGlassActive)
+                    }
+                }
+
+                if (isGlassActive) {
+                    MiniTimetableGridLayer(
+                        glassPrefs = glassPrefs,
+                        compactPreview = compactPreview,
+                        isDark = isDark,
+                        hasWallpaper = hasWallpaper,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(top = PreviewTopBarHeight),
+                    )
                 }
             }
 
-            // [Z=1] 玻璃开启时：真实渲染「迷你顶栏 + 微缩课程卡片 + 可拖动玻璃胶囊 + 迷你底部导航栏」
+            // [Z=1] 玻璃开启时：真实渲染「迷你顶栏 + 可拖动玻璃胶囊 + 迷你弹窗 + 悬浮胶囊底栏」
             if (isGlassActive) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     // 顶部真实 TOP_APP_BAR 玻璃条
@@ -193,7 +228,7 @@ internal fun UnifiedThemeGlassPreview(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
                             .fillMaxWidth()
-                            .height(30.dp)
+                            .height(PreviewTopBarHeight)
                             .glassChromeSurface(
                                 role = GlassSurfaceRole.TOP_APP_BAR,
                                 shape = RectangleShape,
@@ -209,7 +244,7 @@ internal fun UnifiedThemeGlassPreview(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = "第 8 周 · 实时效果",
+                            text = "第 8 周 · 实时预览",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = colors.onSurface,
@@ -238,45 +273,7 @@ internal fun UnifiedThemeGlassPreview(
                         }
                     }
 
-                    // 轻量课程卡片样本（分列在顶栏下方左右两侧，与居中下方可拖动胶囊清爽错位，零文字遮挡）
-                    AnimatedVisibility(
-                        visible = glassPrefs.applyToCourseCards && !compactPreview && !showMiniDialogPreview,
-                        enter = fadeIn(tween(150)),
-                        exit = fadeOut(tween(120)),
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .fillMaxWidth()
-                            .padding(top = 38.dp, start = 12.dp, end = 12.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            MiniCourseCardSample(
-                                title = "高等数学",
-                                subtitle = "教A-203",
-                                color = colors.primary,
-                                contentColor = colors.onPrimary,
-                                material = glassPrefs.material,
-                                intensity = glassPrefs.intensity,
-                                isDark = isDark,
-                                isWallpaperEnabled = hasWallpaper,
-                                modifier = Modifier.testTag("glass-preview-course-card"),
-                            )
-                            MiniCourseCardSample(
-                                title = "程序设计",
-                                subtitle = "机房C305",
-                                color = colors.tertiary,
-                                contentColor = colors.onTertiary,
-                                material = glassPrefs.material,
-                                intensity = glassPrefs.intensity,
-                                isDark = isDark,
-                                isWallpaperEnabled = hasWallpaper,
-                            )
-                        }
-                    }
-
-                    // 中央可拖动玻璃胶囊（保留 testTag("glass-preview-pill")）
+                    // 中央可拖动玻璃胶囊（悬停于微缩课表上方，拖动可观察课程卡片实时透色与折射）
                     if (!showMiniDialogPreview) {
                         Box(
                             modifier = Modifier
@@ -284,17 +281,16 @@ internal fun UnifiedThemeGlassPreview(
                                 .offset { IntOffset(dragOffsetX.roundToInt(), dragOffsetY.roundToInt()) }
                                 .onSizeChanged { pillSize = it }
                                 .pointerInput(Unit) {
-                                    val edgePaddingPx = 10.dp.toPx()
                                     detectDragGestures(
                                         onDragStart = { haptic.tick() },
                                         onDrag = { change, dragAmount ->
                                             change.consume()
-                                            val maxAbsX = ((previewSize.width - pillSize.width) * 0.5f - edgePaddingPx)
-                                                .coerceAtLeast(0f)
-                                            val maxAbsY = ((previewSize.height - pillSize.height) * 0.5f - edgePaddingPx)
-                                                .coerceAtLeast(0f)
-                                            dragOffsetX = (dragOffsetX + dragAmount.x).coerceIn(-maxAbsX, maxAbsX)
-                                            dragOffsetY = (dragOffsetY + dragAmount.y).coerceIn(-maxAbsY, maxAbsY)
+                                            val (nextX, nextY) = clampDragOffsets(
+                                                dragOffsetX + dragAmount.x,
+                                                dragOffsetY + dragAmount.y,
+                                            )
+                                            dragOffsetX = nextX
+                                            dragOffsetY = nextY
                                         },
                                     )
                                 }
@@ -317,7 +313,7 @@ internal fun UnifiedThemeGlassPreview(
                                 Icon(
                                     imageVector = Icons.Outlined.OpenWith,
                                     contentDescription = null,
-                                    modifier = Modifier.size(14.dp),
+                                    modifier = Modifier.size(13.dp),
                                     tint = colors.onSurface,
                                 )
                                 Text(
@@ -338,11 +334,11 @@ internal fun UnifiedThemeGlassPreview(
                         exit = fadeOut(tween(120)),
                         modifier = Modifier
                             .align(Alignment.Center)
-                            .padding(top = 18.dp, bottom = 36.dp),
+                            .padding(top = PreviewTopBarHeight - 8.dp, bottom = PreviewBottomBarHeight),
                     ) {
                         Box(
                             modifier = Modifier
-                                .widthIn(min = 196.dp, max = 236.dp)
+                                .widthIn(min = 200.dp, max = 244.dp)
                                 .glassChromeSurface(
                                     role = GlassSurfaceRole.DIALOG_PANEL,
                                     shape = RoundedCornerShape(16.dp),
@@ -386,13 +382,13 @@ internal fun UnifiedThemeGlassPreview(
                         }
                     }
 
-                    // 底部真实 BOTTOM_NAV_BAR 悬浮胶囊预览条
-                    Row(
+                    // 底部真实 BOTTOM_NAV_BAR 悬浮胶囊预览条（按真机底栏比例呈现垂直图标+文字与选中胶囊）
+                    Box(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(horizontal = 24.dp, vertical = 8.dp)
+                            .padding(horizontal = 20.dp, vertical = PreviewBottomBarMargin)
                             .fillMaxWidth()
-                            .height(34.dp)
+                            .height(PreviewBottomBarHeight)
                             .glassChromeSurface(
                                 role = GlassSurfaceRole.BOTTOM_NAV_BAR,
                                 shape = UnifiedPreviewCapsuleShape,
@@ -402,13 +398,49 @@ internal fun UnifiedThemeGlassPreview(
                                 useDynamicContent = false,
                                 symmetricLens = true,
                             )
-                            .padding(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.SpaceAround,
-                        verticalAlignment = Alignment.CenterVertically,
+                            .padding(3.dp),
                     ) {
-                        MiniNavTabPreview(Icons.Outlined.CalendarMonth, "课表", selected = true)
-                        MiniNavTabPreview(Icons.Outlined.Construction, "工具", selected = false)
-                        MiniNavTabPreview(Icons.Outlined.Person, "我的", selected = false)
+                        val activePillColor = when (glassPrefs.material) {
+                            GlassMaterial.LIQUID -> if (isDark) {
+                                colors.primary.copy(alpha = 0.28f)
+                            } else {
+                                Color.White.copy(alpha = 0.56f)
+                            }
+                            else -> if (isDark) {
+                                colors.primaryContainer.copy(alpha = 0.44f)
+                            } else {
+                                colors.primaryContainer.copy(alpha = 0.74f)
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            MiniNavTabPreview(
+                                icon = Icons.Outlined.CalendarMonth,
+                                label = "课表",
+                                selected = true,
+                                isLiquid = glassPrefs.material == GlassMaterial.LIQUID,
+                                activePillColor = activePillColor,
+                                modifier = Modifier.weight(1f),
+                            )
+                            MiniNavTabPreview(
+                                icon = Icons.Outlined.Construction,
+                                label = "工具",
+                                selected = false,
+                                isLiquid = glassPrefs.material == GlassMaterial.LIQUID,
+                                activePillColor = Color.Transparent,
+                                modifier = Modifier.weight(1f),
+                            )
+                            MiniNavTabPreview(
+                                icon = Icons.Outlined.Person,
+                                label = "我的",
+                                selected = false,
+                                isLiquid = glassPrefs.material == GlassMaterial.LIQUID,
+                                activePillColor = Color.Transparent,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
                 }
             } else {
@@ -442,6 +474,274 @@ internal fun UnifiedThemeGlassPreview(
                             haptic.tick()
                             compactPreview = !compactPreview
                         },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 按真实周课表比例排布的微缩课程网格层：
+ * - 5 列竖向课程卡片 + 左侧节次刻度列，卡片纵向跨节并自然延伸至悬浮底栏后方；
+ * - 无论「应用于课表卡片」开关开或关均展示课程卡片（开：轻量玻璃质感；关：实色圆角卡片），
+ *   既便于实时对比开关效果，也让可拖动胶囊随时能透出下方课程卡片。
+ */
+@Composable
+private fun MiniTimetableGridLayer(
+    glassPrefs: GlassPreferences,
+    compactPreview: Boolean,
+    isDark: Boolean,
+    hasWallpaper: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val gridLineColor = if (hasWallpaper) {
+        Color.Transparent
+    } else if (isDark) {
+        Color.White.copy(alpha = 0.08f)
+    } else {
+        colors.outlineVariant.copy(alpha = 0.34f)
+    }
+    val axisColor = if (isDark) Color.White.copy(alpha = 0.48f) else colors.onSurfaceVariant.copy(alpha = 0.65f)
+    val cardPalette = remember(colors, isDark) {
+        listOf(
+            lerp(colors.primary, Color(0xFF4A90E2), 0.25f),
+            lerp(colors.tertiary, Color(0xFFE87354), 0.35f),
+            lerp(colors.secondary, Color(0xFF3FA87B), 0.45f),
+            Color(0xFF6C63D6),
+            Color(0xFFD98A36),
+            Color(0xFFC85A8A),
+        )
+    }
+    val cardAlpha = if (hasWallpaper) 0.88f else 0.94f
+
+    Column(
+        modifier = modifier
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+    ) {
+        // 星期表头行
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Spacer(modifier = Modifier.width(14.dp))
+            listOf("一", "二", "三", "四", "五").forEachIndexed { idx, day ->
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = day,
+                        fontSize = 8.sp,
+                        lineHeight = 10.sp,
+                        fontWeight = if (idx == 2) FontWeight.Bold else FontWeight.Medium,
+                        color = if (idx == 2) colors.primary else axisColor,
+                    )
+                }
+            }
+        }
+
+        // 微缩课表主体：左侧节次栏 + 5 列真实竖向课程卡片
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            // 左侧节次数字列
+            Column(
+                modifier = Modifier
+                    .width(14.dp)
+                    .fillMaxHeight(),
+                verticalArrangement = Arrangement.SpaceBetween,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                val sectionCount = if (compactPreview) 3 else 6
+                for (sec in 1..sectionCount) {
+                    Text(
+                        text = sec.toString(),
+                        fontSize = 8.sp,
+                        lineHeight = 9.sp,
+                        color = axisColor,
+                    )
+                }
+            }
+
+            // 周一至周五 5 列错落竖向课程块
+            val colModifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .drawBehind {
+                    if (gridLineColor.alpha > 0f) {
+                        drawLine(
+                            color = gridLineColor,
+                            start = Offset(0f, 0f),
+                            end = Offset(0f, size.height),
+                            strokeWidth = 0.5.dp.toPx(),
+                        )
+                    }
+                }
+
+            // 周一
+            Column(
+                modifier = colModifier,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                MiniCourseCardSample(
+                    title = "高等数学",
+                    subtitle = "教A-203",
+                    color = cardPalette[0].copy(alpha = cardAlpha),
+                    applyGlass = glassPrefs.applyToCourseCards,
+                    material = glassPrefs.material,
+                    intensity = glassPrefs.intensity,
+                    isDark = isDark,
+                    isWallpaperEnabled = hasWallpaper,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(if (compactPreview) 1f else 1.25f)
+                        .testTag("glass-preview-course-card"),
+                )
+                if (!compactPreview) {
+                    Spacer(modifier = Modifier.weight(0.35f))
+                    MiniCourseCardSample(
+                        title = "大学英语",
+                        subtitle = "语音302",
+                        color = cardPalette[5].copy(alpha = cardAlpha),
+                        applyGlass = glassPrefs.applyToCourseCards,
+                        material = glassPrefs.material,
+                        intensity = glassPrefs.intensity,
+                        isDark = isDark,
+                        isWallpaperEnabled = hasWallpaper,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1.1f),
+                    )
+                }
+            }
+
+            // 周二
+            Column(
+                modifier = colModifier,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (!compactPreview) {
+                    Spacer(modifier = Modifier.weight(0.55f))
+                }
+                MiniCourseCardSample(
+                    title = "数据结构",
+                    subtitle = "信科204",
+                    color = cardPalette[1].copy(alpha = cardAlpha),
+                    applyGlass = glassPrefs.applyToCourseCards,
+                    material = glassPrefs.material,
+                    intensity = glassPrefs.intensity,
+                    isDark = isDark,
+                    isWallpaperEnabled = hasWallpaper,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(if (compactPreview) 1f else 1.35f),
+                )
+                if (!compactPreview) {
+                    Spacer(modifier = Modifier.weight(0.8f))
+                }
+            }
+
+            // 周三（正中央，拖动胶囊默认悬停上方直接透出）
+            Column(
+                modifier = colModifier,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                MiniCourseCardSample(
+                    title = "计算机图形",
+                    subtitle = "实验502",
+                    color = cardPalette[3].copy(alpha = cardAlpha),
+                    applyGlass = glassPrefs.applyToCourseCards,
+                    material = glassPrefs.material,
+                    intensity = glassPrefs.intensity,
+                    isDark = isDark,
+                    isWallpaperEnabled = hasWallpaper,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(if (compactPreview) 1f else 1.55f),
+                )
+                if (!compactPreview) {
+                    MiniCourseCardSample(
+                        title = "交互设计",
+                        subtitle = "艺术202",
+                        color = cardPalette[2].copy(alpha = cardAlpha),
+                        applyGlass = glassPrefs.applyToCourseCards,
+                        material = glassPrefs.material,
+                        intensity = glassPrefs.intensity,
+                        isDark = isDark,
+                        isWallpaperEnabled = hasWallpaper,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1.15f),
+                    )
+                }
+            }
+
+            // 周四
+            Column(
+                modifier = colModifier,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (!compactPreview) {
+                    Spacer(modifier = Modifier.weight(0.35f))
+                }
+                MiniCourseCardSample(
+                    title = "操作系统",
+                    subtitle = "教B-108",
+                    color = cardPalette[2].copy(alpha = cardAlpha),
+                    applyGlass = glassPrefs.applyToCourseCards,
+                    material = glassPrefs.material,
+                    intensity = glassPrefs.intensity,
+                    isDark = isDark,
+                    isWallpaperEnabled = hasWallpaper,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(if (compactPreview) 1f else 1.25f),
+                )
+                if (!compactPreview) {
+                    Spacer(modifier = Modifier.weight(1.1f))
+                }
+            }
+
+            // 周五
+            Column(
+                modifier = colModifier,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                MiniCourseCardSample(
+                    title = "程序设计",
+                    subtitle = "机房C305",
+                    color = cardPalette[4].copy(alpha = cardAlpha),
+                    applyGlass = glassPrefs.applyToCourseCards,
+                    material = glassPrefs.material,
+                    intensity = glassPrefs.intensity,
+                    isDark = isDark,
+                    isWallpaperEnabled = hasWallpaper,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(if (compactPreview) 1f else 1.2f),
+                )
+                if (!compactPreview) {
+                    Spacer(modifier = Modifier.weight(0.35f))
+                    MiniCourseCardSample(
+                        title = "物理实验",
+                        subtitle = "理学401",
+                        color = cardPalette[1].copy(alpha = cardAlpha),
+                        applyGlass = glassPrefs.applyToCourseCards,
+                        material = glassPrefs.material,
+                        intensity = glassPrefs.intensity,
+                        isDark = isDark,
+                        isWallpaperEnabled = hasWallpaper,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1.15f),
                     )
                 }
             }
@@ -513,43 +813,49 @@ private fun MiniCourseCardSample(
     title: String,
     subtitle: String,
     color: Color,
-    contentColor: Color,
+    applyGlass: Boolean,
     material: GlassMaterial,
     intensity: Float,
     isDark: Boolean,
     isWallpaperEnabled: Boolean,
     modifier: Modifier = Modifier,
+    cornerRadius: Dp = 8.dp,
 ) {
+    val contentColor = remember(color) { contentColorForBackground(color.copy(alpha = 1f)) }
+    val cardModifier = if (applyGlass) {
+        modifier.lightweightGlassCard(
+            GlassCardSpec(
+                material = material,
+                intensity = intensity,
+                baseColor = color,
+                cornerRadius = cornerRadius,
+                isDark = isDark,
+                isWallpaperEnabled = isWallpaperEnabled,
+            ),
+        )
+    } else {
+        modifier.background(color, RoundedCornerShape(cornerRadius))
+    }
+
     Box(
-        modifier = modifier
-            .widthIn(min = 78.dp, max = 104.dp)
-            .lightweightGlassCard(
-                GlassCardSpec(
-                    material = material,
-                    intensity = intensity,
-                    baseColor = color,
-                    cornerRadius = 9.dp,
-                    isDark = isDark,
-                    isWallpaperEnabled = isWallpaperEnabled,
-                ),
-            )
-            .padding(horizontal = 8.dp, vertical = 5.dp),
+        modifier = cardModifier.padding(horizontal = 5.dp, vertical = 4.dp),
+        contentAlignment = Alignment.TopStart,
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = title,
-                fontSize = 10.sp,
-                lineHeight = 12.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontSize = 8.5.sp,
+                lineHeight = 10.sp,
+                fontWeight = FontWeight.Bold,
                 color = contentColor,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = subtitle,
-                fontSize = 9.sp,
-                lineHeight = 11.sp,
-                color = contentColor.copy(alpha = 0.84f),
+                fontSize = 7.5.sp,
+                lineHeight = 9.sp,
+                color = contentColor.copy(alpha = 0.86f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -562,26 +868,49 @@ private fun MiniNavTabPreview(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     selected: Boolean,
+    isLiquid: Boolean,
+    activePillColor: Color,
+    modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    val tint = if (selected) colors.primary else colors.onSurface.copy(alpha = 0.68f)
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    val isDark = LocalAppDarkTheme.current
+    val tint = if (selected) {
+        if (isLiquid) colors.primary else colors.onPrimaryContainer
+    } else {
+        if (isDark) colors.onSurface.copy(alpha = 0.72f) else colors.onSurfaceVariant
+    }
+    Box(
+        modifier = modifier
+            .fillMaxHeight()
+            .then(
+                if (selected) {
+                    Modifier.background(activePillColor, UnifiedPreviewCapsuleShape)
+                } else {
+                    Modifier
+                },
+            ),
+        contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(14.dp),
-        )
-        Text(
-            text = label,
-            fontSize = 10.sp,
-            lineHeight = 12.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = tint,
-        )
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(15.dp),
+            )
+            Spacer(modifier = Modifier.height(1.dp))
+            Text(
+                text = label,
+                fontSize = 9.sp,
+                lineHeight = 10.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                color = tint,
+                maxLines = 1,
+            )
+        }
     }
 }
 

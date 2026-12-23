@@ -9,11 +9,19 @@ import android.service.notification.StatusBarNotification
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
 import androidx.navigation.compose.rememberNavController
 import androidx.test.filters.SdkSuppress
@@ -21,8 +29,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.google.gson.Gson
 import com.wind.ggbond.classtime.data.local.entity.Course
 import com.wind.ggbond.classtime.data.local.entity.Schedule
-import com.wind.ggbond.classtime.data.repository.CourseRepository
-import com.wind.ggbond.classtime.data.repository.ScheduleRepository
 import com.wind.ggbond.classtime.data.repository.SettingsRepositoryImpl
 import com.wind.ggbond.classtime.di.DebugReminderAccess
 import com.wind.ggbond.classtime.domain.notification.CourseNotificationPolicy
@@ -64,12 +70,14 @@ class CourseLiveReminderTest {
     private var previousReminder = false
     private var previousLeadMinutes = CourseNotificationPolicy.DEFAULT_LEAD_MINUTES
     private var previousHeadsUp = false
+    private var previousLiveEnabled = true
 
     @Before fun 准备独立验收课表() = runBlocking {
         previousSchedule = db.scheduleDao().getCurrentSchedule()
         previousReminder = settings.isReminderEnabled()
         previousLeadMinutes = settings.getDefaultReminderMinutes()
         previousHeadsUp = settings.isHeadsUpNotificationEnabled()
+        previousLiveEnabled = settings.isLiveNotificationEnabled()
         shell("pm grant ${context.packageName} android.permission.POST_NOTIFICATIONS")
         shell("appops set ${context.packageName} POST_PROMOTED_NOTIFICATIONS allow")
         assertTrue("设备必须允许实时通知以验证实际发送", CourseReminderNotifications.canPromote(context))
@@ -77,6 +85,7 @@ class CourseLiveReminderTest {
         scheduler.cancelAllReminders()
         settings.setDefaultReminderMinutes(CourseNotificationPolicy.DEFAULT_LEAD_MINUTES)
         settings.setHeadsUpNotificationEnabled(true)
+        settings.setLiveNotificationEnabled(true)
         settings.setReminderEnabled(true)
         scheduler.clearDismissedLive()
         clearCourseNotifications()
@@ -91,6 +100,7 @@ class CourseLiveReminderTest {
         fixture = null
         previousSchedule?.let { db.scheduleDao().switchCurrentSchedule(it.id) }
         settings.setHeadsUpNotificationEnabled(previousHeadsUp)
+        settings.setLiveNotificationEnabled(previousLiveEnabled)
         settings.setDefaultReminderMinutes(previousLeadMinutes)
         settings.setReminderEnabled(previousReminder)
         clearCourseNotifications()
@@ -200,6 +210,65 @@ class CourseLiveReminderTest {
         await("关闭总开关立即移除实时通知") { !viewModel.reminderEnabled.value && courseNotifications().isEmpty() }
         compose.onNodeWithContentDescription("课程提醒总开关").performClick()
         await("重新开启总开关自动恢复当前课程") { viewModel.reminderEnabled.value && liveNotifications().size == 1 }
+
+        // 验证 Android 16 支持设备上「实时通知」开关可见且可独立切换
+        compose.onNodeWithText("实时通知").assertIsDisplayed()
+        compose.onNodeWithContentDescription("实时通知").performClick()
+        await("关闭实时通知开关后回落至普通通知") {
+            !viewModel.liveNotificationEnabled.value && liveNotifications().isEmpty()
+        }
+        compose.onNodeWithContentDescription("实时通知").performClick()
+        await("重新开启实时通知开关后恢复实时通知") {
+            viewModel.liveNotificationEnabled.value && liveNotifications().size == 1
+        }
+        screenshot("live-switch-visible.png")
+    }
+
+    @Test fun 仅数字滚动且分钟固定在右侧并可取消或保存两端值() = runBlocking {
+        val viewModel = showSettings()
+        compose.onNodeWithText("提前提醒时间").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("确定").assertIsDisplayed()
+        val unit = compose.onNodeWithText("分钟", useUnmergedTree = true)
+        val fixedBounds = unit.assertIsDisplayed().getUnclippedBoundsInRoot()
+        fun assertFixedUnit(value: Int) {
+            val digits = compose.onNodeWithText(value.toString()).assertIsSelected().getUnclippedBoundsInRoot()
+            val text = compose.onNodeWithText(value.toString(), useUnmergedTree = true).getUnclippedBoundsInRoot()
+            assertTrue("数字与单位不应重叠", text.right < fixedBounds.left)
+            assertTrue("单位应位于选中行", fixedBounds.top >= digits.top && fixedBounds.bottom <= digits.bottom)
+            assertEquals(fixedBounds, unit.getUnclippedBoundsInRoot())
+        }
+        assertFixedUnit(CourseNotificationPolicy.DEFAULT_LEAD_MINUTES)
+        compose.onNodeWithContentDescription("减少 1 分钟").assertDoesNotExist()
+        compose.onNodeWithContentDescription("增加 1 分钟").assertDoesNotExist()
+        screenshot("lead-minutes-wheel.png")
+        val wheel = compose.onNodeWithTag("reminder-minutes-wheel")
+        wheel.performTouchInput { swipeUp() }
+        compose.waitForIdle()
+        compose.onNode(hasText(CourseNotificationPolicy.DEFAULT_LEAD_MINUTES.toString()) and isSelected()).assertDoesNotExist()
+        wheel.performScrollToIndex(0)
+        assertFixedUnit(5)
+        compose.onNodeWithText("取消").performClick()
+        assertEquals(CourseNotificationPolicy.DEFAULT_LEAD_MINUTES, settings.getDefaultReminderMinutes())
+        compose.onNodeWithText("提前提醒时间").performClick()
+        repeat(3) { step ->
+            val target = CourseNotificationPolicy.DEFAULT_LEAD_MINUTES + step + 1
+            compose.onNodeWithText(target.toString()).performClick()
+            assertFixedUnit(target)
+        }
+        screenshot("lead-minutes-wheel-tapped.png")
+        compose.onNodeWithText("确定").performClick()
+        compose.waitUntil(10_000) { viewModel.defaultReminderMinutes.value == CourseNotificationPolicy.DEFAULT_LEAD_MINUTES + 3 }
+        assertEquals(CourseNotificationPolicy.DEFAULT_LEAD_MINUTES + 3, settings.getDefaultReminderMinutes())
+        for ((index, minutes) in listOf(55 to 60, 0 to 5)) {
+            compose.onNodeWithText("提前提醒时间").performClick()
+            wheel.performScrollToIndex(index)
+            assertFixedUnit(minutes)
+            screenshot("lead-minutes-wheel-$minutes.png")
+            compose.onNodeWithText("确定").performClick()
+            compose.waitUntil(10_000) { viewModel.defaultReminderMinutes.value == minutes }
+            assertEquals(minutes, settings.getDefaultReminderMinutes())
+        }
     }
 
     @Test fun 通知栏实际显示课程名称地点和剩余时间() = runBlocking {
@@ -434,8 +503,6 @@ class CourseLiveReminderTest {
         compose.runOnIdle {
             viewModel = ReminderSettingsViewModel(
                 context,
-                CourseRepository(context, db.courseDao()),
-                ScheduleRepository(db.scheduleDao()),
                 settings,
                 scheduler,
             )

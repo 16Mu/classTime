@@ -1,6 +1,7 @@
 ﻿param(
     [ValidatePattern('^v\d+\.\d+(?:\.\d+)?$')]
-    [string]$ReleaseTag = 'v0.1.0'
+    [string]$ReleaseTag = 'v0.1.01',
+    [string]$UpdateLogFile = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -31,7 +32,11 @@ try {
     }
 
     # VSM Windows 版本目录是指向 Gradle bin 的联接，直接调用目标文件可正确解析 APP_HOME。
-    & $gradleLauncher --no-configuration-cache packageClasstimeRelease "-PreleaseTag=$ReleaseTag"
+    $gradleArgs = @('--no-configuration-cache', 'packageClasstimeRelease', "-PreleaseTag=$ReleaseTag")
+    if (-not [string]::IsNullOrWhiteSpace($UpdateLogFile)) {
+        $gradleArgs += "-PreleaseUpdateLogFile=$UpdateLogFile"
+    }
+    & $gradleLauncher @gradleArgs
     if ($LASTEXITCODE -ne 0) {
         throw "打包失败，Gradle 退出代码：$LASTEXITCODE"
     }

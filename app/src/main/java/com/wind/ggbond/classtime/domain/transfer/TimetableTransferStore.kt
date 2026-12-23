@@ -12,6 +12,7 @@ import com.wind.ggbond.classtime.service.shiguang.ShiguangCourseMatcher
 import com.wind.ggbond.classtime.widget.WidgetRefreshHelper
 import android.content.Context
 import com.wind.ggbond.classtime.util.AppLogger
+import com.wind.ggbond.classtime.util.DateUtils
 import com.wind.ggbond.classtime.util.WeekParser
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -32,6 +33,7 @@ internal class TimetableTransferStore @Inject constructor(
         val createSchedule: Boolean,
         val syncSemester: Boolean = createSchedule,
         val syncTimes: Boolean = createSchedule,
+        val newScheduleStart: LocalDate? = null,
     )
 
     data class ImportTarget(val hasCourses: Boolean, val schedule: Schedule?, val times: List<TransferTimeSlot>)
@@ -45,8 +47,10 @@ internal class TimetableTransferStore @Inject constructor(
         val reconciledAdjustments: Int = 0
     )
 
+    suspend fun currentSchedule(): Schedule? = db.scheduleDao().getCurrentSchedule()
+
     suspend fun target(): ImportTarget = db.withTransaction {
-        val current = db.scheduleDao().getCurrentSchedule()
+        val current = currentSchedule()
         ImportTarget(current?.let { db.courseDao().getAllCoursesBySchedule(it.id).first().isNotEmpty() } ?: false,
             current, current?.let { db.classTimeDao().getClassTimesByConfigSync(it.classTimeConfigName).map { row ->
                 TransferTimeSlot(row.sectionNumber, row.startTime.toString(), row.endTime.toString())
@@ -120,26 +124,36 @@ internal class TimetableTransferStore @Inject constructor(
             val syncSemester = createSchedule || options.syncSemester
             val syncTimes = createSchedule || options.syncTimes
             val config = transfer.schedule
-            val maxWeek = newestWeek(transfer)
+            val maxWeek = transfer.lastRequiredWeek()
             val currentWeeks = current?.totalWeeks ?: 20
             val replacesCourses = academicTarget?.hasCourses == true && !options.createSchedule
             val existingMaxWeek = if (!createSchedule && !replacesCourses) {
                 db.courseDao().getAllCoursesBySchedule(current.id).first().maxOfOrNull { it.weeks.maxOrNull() ?: 1 } ?: 1
             } else 1
             val totalWeeks = if (syncSemester) maxOf(config?.totalWeeks ?: currentWeeks, maxWeek, existingMaxWeek) else maxOf(currentWeeks, maxWeek)
-            val startDate = if (syncSemester) config?.startDate?.let(LocalDate::parse) ?: current?.startDate ?: LocalDate.now()
-                else current?.startDate ?: LocalDate.now()
+            val startDate = when {
+                createSchedule && options.newScheduleStart != null -> options.newScheduleStart
+                syncSemester && config?.startDate != null -> LocalDate.parse(config.startDate)
+                !createSchedule -> requireNotNull(current).startDate
+                // 没有学期信息的新课表不能继承旧学期，也不能截掉本周前几天。
+                else -> DateUtils.getMondayOfWeek(LocalDate.now(), 1)
+            }
+            val endDate = if (!createSchedule && current?.startDate == startDate && current.totalWeeks == totalWeeks) {
+                current.endDate
+            } else {
+                startDate.plusWeeks(totalWeeks.toLong()).minusDays(1)
+            }
             val periodJson = TimetableJson.encodeDates(transfer.datedTimeSlots)
             val initial = if (createSchedule) {
                 val row = Schedule(name = config?.name ?: "导入课表", schoolName = config?.schoolName.orEmpty(),
-                    startDate = startDate, endDate = startDate.plusWeeks(totalWeeks.toLong()).minusDays(1),
+                    startDate = startDate, endDate = endDate,
                     totalWeeks = totalWeeks, datedTimeSlotsJson = periodJson,
                     classTimeConfigName = current?.classTimeConfigName ?: "default")
                 row.copy(id = scheduleDao.insertSchedule(row))
             } else requireNotNull(current)
             var schedule = initial
             schedule = initial.copy(totalWeeks = totalWeeks, startDate = startDate,
-                endDate = startDate.plusWeeks(totalWeeks.toLong()).minusDays(1),
+                endDate = endDate,
                 datedTimeSlotsJson = if (syncTimes && (transfer.classTimes.isNotEmpty() || transfer.datedTimeSlots.isNotEmpty())) periodJson else initial.datedTimeSlotsJson)
             val base = db.classTimeDao().getClassTimesByConfigSync(schedule.classTimeConfigName)
             val importedSlots = if (syncTimes) transfer.classTimes else emptyList()
@@ -491,11 +505,6 @@ internal class TimetableTransferStore @Inject constructor(
             credit = details?.credit ?: 0f, courseType = details?.type, creditProvided = details?.credit?.let { true },
             courseCode = extras?.courseCode.orEmpty(), note = extras?.note.orEmpty(),
             color = color ?: "#42A5F5", importedColor = color, customStartTime = start, customEndTime = end)
-    }
-
-    private fun newestWeek(transfer: TimetableTransfer): Int = transfer.courses.maxOf { row ->
-        maxOf(row.weeks.maxOrNull() ?: 1, row.extras?.exams?.maxOfOrNull { it.week } ?: 1,
-            row.extras?.adjustments?.maxOfOrNull { it.toWeek } ?: 1)
     }
 
     private fun exportCourse(course: Course, changes: List<CourseAdjustment>, exams: List<Exam>) = TransferCourse(

@@ -15,9 +15,9 @@ internal object TimetableJson {
 
     val aiPrompt = """
         请从我附上的课表文件、图片或文字中提取课程。只输出一个 JSON 对象，不要输出解释或代码围栏：
-        {"courses":[{"name":"高等数学","weeks":[1,2,3],"slot":{"day":1,"startSection":1,"endSection":2},"details":{"teacher":"李老师","location":"教学楼 101","credit":3,"type":"必修"}}]}
+        {"schedule":{"name":"本学期课表","startDate":"YYYY-MM-DD","totalWeeks":20},"courses":[{"name":"高等数学","weeks":[1,2,3],"slot":{"day":1,"startSection":1,"endSection":2},"details":{"teacher":"李老师","location":"教学楼 101","credit":3,"type":"必修"}}]}
         每条课程只要求 name、weeks、slot。day 为 1 至 7（周一至周日），startSection 和 endSection 为包含两端的正整数。weeks 写实际周次的整数数组，单双周请展开。相同课程有多种时间或教室，就分成多条。必须看得清课程名、周次、星期和节次才输出该条；不要猜测。
-        老师、地点、学分和必修／选修可放入 details，看得清就填写；未知字段省略。课表明确给出了颜色可写 color（#RRGGBB）。有调课或考试可放在 extras：adjustments 的每项包含 fromWeek、toWeek、slot，可加 location、reason；exams 的每项包含 week，可加 slot、type、time、location、seat、note。所有这些扩展均可省略。
+        如果能看到学期名、开学日期（YYYY-MM-DD）或总周数，填入 schedule；看不到可省略 schedule。老师、地点、学分和必修／选修可放入 details，看得清就填写；未知字段省略。课表明确给出了颜色可写 color（#RRGGBB）。有调课或考试可放在 extras：adjustments 的每项包含 fromWeek、toWeek、slot，可加 location、reason；exams 的每项包含 week，可加 slot、type、time、location、seat、note。所有这些扩展均可省略。
     """.trimIndent()
 
     private val compactGson = GsonBuilder().disableHtmlEscaping().create()
@@ -38,7 +38,8 @@ internal object TimetableJson {
             data.text("format")?.let { require(it in TimetableTransfer.SUPPORTED_FORMATS) { "不支持此课表格式：$it" } }
             TimetableTransfer(
                 courses = courses(data.value("courses") ?: error("缺少 courses 课程列表")),
-                schedule = data.child("schedule")?.let(::schedule),
+                schedule = data.child("schedule")?.let(::schedule)
+                    ?: schedule(data).takeUnless { it == TransferSchedule() },
                 classTimes = data.value("classTimes")?.let(::timeSlots).orEmpty(),
                 datedTimeSlots = data.value("datedTimeSlots")?.let(::datedSlots).orEmpty()
             )
@@ -151,8 +152,16 @@ internal object TimetableJson {
 
     private fun clock(raw: String): String = try { LocalTime.parse(raw).toString() }
     catch (_: java.time.DateTimeException) { throw IllegalArgumentException("时间应为 HH:mm：$raw") }
-    private fun date(raw: String): String = try { LocalDate.parse(raw).toString() }
-    catch (_: java.time.DateTimeException) { throw IllegalArgumentException("日期应为 YYYY-MM-DD：$raw") }
+    private fun date(raw: String): String {
+        val normalized = Regex("""^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$""").matchEntire(raw.trim())?.let { match ->
+            val y = match.groupValues[1]
+            val m = match.groupValues[2].padStart(2, '0')
+            val d = match.groupValues[3].padStart(2, '0')
+            "$y-$m-$d"
+        } ?: raw.trim()
+        return try { LocalDate.parse(normalized).toString() }
+        catch (_: java.time.DateTimeException) { throw IllegalArgumentException("日期应为 YYYY-MM-DD：$raw") }
+    }
 
     private fun JsonElement.obj(label: String): JsonObject = asJsonObjectOrNull() ?: error("$label 必须是 JSON 对象")
     private fun JsonElement.asJsonObjectOrNull() = if (isJsonObject) asJsonObject else null

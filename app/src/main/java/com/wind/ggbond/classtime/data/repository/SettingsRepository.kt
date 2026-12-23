@@ -29,6 +29,10 @@ interface SettingsRepository {
     suspend fun setHeadsUpNotificationEnabled(enabled: Boolean)
     fun observeHeadsUpNotificationEnabled(): Flow<Boolean>
 
+    suspend fun isLiveNotificationEnabled(): Boolean
+    suspend fun setLiveNotificationEnabled(enabled: Boolean)
+    fun observeLiveNotificationEnabled(): Flow<Boolean>
+
     suspend fun getCourseNotificationPolicy(): CourseNotificationPolicy
     fun observeCourseNotificationPolicy(): Flow<CourseNotificationPolicy>
 

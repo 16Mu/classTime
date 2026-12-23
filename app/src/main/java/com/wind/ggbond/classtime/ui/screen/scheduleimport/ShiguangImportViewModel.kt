@@ -8,6 +8,7 @@ import com.wind.ggbond.classtime.service.shiguang.SchoolAdapter
 import com.wind.ggbond.classtime.service.shiguang.ShiguangAutoSyncPreferences
 import com.wind.ggbond.classtime.service.shiguang.ShiguangAutoSyncRunCoordinator
 import com.wind.ggbond.classtime.service.shiguang.ShiguangAutoSyncScheduler
+import com.wind.ggbond.classtime.service.shiguang.ShiguangNavigationUrls
 import com.wind.ggbond.classtime.service.shiguang.ShiguangSessionBinding
 import com.wind.ggbond.classtime.service.shiguang.ShiguangPromptAnswer
 import com.wind.ggbond.classtime.service.shiguang.ShiguangSessionStore
@@ -96,8 +97,9 @@ internal class ShiguangImportViewModel @Inject constructor(
         // 与周期同步共用同一把运行锁，避免周期任务用旧抓取结果覆盖手动同步的落库结果
         val changes = runCoordinator.mutex.withLock {
             val applied = store.applyAutoSync(binding.scheduleId, result, binding.sourceCourseIds)
+            val cleanedPageUrl = ShiguangNavigationUrls.cleanPageUrl(pageUrl)
             sessions.update(binding) {
-                it.copy(loginUrl = binding.loginUrl, pageUrl = pageUrl, sourceCourseIds = applied.sourceCourseIds,
+                it.copy(loginUrl = binding.loginUrl, pageUrl = cleanedPageUrl, sourceCourseIds = applied.sourceCourseIds,
                     promptAnswers = sourcePromptAnswers)
             }
             applied
@@ -115,6 +117,7 @@ internal class ShiguangImportViewModel @Inject constructor(
             _saveError.value = null
             val selected = selection.value ?: error("学校绑定信息已丢失，请重新选择学校")
             val pageUrl = sourcePageUrl?.takeIf(String::isNotBlank)
+                ?.let(ShiguangNavigationUrls::cleanPageUrl)
                 ?: error("无法确认教务页面地址，请重新读取课表")
             val target = _target.value ?: error("请重新读取课表后选择导入位置")
             val summary = runCoordinator.mutex.withLock {

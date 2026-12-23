@@ -7,7 +7,19 @@ import java.util.Locale
 /** 认证入口保留学校提供的完整回调，最终课表地址只用于定位和回退。 */
 internal object ShiguangNavigationUrls {
     fun startUrl(binding: ShiguangSessionBinding?, loginUrl: String): String =
-        if (binding == null || hasCallback(loginUrl)) loginUrl else binding.pageUrl
+        if (binding == null || hasCallback(loginUrl)) loginUrl else cleanPageUrl(binding.pageUrl)
+
+    /** 清理一次性认证票据（ticket）与路径会话矩阵参数（;jsessionid=...），避免回跳课表时重放已过期凭据。 */
+    fun cleanPageUrl(rawUrl: String): String {
+        val parsed = rawUrl.toHttpUrlOrNull() ?: return rawUrl
+        val path = normalizePath(parsed.encodedPath)
+        val tickets = parsed.queryParameterNames.filter(::isTransientAuthParam)
+        if (path == parsed.encodedPath && tickets.isEmpty()) return rawUrl
+        val builder = parsed.newBuilder()
+        if (path != parsed.encodedPath) builder.encodedPath(path)
+        tickets.forEach(builder::removeAllQueryParameters)
+        return builder.build().toString()
+    }
 
     /** 保存的账号密码只允许提交到同源 HTTPS 登录页；HTTP 学校仍可手动登录。 */
     fun canSubmitCredentials(loginUrl: String, currentUrl: String?): Boolean {
@@ -23,13 +35,22 @@ internal object ShiguangNavigationUrls {
         val secureUpgrade = expected.scheme == "http" && current.scheme == "https" &&
             expected.host == current.host && expected.port == 80 && current.port == 443
         if (!secureUpgrade && (expected.scheme != current.scheme || expected.host != current.host || expected.port != current.port) ||
-            expected.encodedPath != current.encodedPath || expected.encodedFragment != current.encodedFragment) return false
+            normalizePath(expected.encodedPath) != normalizePath(current.encodedPath) ||
+            expected.encodedFragment != current.encodedFragment) return false
 
         // CAS 每次回调签发新的 ticket；仍须核对学期、菜单等实际课表参数。
-        return expected.queryParameterNames.filterNot { it == "ticket" }.all {
+        return expected.queryParameterNames.filterNot(::isTransientAuthParam).all {
             expected.queryParameterValues(it) == current.queryParameterValues(it)
         }
     }
+
+    // 只去除临时会话标记，路径里也可能含有学校、学期等定位参数。
+    private val sessionParameter = Regex(";jsessionid=[^;/]*", RegexOption.IGNORE_CASE)
+
+    private fun normalizePath(encodedPath: String): String = sessionParameter.replace(encodedPath, "")
+
+    private fun isTransientAuthParam(name: String): Boolean =
+        name.equals("ticket", ignoreCase = true)
 
     private fun hasCallback(value: String): Boolean {
         val url = value.toHttpUrlOrNull() ?: return false

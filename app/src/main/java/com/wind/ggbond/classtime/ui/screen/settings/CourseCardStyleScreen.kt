@@ -120,6 +120,7 @@ import com.wind.ggbond.classtime.data.model.CourseCardHeightMode
 import com.wind.ggbond.classtime.data.model.CourseCardMode
 import com.wind.ggbond.classtime.data.model.CourseCardStyle
 import com.wind.ggbond.classtime.data.model.CourseCardStyleDefaults
+import com.wind.ggbond.classtime.ui.screen.main.components.grid.toComposeFontFamilyShared
 import kotlinx.coroutines.launch
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -1105,13 +1106,26 @@ private fun FontFamilySetting(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text("字体", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("字体", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            Text(
+                "教 A-203 · 08:30",
+                style = MaterialTheme.typography.bodyMedium,
+                fontFamily = selected.toComposeFontFamilyShared(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             CourseCardFontFamily.values().forEach { family ->
                 FilterChip(
                     selected = selected == family,
                     onClick = { onSelected(family) },
-                    label = { Text(family.label) },
+                    label = {
+                        Text(
+                            text = family.label,
+                            fontFamily = family.toComposeFontFamilyShared(),
+                        )
+                    },
                     modifier = Modifier.testTag("card-font-${family.name.lowercase()}"),
                 )
             }

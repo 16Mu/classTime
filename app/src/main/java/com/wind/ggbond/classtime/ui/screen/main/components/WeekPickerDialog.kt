@@ -42,8 +42,15 @@ fun WeekPickerDialog(
     totalWeeks: Int,
     actualCurrentWeek: Int,
     onWeekSelected: (Int) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onEditSchedule: (() -> Unit)? = null,
 ) {
+    val isInSemester = actualCurrentWeek in 1..totalWeeks
+    val weekStatusLabel = when {
+        actualCurrentWeek < 1 -> "当前日期尚未开学"
+        actualCurrentWeek > totalWeeks -> "当前日期已过第${totalWeeks}周"
+        else -> "当前是第${actualCurrentWeek}周"
+    }
     AppGlassDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(24.dp),
@@ -77,14 +84,14 @@ fun WeekPickerDialog(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "当前是第${actualCurrentWeek}周",
+                        text = weekStatusLabel,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
-                // "回到本周"快捷按钮（仅当用户不在当前周时显示）
-                if (currentWeek != actualCurrentWeek) {
+                // "回到本周"快捷按钮（仅当今天在学期内且用户不在当前周时显示；不在学期内提供调整开学日期入口）
+                if (isInSemester && currentWeek != actualCurrentWeek) {
                     FilledTonalButton(
                         onClick = { onWeekSelected(actualCurrentWeek) },
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
@@ -99,6 +106,18 @@ fun WeekPickerDialog(
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = "本周",
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                } else if (!isInSemester && onEditSchedule != null) {
+                    FilledTonalButton(
+                        onClick = onEditSchedule,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        modifier = Modifier.height(32.dp),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Text(
+                            text = "调整开学日期",
                             style = MaterialTheme.typography.labelSmall
                         )
                     }

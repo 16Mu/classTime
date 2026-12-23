@@ -9,6 +9,7 @@ import com.wind.ggbond.classtime.service.shiguang.ShiguangAutoSyncPreferences
 import com.wind.ggbond.classtime.service.shiguang.ShiguangAutoSyncRunCoordinator
 import com.wind.ggbond.classtime.service.shiguang.ShiguangAutoSyncScheduler
 import com.wind.ggbond.classtime.service.shiguang.ShiguangBackgroundSessionRunner
+import com.wind.ggbond.classtime.service.shiguang.ShiguangNavigationUrls
 import com.wind.ggbond.classtime.service.shiguang.ShiguangNeedsUserActionException
 import com.wind.ggbond.classtime.service.shiguang.ShiguangSessionStore
 import com.wind.ggbond.classtime.service.shiguang.ShiguangSyncNotifications
@@ -60,8 +61,9 @@ internal class ShiguangAutoSyncWorker @AssistedInject constructor(
             val navigationBinding = binding.copy(loginUrl = adapter.loginUrl)
             val fetched = runner.fetch(navigationBinding, script)
             val changes = store.applyAutoSync(binding.scheduleId, fetched.transfer, binding.sourceCourseIds)
+            val cleanedPageUrl = ShiguangNavigationUrls.cleanPageUrl(fetched.pageUrl)
             sessions.update(binding) {
-                it.copy(loginUrl = navigationBinding.loginUrl, pageUrl = fetched.pageUrl, sourceCourseIds = changes.sourceCourseIds,
+                it.copy(loginUrl = navigationBinding.loginUrl, pageUrl = cleanedPageUrl, sourceCourseIds = changes.sourceCourseIds,
                     promptAnswers = fetched.promptAnswers)
             }
 
@@ -75,6 +77,9 @@ internal class ShiguangAutoSyncWorker @AssistedInject constructor(
         } catch (error: CancellationException) {
             throw error
         } catch (error: ShiguangNeedsUserActionException) {
+            if (!manualRun && error.retryable && runAttemptCount < 1) {
+                return Result.retry()
+            }
             preferences.recordSync(
                 error.message ?: "需要打开教务系统完成验证",
                 requiresUserAction = true

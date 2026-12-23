@@ -4,10 +4,13 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.wind.ggbond.classtime.data.local.entity.Schedule
 import com.wind.ggbond.classtime.domain.transfer.TimetableJson
 import com.wind.ggbond.classtime.domain.transfer.TimetableQr
 import com.wind.ggbond.classtime.domain.transfer.TimetableTransfer
 import com.wind.ggbond.classtime.domain.transfer.TimetableTransferStore
+import com.wind.ggbond.classtime.domain.transfer.TimetableTransferStore.ImportOptions
+import com.wind.ggbond.classtime.domain.usecase.timetableWeek
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -16,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
 import javax.inject.Inject
 
 @HiltViewModel
@@ -23,7 +27,7 @@ internal class TransferImportViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val store: TimetableTransferStore
 ) : ViewModel() {
-    data class Preview(val timetable: TimetableTransfer, val newSchedule: Boolean)
+    data class Preview(val timetable: TimetableTransfer, val newSchedule: Boolean, val current: Schedule?)
     private val _preview = MutableStateFlow<Preview?>(null)
     val preview = _preview.asStateFlow()
     private val _busy = MutableStateFlow(false)
@@ -44,7 +48,7 @@ internal class TransferImportViewModel @Inject constructor(
             try {
                 val received = withContext(Dispatchers.Default) { receiver.accept(text) }
                 _message.value = null
-                received.timetable?.let(::setPreview)
+                received.timetable?.let { setPreview(it) }
             } finally {
                 _qrProgress.value = receiver.progress
             }
@@ -88,17 +92,26 @@ internal class TransferImportViewModel @Inject constructor(
 
     fun paste(text: String) = request { setPreview(withContext(Dispatchers.Default) { TimetableJson.decode(text) }) }
 
-    private fun setPreview(transfer: TimetableTransfer) {
+    private suspend fun setPreview(transfer: TimetableTransfer) {
+        val current = store.currentSchedule()
+        val today = LocalDate.now()
+        val expired = current != null && (today > current.endDate || timetableWeek(current.startDate, today) > current.totalWeeks)
         _importedCount.value = null
-        _preview.value = Preview(transfer, transfer.schedule != null || transfer.classTimes.isNotEmpty())
+        _preview.value = Preview(
+            timetable = transfer,
+            newSchedule = current == null || expired || transfer.schedule != null || transfer.classTimes.isNotEmpty(),
+            current = current,
+        )
     }
 
     fun dismiss() { if (!_busy.value) _preview.value = null }
     fun takeMessage() { _message.value = null }
 
-    fun save(createSchedule: Boolean) = request {
+    fun save(createSchedule: Boolean) = save(ImportOptions(createSchedule))
+
+    fun save(options: ImportOptions) = request {
         val draft = _preview.value ?: return@request
-        val count = store.save(draft.timetable, createSchedule)
+        val count = store.save(draft.timetable, options)
         _importedCount.value = count
         _preview.value = null
         _message.value = if (count == 0) "课表已合并，没有新增课程" else "已导入 $count 条课程"

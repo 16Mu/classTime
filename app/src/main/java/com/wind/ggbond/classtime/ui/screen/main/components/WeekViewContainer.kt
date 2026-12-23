@@ -110,6 +110,7 @@ internal fun WeekViewContainer(
     isDataReady: Boolean,
     onCourseSelected: (Long) -> Unit,
     onAdjustmentRequest: (Long) -> Unit,
+    onScheduleQuickEditRequest: (() -> Unit)? = null,
     isWallpaperEnabled: Boolean = false,
     courseColorMap: Map<String, String> = emptyMap(),
     displayMode: Boolean = true,
@@ -126,7 +127,6 @@ internal fun WeekViewContainer(
     val haptic = LocalHapticFeedback.current
     val glassMaterial = LocalGlassMaterial.current
     val backdropHost = LocalGlassBackdropHost.current
-    val isScrollableMode = viewMode != 0 || !displayMode
     val totalWeeks = currentSchedule?.totalWeeks ?: 20
     val parentCoordsRef = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val drag = remember(currentSchedule?.id, viewMode) {
@@ -198,22 +198,28 @@ internal fun WeekViewContainer(
             )
     ) {
         if (viewMode == 2 && currentSchedule != null) {
+            val todayCourses = remember(resolver, today, weeks, actualWeekNumber) {
+                resolver?.day(today)?.map { it.course }
+                    ?: weeks[actualWeekNumber]?.get(today.dayOfWeek.value).orEmpty()
+            }
             TodayCourses(
-                actualWeekNumber,
-                weeks[actualWeekNumber]?.get(today.dayOfWeek.value).orEmpty(),
-                todayTimes,
-                currentSchedule.startDate,
-                courseColorMap,
-                { onCourseSelected(it.id) },
-                { onAdjustmentRequest(it.id) },
+                weekNumber = actualWeekNumber,
+                courses = todayCourses,
+                classTimes = todayTimes,
+                semesterStartDate = currentSchedule.startDate,
+                courseColorMap = courseColorMap,
+                onCourseClick = { onCourseSelected(it.id) },
+                onCourseLongClick = { onAdjustmentRequest(it.id) },
                 modifier = Modifier
                     .fillMaxSize()
                     .glassScrollableContentSource(
                         host = backdropHost,
                         material = glassMaterial,
-                        enabled = isScrollableMode,
+                        enabled = true,
                     ),
-                cardStyle = cardStyles.scroll
+                cardStyle = cardStyles.scroll,
+                totalWeeks = totalWeeks,
+                onEditSchedule = onScheduleQuickEditRequest,
             )
         } else HorizontalPager(
             state = pagerState,
@@ -222,7 +228,7 @@ internal fun WeekViewContainer(
                 .glassScrollableContentSource(
                     host = backdropHost,
                     material = glassMaterial,
-                    enabled = isScrollableMode,
+                    enabled = true,
                 ),
             beyondViewportPageCount = 0,
             userScrollEnabled = source == null && drag.actions == null,
@@ -523,7 +529,7 @@ private fun BoxScope.ActiveCourseDragOverlays(
                 Modifier.glassChromeSurface(
                     role = GlassSurfaceRole.FLOATING_PILL,
                     shape = bannerShape,
-                    useDynamicContent = false,
+                    useDynamicContent = true,
                     symmetricLens = true,
                 )
             } else {
@@ -575,7 +581,7 @@ private fun BoxScope.ActiveCourseDragOverlays(
                 Modifier.glassChromeSurface(
                     role = GlassSurfaceRole.FLOATING_PILL,
                     shape = navPillShape,
-                    useDynamicContent = false,
+                    useDynamicContent = true,
                     symmetricLens = true,
                 )
             } else {
@@ -616,7 +622,7 @@ private fun BoxScope.ActiveCourseDragOverlays(
                 Modifier.glassChromeSurface(
                     role = GlassSurfaceRole.FLOATING_PILL,
                     shape = navPillShape,
-                    useDynamicContent = false,
+                    useDynamicContent = true,
                     symmetricLens = true,
                 )
             } else {
@@ -689,7 +695,7 @@ private fun BoxScope.ReturnToCurrentWeekButton(
                 Modifier.glassChromeSurface(
                     role = GlassSurfaceRole.FLOATING_PILL,
                     shape = pillShape,
-                    useDynamicContent = false,
+                    useDynamicContent = true,
                     symmetricLens = true,
                 )
             } else {

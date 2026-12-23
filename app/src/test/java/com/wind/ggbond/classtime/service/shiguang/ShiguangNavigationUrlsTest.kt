@@ -58,6 +58,40 @@ class ShiguangNavigationUrlsTest {
     }
 
     @Test
+    fun `课表定位忽略路径中的jsessionid并在清理地址时移除一次性ticket和jsessionid`() {
+        val target = binding.copy(pageUrl = "https://jwxt.example.edu/jwglxt/kbcx/xskbcx.html?gnmkdm=N2151&layout=default")
+        assertTrue(
+            ShiguangNavigationUrls.isTimetable(
+                target,
+                "https://jwxt.example.edu/jwglxt/kbcx/xskbcx.html;jsessionid=A1B2C3D4?gnmkdm=N2151&layout=default&ticket=ST-999"
+            )
+        )
+        assertEquals(
+            "https://jwxt.example.edu/jwglxt/kbcx/xskbcx.html?gnmkdm=N2151&layout=default#/week/3",
+            ShiguangNavigationUrls.cleanPageUrl(
+                "https://jwxt.example.edu/jwglxt/kbcx/xskbcx.html;jsessionid=A1B2C3D4?gnmkdm=N2151&ticket=ST-999&layout=default#/week/3"
+            )
+        )
+        val login = "https://portal.example.edu/login?mode=student"
+        val dirtyBinding = binding.copy(
+            pageUrl = "https://jwxt.example.edu/kbcx.html;jsessionid=OLD?gnmkdm=N2151&ticket=ST-OLD"
+        )
+        assertEquals(
+            "https://jwxt.example.edu/kbcx.html?gnmkdm=N2151",
+            ShiguangNavigationUrls.startUrl(dirtyBinding, login)
+        )
+    }
+
+    @Test
+    fun `保留路径内学期和菜单参数且不同学期不能视为同一课表`() {
+        val url = "https://portal.example.edu/a;JSESSIONID=old;term=1/b;menu=42;jsessionid=tmp?TiCkEt=one&campus=2#week"
+        val target = "https://portal.example.edu/a;term=1/b;menu=42?campus=2#week"
+        assertEquals(target, ShiguangNavigationUrls.cleanPageUrl(url))
+        assertTrue(ShiguangNavigationUrls.isTimetable(binding.copy(pageUrl = url), target))
+        assertFalse(ShiguangNavigationUrls.isTimetable(binding.copy(pageUrl = url), target.replace("term=1", "term=2")))
+    }
+
+    @Test
     fun `课表从http升级到https时仍视为同一个返回目标`() {
         val target = binding.copy(pageUrl = "http://portal.example.edu/timetable?term=autumn")
         assertTrue(ShiguangNavigationUrls.isTimetable(target, "https://portal.example.edu/timetable?term=autumn"))

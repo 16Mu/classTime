@@ -22,7 +22,8 @@ internal class ShiguangPageNavigator(
     private val onNeedsUserAction: (String) -> Unit,
     private val onFailure: (Exception) -> Unit,
     private val onNavigation: (String?) -> Unit = {},
-    private val onLoading: (Boolean) -> Unit = {}
+    private val onLoading: (Boolean) -> Unit = {},
+    private val onRecoverableNavigationFailure: ((String) -> Unit)? = null
 ) : WebViewClient() {
     val startUrl = ShiguangNavigationUrls.startUrl(binding, loginUrl)
     private val handler = Handler(Looper.getMainLooper())
@@ -32,6 +33,8 @@ internal class ShiguangPageNavigator(
     private var loginAttempted = false
     private var submittedAt = 0L
     private var pageFinishedAt = 0L
+    private var startedUrl: String? = null
+    private var lastProbeState: String? = null
     private var missedProbes = 0
     private var returnedToTimetable = false
     private var readyGeneration = -1
@@ -44,6 +47,7 @@ internal class ShiguangPageNavigator(
     override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
         if (closed) return
         generation++
+        startedUrl = url
         missedProbes = 0
         cancelPending()
         onLoading(true)
@@ -51,7 +55,8 @@ internal class ShiguangPageNavigator(
     }
 
     override fun onPageFinished(view: WebView, url: String?) {
-        if (closed || url.isNullOrBlank() || url != view.url || readyGeneration == generation) return
+        if (closed || url.isNullOrBlank() || readyGeneration == generation) return
+        if (url != view.url && url != startedUrl) return
         pageFinishedAt = SystemClock.elapsedRealtime()
         schedule(view, generation)
     }
@@ -98,6 +103,8 @@ internal class ShiguangPageNavigator(
     private fun inspect(view: WebView, document: Int) {
         probePage(view, document, "null") { state ->
             val now = SystemClock.elapsedRealtime()
+            val previousState = lastProbeState
+            lastProbeState = state
             when (state) {
                 "login" -> {
                     if (!loginAttempted && binding?.credentials != null) submitLogin(view, document)
@@ -107,13 +114,22 @@ internal class ShiguangPageNavigator(
                 }
                 "challenge" -> needsAction(view, document, "请完成教务系统的验证码或动态验证")
                 "ready" -> {
+                    if (previousState == "login") {
+                        // 单页应用提交登录后未触发新文档加载时，重新计算回调稳定窗口，避免抢先打断认证跳转。
+                        pageFinishedAt = now
+                    }
                     if (binding != null && !ShiguangNavigationUrls.isTimetable(binding, view.url)) {
                         // 先让学校的认证回调和延迟跳转完成，不能在 SSO 中间页运行适配或抢先打开裸课表地址。
                         if (now - pageFinishedAt < LOGIN_SETTLE_MILLIS) schedule(view, document)
                         else if (!returnedToTimetable) {
                             returnedToTimetable = true
-                            view.loadUrl(binding.pageUrl)
-                        } else needsAction(view, document, "登录后未能返回绑定课表，请打开课表页面继续读取")
+                            view.loadUrl(ShiguangNavigationUrls.cleanPageUrl(binding.pageUrl))
+                        } else needsAction(
+                            view,
+                            document,
+                            "登录后未能返回绑定课表，请打开课表页面继续读取",
+                            recoverableNavigation = true
+                        )
                     } else {
                         lastActionMessage = null
                         readyGeneration = document
@@ -141,9 +157,11 @@ internal class ShiguangPageNavigator(
             .build().toString().trimEnd('/')
         val payload = Gson().toJson(mapOf("origin" to origin,
             "username" to credentials.username, "password" to credentials.password))
-        // 提交前标记，表单立即跳转也不会再次尝试相同密码。
+        // 提交前标记，表单立即跳转也不会再次尝试相同密码；同时重置回跳机会，避免登录前的中间页消耗掉唯一回跳。
         loginAttempted = true
+        returnedToTimetable = false
         submittedAt = SystemClock.elapsedRealtime()
+        pageFinishedAt = submittedAt
         probePage(view, document, payload) { state ->
             when (state) {
                 "submitted", "ready" -> schedule(view, document)
@@ -154,11 +172,20 @@ internal class ShiguangPageNavigator(
         }
     }
 
-    private fun needsAction(view: WebView, document: Int, message: String) {
+    private fun needsAction(
+        view: WebView,
+        document: Int,
+        message: String,
+        recoverableNavigation: Boolean = false
+    ) {
         onLoading(false)
         if (lastActionMessage != message) {
             lastActionMessage = message
-            onNeedsUserAction(message)
+            if (recoverableNavigation && onRecoverableNavigationFailure != null) {
+                onRecoverableNavigationFailure.invoke(message)
+            } else {
+                onNeedsUserAction(message)
+            }
         }
         // 前台允许用户完成登录后继续；后台由调用者关闭并释放 WebView。
         if (!closed) schedule(view, document)
@@ -171,8 +198,8 @@ internal class ShiguangPageNavigator(
 
     private companion object {
         const val POLL_MILLIS = 500L
-        const val MAX_PROBES = 6
-        const val LOGIN_SETTLE_MILLIS = 2_000L
+        const val MAX_PROBES = 12
+        const val LOGIN_SETTLE_MILLIS = 3_000L
         const val LOGIN_RESULT_MILLIS = 10_000L
     }
 }
