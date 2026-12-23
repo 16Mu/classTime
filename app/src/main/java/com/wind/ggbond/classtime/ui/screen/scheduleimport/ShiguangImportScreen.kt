@@ -120,9 +120,9 @@ internal fun ShiguangImportScreen(nav: NavController, vm: ShiguangImportViewMode
         )
     }
     preview?.let { draft ->
-        TransferPreviewDialog(draft, target?.hasCourses == true || target?.schedule == null, busy, vm::dismissPreview,
-            { create -> vm.save(com.wind.ggbond.classtime.domain.transfer.TimetableTransferStore.ImportOptions(create)) }, saveError,
-            target = target, onSaveOptions = vm::save)
+        val destination = target ?: return@let
+        TransferPreviewDialog(draft, destination.hasCourses || destination.schedule == null, busy, vm::dismissPreview,
+            vm::save, saveError, target = destination)
     }
 }
 

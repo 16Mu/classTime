@@ -5,24 +5,19 @@ import android.os.Build
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.wind.ggbond.classtime.data.repository.CourseRepository
-import com.wind.ggbond.classtime.data.repository.ScheduleRepository
 import com.wind.ggbond.classtime.data.repository.SettingsRepository
-import com.wind.ggbond.classtime.domain.notification.CourseReminderKind
+import com.wind.ggbond.classtime.domain.notification.CourseNotificationPolicy
 import com.wind.ggbond.classtime.service.CourseReminderNotifications
 import com.wind.ggbond.classtime.service.contract.IAlarmScheduler
 import com.wind.ggbond.classtime.util.AppLogger
-import com.wind.ggbond.classtime.util.ReminderDiagnostic
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -54,30 +49,39 @@ data class PermissionState(
 
 /**
  * 课程提醒设置页面 ViewModel
- * 管理提醒开关、偏好配置和权限状态
+ * 管理提醒开关、偏好配置、实时通知和权限状态
  */
 @HiltViewModel
 class ReminderSettingsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val courseRepository: CourseRepository,
-    private val scheduleRepository: ScheduleRepository,
     private val settingsRepository: SettingsRepository,
-    private val reminderScheduler: IAlarmScheduler
+    private val reminderScheduler: IAlarmScheduler,
 ) : ViewModel() {
 
     private val modeLock = Mutex()
+
+    /** 当前设备是否支持 Android 16+ 实时通知。 */
+    val supportsLiveNotification: Boolean = CourseReminderNotifications.isLiveNotificationSupported()
 
     // 提醒总开关状态
     private val _reminderEnabled = MutableStateFlow(false)
     val reminderEnabled: StateFlow<Boolean> = _reminderEnabled.asStateFlow()
 
     // 提前提醒分钟数
-    private val _defaultReminderMinutes = MutableStateFlow(10)
+    private val _defaultReminderMinutes = MutableStateFlow(CourseNotificationPolicy.DEFAULT_LEAD_MINUTES)
     val defaultReminderMinutes: StateFlow<Int> = _defaultReminderMinutes.asStateFlow()
 
     // 悬浮通知开关状态
     private val _headsUpNotificationEnabled = MutableStateFlow(true)
     val headsUpNotificationEnabled: StateFlow<Boolean> = _headsUpNotificationEnabled.asStateFlow()
+
+    // 实时通知开关状态（Android 16+ 默认开启）
+    private val _liveNotificationEnabled = MutableStateFlow(true)
+    val liveNotificationEnabled: StateFlow<Boolean> = _liveNotificationEnabled.asStateFlow()
+
+    // 实时通知所需系统权限是否已就绪
+    private val _liveNotificationReady = MutableStateFlow(false)
+    val liveNotificationReady: StateFlow<Boolean> = _liveNotificationReady.asStateFlow()
 
     // 权限状态列表
     private val _permissionStates = MutableStateFlow<List<PermissionState>>(emptyList())
@@ -87,15 +91,21 @@ class ReminderSettingsViewModel @Inject constructor(
     private val _showMinutesSelector = MutableStateFlow(false)
     val showMinutesSelector: StateFlow<Boolean> = _showMinutesSelector.asStateFlow()
 
-    // 提醒测试对话框状态
-    private val _showReminderTestDialog = MutableStateFlow(false)
-    val showReminderTestDialog: StateFlow<Boolean> = _showReminderTestDialog.asStateFlow()
+    // 实时通知权限引导对话框状态
+    private val _showLivePermissionDialog = MutableStateFlow(false)
+    val showLivePermissionDialog: StateFlow<Boolean> = _showLivePermissionDialog.asStateFlow()
 
     private val _messageEvent = MutableSharedFlow<String>()
     val messageEvent = _messageEvent.asSharedFlow()
 
     private suspend fun showMessage(message: String) {
         _messageEvent.emit(message)
+    }
+
+    fun postMessage(message: String) {
+        viewModelScope.launch {
+            _messageEvent.emit(message)
+        }
     }
 
     init {
@@ -106,11 +116,14 @@ class ReminderSettingsViewModel @Inject constructor(
     private fun observePolicy() {
         viewModelScope.launch {
             settingsRepository.observeCourseNotificationPolicy().collect { policy ->
-                val reminderChanged = _reminderEnabled.value != policy.enabled
+                val permissionRelevantChanged =
+                    _reminderEnabled.value != policy.enabled ||
+                        _liveNotificationEnabled.value != policy.liveEnabled
                 _reminderEnabled.value = policy.enabled
                 _defaultReminderMinutes.value = policy.leadMinutes
                 _headsUpNotificationEnabled.value = policy.headsUpEnabled
-                if (reminderChanged) refreshPermissionStates()
+                _liveNotificationEnabled.value = policy.liveEnabled
+                if (permissionRelevantChanged) refreshPermissionStates()
             }
         }
     }
@@ -119,8 +132,13 @@ class ReminderSettingsViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 modeLock.withLock {
+                    val policy = settingsRepository.getCourseNotificationPolicy()
+                    _reminderEnabled.value = policy.enabled
+                    _defaultReminderMinutes.value = policy.leadMinutes
+                    _headsUpNotificationEnabled.value = policy.headsUpEnabled
+                    _liveNotificationEnabled.value = policy.liveEnabled
                     refreshPermissionStates()
-                    if (settingsRepository.isReminderEnabled()) {
+                    if (policy.enabled) {
                         reminderScheduler.rescheduleAllReminders()
                     }
                 }
@@ -144,36 +162,43 @@ class ReminderSettingsViewModel @Inject constructor(
                 type = PermissionType.NOTIFICATION,
                 name = "通知权限",
                 description = "允许应用发送课程提醒通知",
-                isGranted = hasNotification
+                isGranted = hasNotification,
             )
         )
 
-        if (Build.VERSION.SDK_INT >= 36 && _reminderEnabled.value) {
+        // 2. 实时通知专项权限（支持实时通知的 Android 16+ 设备，且实时通知开关开启时展示）
+        if (supportsLiveNotification) {
             CourseReminderNotifications.ensureLiveChannel(context)
-            states.add(
-                PermissionState(
-                    PermissionType.LIVE_NOTIFICATION,
-                    "实时通知权限",
-                    "允许持续展示课程倒计时",
-                    CourseReminderNotifications.canPromote(context)
-                )
-            )
+            val canPromote = CourseReminderNotifications.canPromote(context)
             val channelAllowed = CourseReminderNotifications.hasLiveChannelPermission(context)
-            states.add(
-                PermissionState(
-                    PermissionType.LIVE_BANNER,
-                    "实时通知横幅权限",
-                    if (CourseReminderNotifications.needsBannerConfirmation()) {
-                        "须在系统设置中同时开启横幅通知和实时通知"
-                    } else {
-                        "允许课程实时通知显示横幅"
-                    },
-                    if (channelAllowed && CourseReminderNotifications.needsBannerConfirmation()) null else channelAllowed
+            _liveNotificationReady.value = hasNotification && canPromote && channelAllowed
+            if (_liveNotificationEnabled.value) {
+                states.add(
+                    PermissionState(
+                        type = PermissionType.LIVE_NOTIFICATION,
+                        name = "实时通知权限",
+                        description = "允许持续展示课程倒计时",
+                        isGranted = canPromote,
+                    )
                 )
-            )
+                states.add(
+                    PermissionState(
+                        type = PermissionType.LIVE_BANNER,
+                        name = "实时通知横幅权限",
+                        description = if (CourseReminderNotifications.needsBannerConfirmation()) {
+                            "须在系统设置中同时开启横幅通知和实时通知"
+                        } else {
+                            "允许课程实时通知显示横幅"
+                        },
+                        isGranted = if (channelAllowed && CourseReminderNotifications.needsBannerConfirmation()) null else channelAllowed,
+                    )
+                )
+            }
+        } else {
+            _liveNotificationReady.value = false
         }
 
-        // 2. 准时提醒权限 (Android 12+)
+        // 3. 准时提醒权限 (Android 12+)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager
             val canExactAlarm = alarmManager.canScheduleExactAlarms()
@@ -182,7 +207,7 @@ class ReminderSettingsViewModel @Inject constructor(
                     type = PermissionType.EXACT_ALARM,
                     name = "准时提醒权限",
                     description = "确保通知能在精确的时间送达",
-                    isGranted = canExactAlarm
+                    isGranted = canExactAlarm,
                 )
             )
         }
@@ -195,40 +220,34 @@ class ReminderSettingsViewModel @Inject constructor(
      */
     fun updateReminderEnabled(enabled: Boolean) {
         viewModelScope.launch {
-            val message = try {
+            try {
                 modeLock.withLock {
-                    if (enabled) {
-                        settingsRepository.setReminderEnabled(true)
-                        _reminderEnabled.value = true
-                        refreshPermissionStates()
-                        reminderScheduler.rescheduleAllReminders()
-                        "已开启课程提醒"
-                    } else {
-                        settingsRepository.setReminderEnabled(false)
-                        _reminderEnabled.value = false
-                        reminderScheduler.cancelAllReminders()
-                        refreshPermissionStates()
-                        "已关闭课程提醒"
-                    }
+                    settingsRepository.setReminderEnabled(enabled)
+                    _reminderEnabled.value = enabled
+                    refreshPermissionStates()
+                    if (enabled) reminderScheduler.rescheduleAllReminders()
+                    else reminderScheduler.cancelAllReminders()
                 }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 AppLogger.e("ReminderSettings", "切换课程提醒失败", error)
-                "更新课程提醒失败，请重试"
+                showMessage("更新课程提醒失败，请重试")
             }
-            showMessage(message)
         }
     }
 
     /**
-     * 更新提前提醒分钟数
+     * 更新提前提醒分钟数（5–60 分钟）
      */
     fun updateDefaultReminderMinutes(minutes: Int) {
         viewModelScope.launch {
             try {
                 modeLock.withLock {
-                    val safeMinutes = minutes.coerceAtLeast(0)
+                    val safeMinutes = minutes.coerceIn(
+                        CourseNotificationPolicy.MIN_UI_LEAD_MINUTES,
+                        CourseNotificationPolicy.MAX_UI_LEAD_MINUTES,
+                    )
                     settingsRepository.setDefaultReminderMinutes(safeMinutes)
                     _defaultReminderMinutes.value = safeMinutes
                     if (settingsRepository.isReminderEnabled()) {
@@ -240,6 +259,33 @@ class ReminderSettingsViewModel @Inject constructor(
             } catch (error: Exception) {
                 AppLogger.e("ReminderSettings", "更新提前提醒时间失败", error)
                 showMessage("更新提前提醒时间失败，请重试")
+            }
+        }
+    }
+
+    /**
+     * 切换实时通知开关（仅 Android 16+ 支持设备显示）
+     */
+    fun updateLiveNotificationEnabled(enabled: Boolean) {
+        if (!supportsLiveNotification) return
+        viewModelScope.launch {
+            try {
+                modeLock.withLock {
+                    settingsRepository.setLiveNotificationEnabled(enabled)
+                    _liveNotificationEnabled.value = enabled
+                    refreshPermissionStates()
+                    _showLivePermissionDialog.value = enabled && _permissionStates.value.any {
+                        it.type != PermissionType.EXACT_ALARM && it.isGranted != true
+                    }
+                    if (settingsRepository.isReminderEnabled()) {
+                        reminderScheduler.rescheduleAllReminders()
+                    }
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                AppLogger.e("ReminderSettings", "更新实时通知失败", error)
+                showMessage("更新实时通知失败，请重试")
             }
         }
     }
@@ -278,166 +324,8 @@ class ReminderSettingsViewModel @Inject constructor(
         _showMinutesSelector.value = false
     }
 
-    /** 显示提醒测试对话框 */
-    fun showReminderTestDialog() {
-        _showReminderTestDialog.value = true
-    }
-
-    /** 隐藏提醒测试对话框 */
-    fun hideReminderTestDialog() {
-        _showReminderTestDialog.value = false
-    }
-
-    // ==================== 提醒测试功能 ====================
-
-    /**
-     * 测试立即提醒（5秒后触发）
-     */
-    fun testImmediateReminder() {
-        viewModelScope.launch {
-            scheduleTestKind(
-                kind = CourseReminderKind.START,
-                requireTwoCourses = false,
-                successMessage = "立即提醒测试成功，5秒后收到通知",
-                failMessage = "立即提醒测试失败"
-            )
-        }
-    }
-
-    /**
-     * 测试下节课提醒（5秒后触发）
-     */
-    fun testNextClassReminder() {
-        viewModelScope.launch {
-            scheduleTestKind(
-                kind = CourseReminderKind.NEXT,
-                requireTwoCourses = true,
-                successMessage = "下节课提醒测试成功，5秒后收到通知",
-                failMessage = "下节课提醒测试失败"
-            )
-        }
-    }
-
-    /**
-     * 测试上课提醒（5秒后触发）
-     */
-    fun testCourseStartReminder() {
-        viewModelScope.launch {
-            scheduleTestKind(
-                kind = CourseReminderKind.START,
-                requireTwoCourses = false,
-                successMessage = "上课提醒测试成功，5秒后收到通知",
-                failMessage = "上课提醒测试失败"
-            )
-        }
-    }
-
-    /**
-     * 测试下课提醒（5秒后触发）
-     */
-    fun testCourseEndReminder() {
-        viewModelScope.launch {
-            scheduleTestKind(
-                kind = CourseReminderKind.END,
-                requireTwoCourses = false,
-                successMessage = "下课提醒测试成功，5秒后收到通知",
-                failMessage = "下课提醒测试失败"
-            )
-        }
-    }
-
-    private suspend fun scheduleTestKind(
-        kind: CourseReminderKind,
-        requireTwoCourses: Boolean,
-        successMessage: String,
-        failMessage: String
-    ) {
-        try {
-            val currentSchedule = scheduleRepository.getCurrentSchedule()
-            if (currentSchedule == null) {
-                showMessage("未找到当前课表，请先导入课表")
-                return
-            }
-            val courses = courseRepository.getAllCoursesBySchedule(currentSchedule.id).first()
-            if (courses.isEmpty()) {
-                showMessage("当前课表没有课程")
-                return
-            }
-            if (requireTwoCourses && courses.size < 2) {
-                showMessage("至少需要2门课程才能测试下节课提醒")
-                return
-            }
-            val targetCourse = if (requireTwoCourses) courses[1] else courses[0]
-            val triggerTime = System.currentTimeMillis() + 5000
-            val success = reminderScheduler.scheduleTestNotification(
-                courseId = targetCourse.id,
-                kind = kind,
-                triggerTime = triggerTime
-            )
-            showMessage(if (success) successMessage else failMessage)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            showMessage("测试失败: ${e.message}")
-        }
-    }
-
-    /**
-     * 测试所有提醒功能（逐个执行）
-     */
-    fun testAllReminders() {
-        viewModelScope.launch {
-            try {
-                showMessage("开始测试所有提醒功能...")
-                delay(1000)
-                testImmediateReminder()
-                delay(2000)
-                testNextClassReminder()
-                delay(2000)
-                testCourseStartReminder()
-                delay(2000)
-                testCourseEndReminder()
-                delay(2000)
-                showMessage("所有提醒测试完成")
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                showMessage("批量测试失败: ${e.message}")
-            }
-        }
-    }
-
-    /**
-     * 运行提醒诊断，结果复制到剪贴板
-     */
-    fun runReminderDiagnostic() {
-        viewModelScope.launch {
-            try {
-                val results = ReminderDiagnostic.runDiagnostic(context)
-                val summary = ReminderDiagnostic.getDiagnosticSummary(results)
-                // 构建诊断报告
-                val report = StringBuilder()
-                report.appendLine(summary)
-                report.appendLine()
-                results.forEach { result ->
-                    val statusIcon = if (result.status) "OK" else "FAIL"
-                    report.appendLine("[$statusIcon] ${result.item}")
-                    report.appendLine("   ${result.description}")
-                    if (result.suggestion.isNotEmpty()) {
-                        report.appendLine("   建议：${result.suggestion}")
-                    }
-                    report.appendLine()
-                }
-                // 复制到剪贴板
-                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                val clip = android.content.ClipData.newPlainText("提醒诊断报告", report.toString())
-                clipboard.setPrimaryClip(clip)
-                showMessage("$summary\n详细报告已复制到剪贴板")
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                showMessage("诊断失败: ${e.message}")
-            }
-        }
+    /** 隐藏实时通知权限引导弹窗 */
+    fun hideLivePermissionDialog() {
+        _showLivePermissionDialog.value = false
     }
 }

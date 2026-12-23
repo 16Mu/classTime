@@ -134,6 +134,7 @@ fun MainScreen(
                 viewModel = viewModel, navController = navController, snackbarHostState = snackbarHostState,
                 coroutineScope = coroutineScope, isDataReady = isDataReady,
                 onCourseSelected = { selectedCourseId = it }, onAdjustmentRequest = { adjustmentCourseId = it },
+                onScheduleQuickEditRequest = { showScheduleQuickEdit = true },
                 isWallpaperEnabled = isWallpaperEnabled, courseColorMap = effectiveCourseColors,
                 displayMode = displayMode,
                 cardStyles = cardStyles,
@@ -151,8 +152,9 @@ fun MainScreen(
     if (showWeekPicker) WeekPickerDialog(currentWeek = pagerState.currentPage + 1, totalWeeks = totalWeeks,
         actualCurrentWeek = actualWeekNumber, onWeekSelected = { week ->
             haptic.tick()
-            coroutineScope.launch { pagerState.animateScrollToPage(week - 1) }; showWeekPicker = false
-        }, onDismiss = { showWeekPicker = false })
+            coroutineScope.launch { pagerState.animateScrollToPage((week - 1).coerceIn(0, (totalWeeks - 1).coerceAtLeast(0))) }; showWeekPicker = false
+        }, onDismiss = { showWeekPicker = false },
+        onEditSchedule = { showWeekPicker = false; showScheduleQuickEdit = true })
 
     selectedCourseId.takeIf { it > 0 }?.let { courseId ->
         CourseDetailBottomSheet(courseId = courseId, onDismiss = { selectedCourseId = 0L },

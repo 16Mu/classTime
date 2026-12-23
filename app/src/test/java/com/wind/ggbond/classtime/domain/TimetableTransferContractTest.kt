@@ -225,4 +225,35 @@ class TimetableTransferContractTest {
         assertFalse(WallpaperCoursePalette.tooClose(colors.getValue("A"), colors.getValue("B")))
         assertTrue(WallpaperCoursePalette.tooClose("#2273B9", "#2274B9"))
     }
+
+    @Test
+    fun `JSON根级学期日期和单数字月份日期均正确解析`() {
+        val rootLevel = TimetableJson.decode(
+            """
+            {
+              "name": "秋季课表",
+              "startDate": "2026-9-1",
+              "totalWeeks": 18,
+              "courses": [
+                {"name": "离散数学", "weeks": [1, 2], "slot": {"day": 3, "startSection": 1, "endSection": 2}}
+              ]
+            }
+            """.trimIndent()
+        )
+        assertEquals("秋季课表", rootLevel.schedule?.name)
+        assertEquals("2026-09-01", rootLevel.schedule?.startDate)
+        assertEquals(18, rootLevel.schedule?.totalWeeks)
+
+        val slashDate = TimetableJson.decode(
+            """
+            {
+              "schedule": {"startDate": "2026/12/7", "totalWeeks": 16},
+              "courses": [
+                {"name": "高等数学", "weeks": [1], "slot": {"day": 1, "startSection": 1, "endSection": 2}}
+              ]
+            }
+            """.trimIndent()
+        )
+        assertEquals("2026-12-07", slashDate.schedule?.startDate)
+    }
 }

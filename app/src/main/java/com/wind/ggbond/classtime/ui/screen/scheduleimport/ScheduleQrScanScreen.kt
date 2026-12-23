@@ -168,7 +168,15 @@ internal fun ScheduleQrScanScreen(nav: NavController, vm: TransferImportViewMode
         }
     }
     preview?.let { draft ->
-        TransferPreviewDialog(draft.timetable, draft.newSchedule, busy, vm::pauseQr, vm::save, message)
+        TransferPreviewDialog(
+            timetable = draft.timetable,
+            initialNewSchedule = draft.newSchedule,
+            busy = busy,
+            onDismiss = vm::pauseQr,
+            onSave = vm::save,
+            message = message,
+            currentSchedule = draft.current,
+        )
     }
 }
 

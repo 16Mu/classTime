@@ -17,6 +17,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.lang.reflect.Proxy
@@ -263,6 +264,70 @@ class TimetableTransferStoreMergeTest {
             settings.setReminderEnabled(previousEnabled)
             settings.setDefaultReminderMinutes(previousMinutes)
         }
+    }
+
+    @Test
+    fun `新建按预览所选日期写入而合并保留原学期起止日期`(): Unit = runBlocking {
+        val transfer = TimetableJson.decode("""
+            {"startDate":"2024-2-26","totalWeeks":18,"courses":[
+              {"name":"设计","weeks":[3],"slot":{"day":3,"startSection":1}}]}
+        """.trimIndent())
+        val customStart = LocalDate.of(2026, 9, 2)
+        val options = TimetableTransferStore.ImportOptions(true, newScheduleStart = customStart)
+        store.save(transfer, options)
+        val schedule = requireNotNull(db.scheduleDao().getCurrentSchedule())
+        assertEquals(customStart, schedule.startDate)
+        assertEquals(18, schedule.totalWeeks)
+        val courses = db.courseDao().getAllCoursesBySchedule(schedule.id).first()
+        val resolver = com.wind.ggbond.classtime.domain.usecase.TimetableResolver(schedule, courses, emptyList(), emptyList())
+        assertEquals("设计", resolver.day(customStart.plusWeeks(2)).single().course.courseName)
+        db.scheduleDao().switchCurrentSchedule(scheduleId)
+        val original = requireNotNull(db.scheduleDao().getCurrentSchedule())
+        store.save(transfer, createSchedule = false)
+        val merged = requireNotNull(db.scheduleDao().getCurrentSchedule())
+        assertEquals(original.startDate, merged.startDate)
+        assertEquals(original.endDate, merged.endDate)
+        assertEquals(original.totalWeeks, merged.totalWeeks)
+    }
+
+    @Test
+    fun `无开学日期的JSON新建课表默认对齐本周周一且今日课表和第1周周一均可见`(): Unit = runBlocking {
+        // 先放一张过期旧课表作为 current，确认新建 JSON 课表不会误继承旧开学日期
+        val expiredStart = LocalDate.of(2024, 3, 4)
+        val expiredId = db.scheduleDao().insertCurrentSchedule(
+            Schedule(name = "过期旧课表", startDate = expiredStart, endDate = expiredStart.plusWeeks(16), totalWeeks = 16)
+        )
+        assertEquals(expiredId, db.scheduleDao().getCurrentSchedule()?.id)
+
+        val today = LocalDate.now()
+        val expectedMonday = com.wind.ggbond.classtime.util.DateUtils.getMondayOfWeek(today, 1)
+        val transfer = TimetableJson.decode(
+            """
+            {
+              "courses": [
+                {"name": "周一首课", "weeks": [1, 2], "slot": {"day": 1, "startSection": 1, "endSection": 2}},
+                {"name": "今日课程", "weeks": [1, 2], "slot": {"day": ${today.dayOfWeek.value}, "startSection": 3, "endSection": 4}}
+              ]
+            }
+            """.trimIndent()
+        )
+        assertEquals(2, store.save(transfer, createSchedule = true))
+
+        val created = requireNotNull(db.scheduleDao().getCurrentSchedule())
+        assertEquals("新建无日期JSON课表应默认从本周周一开始", expectedMonday, created.startDate)
+        assertEquals(1, com.wind.ggbond.classtime.domain.usecase.timetableWeek(created.startDate, today))
+        val courses = db.courseDao().getAllCoursesBySchedule(created.id).first()
+        val times = db.classTimeDao().getClassTimesByConfigSync(created.classTimeConfigName)
+        val resolver = com.wind.ggbond.classtime.domain.usecase.TimetableResolver(created, courses, emptyList(), times)
+        assertEquals(
+            "第1周周一与今日课程均不应被开学日期裁掉",
+            setOf("周一首课", "今日课程"),
+            resolver.week(1).map { it.course.courseName }.toSet(),
+        )
+        assertTrue(
+            "今日课表应查到今日课程",
+            resolver.day(today).any { it.course.courseName == "今日课程" },
+        )
     }
 
     private fun noOpReminders() = Proxy.newProxyInstance(

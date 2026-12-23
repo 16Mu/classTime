@@ -206,6 +206,59 @@ class ShiguangAutoSyncWorkerTest {
         coVerify(exactly = 1) { preferences.recordSync("网络暂时不可用", any(), null) }
     }
 
+    @Test
+    fun `自动同步遇到可恢复的课表回跳异常时先重试一次再转待处理`() = runTest {
+        val context = mockk<Context>(relaxed = true)
+        val warehouse = mockk<ShiguangWarehouse>()
+        val sessions = mockk<ShiguangSessionStore>()
+        val runner = mockk<ShiguangBackgroundSessionRunner>()
+        val store = mockk<TimetableTransferStore>()
+        val preferences = mockk<ShiguangAutoSyncPreferences>()
+        val scheduler = mockk<ShiguangAutoSyncScheduler>(relaxed = true)
+        val notifications = mockk<ShiguangSyncNotifications>(relaxed = true)
+        val adapter = SchoolAdapter("adapter", "测试适配", 2, "test.js", "https://portal.example.edu/login", "", "")
+        val school = WarehouseSchool("school", "模拟学校", "M", listOf(adapter))
+        val catalog = ShiguangWarehouse.Catalog("scripts", "index", WarehouseIndex("test", listOf(school)), "测试")
+        val binding = ShiguangSessionBinding("school", "模拟学校", "adapter", "测试适配", "test.js",
+            "https://portal.example.edu/login", "https://portal.example.edu/timetable", 77)
+
+        every { preferences.current() } returns ShiguangAutoSyncSettings(enabled = true)
+        coEvery { preferences.recordSync(any(), any(), any()) } returns Unit
+        coEvery { sessions.load() } returns binding
+        coEvery { warehouse.load() } returns catalog
+        coEvery { warehouse.script(catalog, adapter) } returns "测试脚本"
+        coEvery { runner.fetch(any(), any()) } throws ShiguangNeedsUserActionException(
+            "登录后未能返回绑定课表，请打开课表页面继续读取",
+            retryable = true
+        )
+
+        fun worker(manual: Boolean, attempt: Int): ShiguangAutoSyncWorker {
+            val parameters = mockk<WorkerParameters>(relaxed = true)
+            every { parameters.inputData } returns Data.Builder().putBoolean("manual_run", manual).build()
+            every { parameters.runAttemptCount } returns attempt
+            return ShiguangAutoSyncWorker(context, parameters, warehouse, sessions, runner, store,
+                preferences, scheduler, notifications, ShiguangAutoSyncRunCoordinator())
+        }
+
+        // 自动同步首次遇到可恢复导航失败：先重试，不立即暂停自动同步
+        assertEquals(ListenableWorker.Result.retry(), worker(manual = false, attempt = 0).doWork())
+        coVerify(exactly = 0) { preferences.recordSync(any(), any(), any()) }
+        verify(exactly = 0) { scheduler.refresh() }
+
+        // 第二次依然失败：记录待处理并暂停自动同步
+        assertEquals(ListenableWorker.Result.success(), worker(manual = false, attempt = 1).doWork())
+        coVerify(exactly = 1) {
+            preferences.recordSync("登录后未能返回绑定课表，请打开课表页面继续读取", any(), true)
+        }
+        verify(exactly = 1) { scheduler.refresh() }
+
+        // 手动同步直接反馈，不静默延后
+        assertEquals(ListenableWorker.Result.success(), worker(manual = true, attempt = 0).doWork())
+        coVerify(exactly = 2) {
+            preferences.recordSync("登录后未能返回绑定课表，请打开课表页面继续读取", any(), true)
+        }
+    }
+
     private fun startupWorker(
         attempt: Int,
         preferences: ShiguangAutoSyncPreferences,

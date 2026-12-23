@@ -6,12 +6,15 @@ data class CourseNotificationPolicy(
     val enabled: Boolean = false,
     val leadMinutes: Int = DEFAULT_LEAD_MINUTES,
     val headsUpEnabled: Boolean = true,
+    val liveEnabled: Boolean = true,
 ) {
     val sanitizedLeadMinutes: Int
         get() = leadMinutes.coerceAtLeast(0)
 
     companion object {
         const val DEFAULT_LEAD_MINUTES = 10
+        const val MIN_UI_LEAD_MINUTES = 5
+        const val MAX_UI_LEAD_MINUTES = 60
     }
 }
 

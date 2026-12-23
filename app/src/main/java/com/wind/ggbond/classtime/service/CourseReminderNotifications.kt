@@ -90,13 +90,17 @@ internal object CourseReminderNotifications {
         return channel != null && channel.importance >= NotificationManager.IMPORTANCE_HIGH
     }
 
+    fun isLiveNotificationSupported(): Boolean = Build.VERSION.SDK_INT >= 36
+
     fun canPromote(context: Context): Boolean =
-        Build.VERSION.SDK_INT >= 36 &&
-            context.getSystemService(NotificationManager::class.java).canPostPromotedNotifications()
+        isLiveNotificationSupported() &&
+            runCatching {
+                context.getSystemService(NotificationManager::class.java).canPostPromotedNotifications()
+            }.getOrDefault(false)
 
     /** 实时通知的平台授权、渠道横幅和通知总开关均可用时返回 true。 */
     fun liveActive(context: Context): Boolean =
-        Build.VERSION.SDK_INT >= 36 &&
+        isLiveNotificationSupported() &&
             canPromote(context) &&
             hasLiveChannelPermission(context) &&
             areNotificationsEnabled(context)
@@ -205,7 +209,7 @@ class AndroidNotificationRenderer @Inject constructor(
 
     override fun capabilities(policy: CourseNotificationPolicy): NotificationCapabilities {
         val notificationsEnabled = CourseReminderNotifications.areNotificationsEnabled(context)
-        val liveSupported = notificationsEnabled && policy.enabled && CourseReminderNotifications.liveActive(context)
+        val liveSupported = notificationsEnabled && policy.enabled && policy.liveEnabled && CourseReminderNotifications.liveActive(context)
         return NotificationCapabilities(
             notificationsEnabled = notificationsEnabled,
             liveSupported = liveSupported,

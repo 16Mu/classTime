@@ -6,6 +6,7 @@ import android.content.Intent
 import com.wind.ggbond.classtime.BuildConfig
 import com.wind.ggbond.classtime.service.AndroidNotificationTriggerScheduler
 import com.wind.ggbond.classtime.service.CourseReminderNotifications
+import com.wind.ggbond.classtime.service.ReminderTestBridge
 import com.wind.ggbond.classtime.service.UnifiedReminderScheduler
 import com.wind.ggbond.classtime.util.AppLogger
 import dagger.hilt.android.AndroidEntryPoint
@@ -21,18 +22,19 @@ class CourseReminderReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
-        if (action != ACTION_DUE && action != ACTION_DISMISS_LIVE && action != ACTION_TEST) return
+        val isTestAction = ReminderTestBridge.isTestAction(action)
+        if (action != ACTION_DUE && action != ACTION_DISMISS_LIVE && !isTestAction) return
 
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                when (action) {
-                    ACTION_DUE -> {
+                when {
+                    action == ACTION_DUE -> {
                         val payload = AndroidNotificationTriggerScheduler.parseTriggerUri(intent.data)
                             ?: return@launch
                         scheduler.deliver(payload.triggerAtMillis, payload.generation)
                     }
-                    ACTION_DISMISS_LIVE -> {
+                    action == ACTION_DISMISS_LIVE -> {
                         val payload = CourseReminderNotifications.parseDismissLiveUri(intent.data)
                             ?: return@launch
                         scheduler.dismissLive(
@@ -41,10 +43,8 @@ class CourseReminderReceiver : BroadcastReceiver() {
                             dedupKey = payload.dedupKey,
                         )
                     }
-                    ACTION_TEST -> {
-                        val payload = UnifiedReminderScheduler.parseTestNotificationUri(intent.data)
-                            ?: return@launch
-                        scheduler.deliverTest(payload.courseId, payload.kind)
+                    isTestAction -> {
+                        ReminderTestBridge.handleTestBroadcast(context, intent)
                     }
                 }
             } catch (error: CancellationException) {
@@ -59,7 +59,6 @@ class CourseReminderReceiver : BroadcastReceiver() {
 
     companion object {
         internal const val ACTION_DUE = BuildConfig.APPLICATION_ID + ".REMINDER_DUE"
-        internal const val ACTION_TEST = BuildConfig.APPLICATION_ID + ".REMINDER_TEST"
         internal const val ACTION_DISMISS_LIVE = BuildConfig.APPLICATION_ID + ".REMINDER_DISMISS_LIVE"
     }
 }

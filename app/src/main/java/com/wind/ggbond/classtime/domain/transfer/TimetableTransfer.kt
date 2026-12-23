@@ -12,6 +12,12 @@ internal data class TimetableTransfer(
     val classTimes: List<TransferTimeSlot> = emptyList(),
     val datedTimeSlots: List<DatedTimeSlots> = emptyList()
 ) {
+    /** 预览和入库必须覆盖最后一次调课、考试，而不只看常规课次。 */
+    fun lastRequiredWeek(): Int = courses.maxOf { row ->
+        maxOf(row.weeks.maxOrNull() ?: 1, row.extras?.exams?.maxOfOrNull { it.week } ?: 1,
+            row.extras?.adjustments?.maxOfOrNull { it.toWeek } ?: 1)
+    }
+
     companion object {
         const val CURRENT_FORMAT = "classtime-2"
         const val LEGACY_FORMAT_V1 = "classtime-1"

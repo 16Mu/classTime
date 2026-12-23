@@ -66,6 +66,7 @@ object DataStoreManager {
         val DISCLAIMER_ACCEPTED_KEY = booleanPreferencesKey("disclaimer_accepted")
         val ONBOARDING_COMPLETED_KEY = booleanPreferencesKey("onboarding_completed")  // 功能引导是否完成
         val HEADS_UP_NOTIFICATION_ENABLED_KEY = booleanPreferencesKey("heads_up_notification_enabled")
+        val LIVE_NOTIFICATION_ENABLED_KEY = booleanPreferencesKey("live_notification_enabled")
         val SHOW_WEEKEND_KEY = booleanPreferencesKey("show_weekend")
         val SHOW_NON_CURRENT_WEEK_COURSES_KEY = booleanPreferencesKey("show_non_current_week_courses")
         val SCROLLING_GRID_STYLE_KEY = stringPreferencesKey("timetable_scrolling_grid_style")

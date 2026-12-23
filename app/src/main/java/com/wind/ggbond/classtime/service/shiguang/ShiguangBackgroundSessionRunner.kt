@@ -25,7 +25,10 @@ internal data class ShiguangFetchResult(
     val promptAnswers: List<ShiguangPromptAnswer>
 )
 
-internal class ShiguangNeedsUserActionException(message: String) : IOException(message)
+internal class ShiguangNeedsUserActionException(
+    message: String,
+    val retryable: Boolean = false
+) : IOException(message)
 
 @Singleton
 internal class ShiguangBackgroundSessionRunner @Inject constructor(
@@ -63,7 +66,7 @@ internal class ShiguangBackgroundSessionRunner @Inject constructor(
                     if (finished) return
                     ShiguangWebSessionIsolation.flushCookies(webView)
                     finished = true
-                    val currentUrl = webView?.url ?: binding.pageUrl
+                    val currentUrl = ShiguangNavigationUrls.cleanPageUrl(webView?.url ?: binding.pageUrl)
                     cleanup()
                     if (continuation.isActive) continuation.resume(ShiguangFetchResult(transfer, currentUrl, promptAnswers))
                 }
@@ -117,7 +120,10 @@ internal class ShiguangBackgroundSessionRunner @Inject constructor(
                         },
                         onNeedsUserAction = { fail(ShiguangNeedsUserActionException(it)) },
                         onFailure = ::fail,
-                        onNavigation = { started = false; session?.clear() }
+                        onNavigation = { started = false; session?.clear() },
+                        onRecoverableNavigationFailure = {
+                            fail(ShiguangNeedsUserActionException(it, retryable = true))
+                        }
                     )
                     val createdView = WebView(context)
                     webView = createdView

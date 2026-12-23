@@ -174,7 +174,9 @@ fun CourseDetailBottomSheet(
 
     AppGlassBottomSheet(
         onDismissRequest = { if (!savingCourse) onDismiss() },
-        maxHeightFraction = 0.85f,
+        initialHeightFraction = 0.50f,
+        maxHeightFraction = 0.80f,
+        expandToMax = isEditMode,
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
             val c = course

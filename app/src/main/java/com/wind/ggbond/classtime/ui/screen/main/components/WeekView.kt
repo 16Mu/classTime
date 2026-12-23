@@ -119,10 +119,20 @@ internal fun TodayCourses(
     onCourseLongClick: (Course) -> Unit, modifier: Modifier = Modifier,
     cardStyle: CourseCardStyle = CourseCardStyleDefaults.forMode(CourseCardMode.SCROLL),
     bottomContentPadding: Dp = 88.dp,
+    totalWeeks: Int = 20,
+    onEditSchedule: (() -> Unit)? = null,
 ) {
     val today = LocalTimetableNow.current.toLocalDate()
-    val sorted = remember(courses, classTimes) { courses.sortedBy { courseTiming(it, weekNumber, semesterStartDate, classTimes).start } }
+    val sorted = remember(courses, classTimes, weekNumber, semesterStartDate) {
+        courses.sortedBy { courseTiming(it, weekNumber, semesterStartDate, classTimes).start }
+    }
     val bottomBarClearance = LocalBottomBarClearance.current
+    val outOfRangeBefore = today.isBefore(semesterStartDate)
+    val outOfRangeAfter = weekNumber > totalWeeks
+    val subtitle = when {
+        outOfRangeBefore || outOfRangeAfter -> "$semesterStartDate 开学 · 共 $totalWeeks 周"
+        else -> "第 $weekNumber 周"
+    }
     LazyColumn(
         modifier.fillMaxSize(),
         contentPadding = PaddingValues(20.dp, 20.dp, 20.dp, bottomContentPadding + bottomBarClearance),
@@ -132,13 +142,30 @@ internal fun TodayCourses(
             Column(Modifier.padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("${today.monthValue}月${today.dayOfMonth}日  ${DateUtils.getDayOfWeekName(today.dayOfWeek.value)}",
                     style = MaterialTheme.typography.headlineSmall)
-                Text(if (weekNumber > 0) "第 $weekNumber 周" else "学期尚未开始", style = MaterialTheme.typography.bodyMedium,
+                Text(subtitle, style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         if (sorted.isEmpty()) item {
-            Box(Modifier.fillMaxWidth().padding(vertical = 64.dp), contentAlignment = Alignment.Center) {
-                Text("今天没有课", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(
+                Modifier.fillMaxWidth().padding(vertical = 56.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = when {
+                        outOfRangeBefore -> "学期尚未开始"
+                        outOfRangeAfter -> "本学期已结束"
+                        else -> "今天没有课"
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if ((outOfRangeBefore || outOfRangeAfter) && onEditSchedule != null) {
+                    FilledTonalButton(onClick = onEditSchedule) {
+                        Text("调整开学日期")
+                    }
+                }
             }
         }
         items(sorted, key = { "${it.id}-${it.startSection}" }) { course ->

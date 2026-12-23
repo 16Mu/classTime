@@ -37,8 +37,9 @@ private val buildSuffix = buildString(4) {
 private val buildDate = DateTimeFormatter.ofPattern("yyMMdd", Locale.ROOT)
     .withZone(buildZone)
     .format(buildInstant)
-private val buildVersionName = "0.1.0.$buildDate-$buildSuffix"
-check(buildVersionName.matches(Regex("^0\\.1\\.0\\.\\d{6}-[a-z0-9]{4}$"))) {
+private val releaseVersionBase = "0.1.01"
+private val buildVersionName = "$releaseVersionBase.$buildDate-$buildSuffix"
+check(buildVersionName.matches(Regex("^0\\.\\d+\\.\\d+\\.\\d{6}-[a-z0-9]{4}$"))) {
     "Generated app version does not match the 0.x build format"
 }
 
@@ -210,13 +211,15 @@ tasks.register("packageClasstimeRelease") {
     doLast {
         val apk = layout.buildDirectory.file("outputs/apk/release/app-release.apk").get().asFile
         check(apk.isFile) { "未生成 Release APK：${apk.absolutePath}" }
-        val releaseTag = providers.gradleProperty("releaseTag").orElse("v0.1.0").get()
+        val releaseTag = providers.gradleProperty("releaseTag").orElse("v$releaseVersionBase").get()
         require(releaseTag.matches(Regex("v\\d+\\.\\d+(?:\\.\\d+)?"))) {
-            "releaseTag 必须是版本标签，例如 v0.1.0"
+            "releaseTag 必须是版本标签，例如 v0.1.01"
         }
-        val releaseUpdateLog = providers.gradleProperty("releaseUpdateLog")
-            .orElse("时课 $releaseTag 预览版本")
-            .get()
+        val releaseUpdateLog = providers.gradleProperty("releaseUpdateLogFile").orNull
+            ?.let { path -> rootProject.file(path).readText(Charsets.UTF_8).trim().also { require(it.isNotBlank()) { "更新日志文件不能为空：$path" } } }
+            ?: providers.gradleProperty("releaseUpdateLog")
+                .orElse("时课 $releaseTag 预览版本")
+                .get()
         val apkName = "classtime-$buildVersionName.apk"
         val releaseDirectory = layout.buildDirectory.dir("distributions/$releaseTag").get().asFile
             .apply { mkdirs() }

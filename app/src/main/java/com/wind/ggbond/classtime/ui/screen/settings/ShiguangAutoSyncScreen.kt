@@ -102,7 +102,8 @@ internal fun ShiguangAutoSyncScreen(
     val error by viewModel.error.collectAsState()
     val context = LocalContext.current
     val syncing = settings.lastStatus == "正在同步…"
-    val syncFailed = settings.requiresUserAction || listOf("失败", "无法", "错误").any { settings.lastStatus.contains(it) }
+    val syncFailed = settings.requiresUserAction ||
+        listOf("失败", "无法", "错误", "不存在", "未找到", "失效", "不可用", "未能").any { settings.lastStatus.contains(it) }
     val syncSucceeded = settings.lastStatus == "课表已是最新" || settings.lastStatus.startsWith("新增") ||
         settings.lastStatus.startsWith("已与教务课表核对")
     var intervalExpanded by remember { mutableStateOf(false) }

@@ -6,11 +6,11 @@
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.3.10-blue)
 ![Compose](https://img.shields.io/badge/Jetpack%20Compose-1.10-blue)
 ![License](https://img.shields.io/badge/License-MIT-yellow)
-![Version](https://img.shields.io/badge/Version-v0.1.0--preview-orange)
+![Version](https://img.shields.io/badge/Version-v0.1.01--preview-orange)
 
 面向高校学生的 Android 课程表应用，基于 Kotlin 与 Jetpack Compose 构建。
 
-[Gitee 预览版下载](https://gitee.com/ggbondpy/classTime/releases/tag/v0.1.0) · [GitHub Releases](https://github.com/16Mu/classTime/releases/tag/v0.1.0) · [更新日志](CHANGELOG.md) · [界面预览](#界面预览) · [本地构建](#本地构建)
+[Gitee 预览版下载](https://gitee.com/ggbondpy/classTime/releases/tag/v0.1.01) · [GitHub Releases](https://github.com/16Mu/classTime/releases/tag/v0.1.01) · [更新日志](CHANGELOG.md) · [界面预览](#界面预览) · [本地构建](#本地构建)
 
 </div>
 
