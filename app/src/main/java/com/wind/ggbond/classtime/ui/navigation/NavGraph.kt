@@ -3,6 +3,7 @@ package com.wind.ggbond.classtime.ui.navigation
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.runtime.Composable
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -10,6 +11,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.wind.ggbond.classtime.ui.screen.main.MainScreen
+import com.wind.ggbond.classtime.ui.viewmodel.UpdateViewModel
 
 /**
  * 应用导航图（底部 Tab 导航与二级页面水平转场）
@@ -17,7 +19,8 @@ import com.wind.ggbond.classtime.ui.screen.main.MainScreen
 @Composable
 fun NavGraph(
     navController: NavHostController,
-    startDestination: String = BottomNavItem.Schedule.route
+    startDestination: String = BottomNavItem.Schedule.route,
+    updateViewModel: UpdateViewModel = hiltViewModel()
 ) {
     NavHost(
         navController = navController,
@@ -210,7 +213,7 @@ fun NavGraph(
         }
         
         composable(Screen.About.route) {
-            com.wind.ggbond.classtime.ui.screen.profile.AboutScreen(navController)
+            com.wind.ggbond.classtime.ui.screen.profile.AboutScreen(navController, update = updateViewModel)
         }
 
         composable(Screen.Acknowledgements.route) {

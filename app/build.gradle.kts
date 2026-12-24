@@ -211,9 +211,9 @@ tasks.register("packageClasstimeRelease") {
     doLast {
         val apk = layout.buildDirectory.file("outputs/apk/release/app-release.apk").get().asFile
         check(apk.isFile) { "未生成 Release APK：${apk.absolutePath}" }
-        val releaseTag = providers.gradleProperty("releaseTag").orElse("v$releaseVersionBase").get()
-        require(releaseTag.matches(Regex("v\\d+\\.\\d+(?:\\.\\d+)?"))) {
-            "releaseTag 必须是版本标签，例如 v0.1.01"
+        val releaseTag = providers.gradleProperty("releaseTag").orElse(releaseVersionBase).get()
+        require(releaseTag.matches(Regex("v?\\d+\\.\\d+(?:\\.\\d+)?"))) {
+            "releaseTag 必须是版本标签（可带或不带 v 前缀），例如 0.1.01 或 v0.1.01"
         }
         val releaseUpdateLog = providers.gradleProperty("releaseUpdateLogFile").orNull
             ?.let { path -> rootProject.file(path).readText(Charsets.UTF_8).trim().also { require(it.isNotBlank()) { "更新日志文件不能为空：$path" } } }
@@ -231,6 +231,7 @@ tasks.register("packageClasstimeRelease") {
             "latestVersion" to buildVersionName,
             "latestVersionCode" to releaseVersionCode,
             "downloadUrl" to "https://gitee.com/ggbondpy/classTime/releases/download/$releaseTag/$apkName",
+            "releasePageUrl" to "https://gitee.com/ggbondpy/classTime/releases/tag/$releaseTag",
             "updateLog" to releaseUpdateLog,
             "forceUpdate" to false,
             "minSupportVersion" to "0.1.0",

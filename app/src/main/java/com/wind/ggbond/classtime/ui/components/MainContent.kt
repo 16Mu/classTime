@@ -49,7 +49,6 @@ import com.wind.ggbond.classtime.ui.theme.glass.GlassPreferencesRepository
 import com.wind.ggbond.classtime.ui.theme.glass.LocalGlassMaterial
 import com.wind.ggbond.classtime.ui.viewmodel.MainViewModel
 import com.wind.ggbond.classtime.ui.viewmodel.UpdateViewModel
-import java.util.Calendar
 
 @Composable
 fun MainContent(
@@ -106,19 +105,6 @@ private fun SuccessContent(
         com.wind.ggbond.classtime.ui.theme.WallpaperCoursePalette.colors(courses, courseTheme)
     }
 
-    LaunchedEffect(Unit) {
-        val now = Calendar.getInstance()
-        val hour = now.get(Calendar.HOUR_OF_DAY)
-        val minute = now.get(Calendar.MINUTE)
-        val checkPoints = listOf(8, 12, 16, 18)
-        val shouldCheck = checkPoints.any { checkHour ->
-            hour == checkHour && minute < 30
-        }
-        if (shouldCheck) {
-            updateViewModel.silentCheckUpdate()
-        }
-    }
-
     // 处理引导页状态
     when (val state = uiState) {
         is MainViewModel.UiState.OnboardingRequired -> {
@@ -147,6 +133,31 @@ private fun SuccessContent(
     }
 
     val navController = rememberNavController()
+    val context = LocalContext.current
+
+    // 新软件启动只做一次自动提醒筛选（绝不自动弹 UpdateDialog），并按需处理提醒弹窗上抛的事件
+    LaunchedEffect(uiState is MainViewModel.UiState.Success) {
+        if (uiState is MainViewModel.UiState.Success) {
+            updateViewModel.checkStartupReminders()
+        }
+    }
+    LaunchedEffect(Unit) {
+        updateViewModel.events.collect { event ->
+            when (event) {
+                is UpdateViewModel.UpdateUiEvent.OpenUrl -> openExternalUrl(context, event.url)
+                is UpdateViewModel.UpdateUiEvent.NavigateRoute -> {
+                    try {
+                        navController.navigate(event.route)
+                    } catch (e: Exception) {
+                        android.widget.Toast.makeText(context, "未找到目标页面", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
+                is UpdateViewModel.UpdateUiEvent.ShowMessage -> {
+                    android.widget.Toast.makeText(context, event.message, android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
 
     // 深链消费：以 Intent 实例为 key（onNewIntent 会产生新实例），
     // 并用 rememberSaveable 标记启动 Intent 已消费，避免 Activity 重建后重复导航。
@@ -239,11 +250,39 @@ private fun SuccessContent(
                                 .padding(innerPadding)
                                 .consumeWindowInsets(innerPadding),
                         ) {
-                            NavGraph(navController)
+                            NavGraph(navController = navController, updateViewModel = updateViewModel)
                         }
+                    }
+
+                    val activeReminder by updateViewModel.activeReminder.collectAsState()
+                    val reminderDownloadState by updateViewModel.downloadState.collectAsState()
+                    val reminderCurrentVersion by updateViewModel.currentVersion.collectAsState()
+                    activeReminder?.let { reminder ->
+                        AnnouncementDialog(
+                            announcement = reminder,
+                            currentVersion = reminderCurrentVersion,
+                            onDismiss = { updateViewModel.dismissActiveReminder() },
+                            onUrlClick = { url -> openExternalUrl(context, url) },
+                            downloadState = reminderDownloadState,
+                            onAction = { action -> updateViewModel.performReminderAction(reminder, action) },
+                            onInstallFile = { file -> updateViewModel.installApk(file) }
+                        )
                     }
                 }
             }
         }
+    }
+}
+
+private fun openExternalUrl(context: android.content.Context, url: String) {
+    if (url.isBlank()) return
+    try {
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        )
+    } catch (e: Exception) {
+        android.widget.Toast.makeText(context, "没有可打开链接的应用", android.widget.Toast.LENGTH_SHORT).show()
     }
 }

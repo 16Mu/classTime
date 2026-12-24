@@ -1,6 +1,6 @@
 ﻿param(
-    [ValidatePattern('^v\d+\.\d+(?:\.\d+)?$')]
-    [string]$ReleaseTag = 'v0.1.01',
+    [ValidatePattern('^v?\d+\.\d+(?:\.\d+)?$')]
+    [string]$ReleaseTag = '0.1.01',
     [string]$UpdateLogFile = ''
 )
 

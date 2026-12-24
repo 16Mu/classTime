@@ -18,6 +18,7 @@ import com.wind.ggbond.classtime.service.ApkDownloadManager
 import com.wind.ggbond.classtime.ui.theme.glass.AppGlassDialog
 import com.wind.ggbond.classtime.ui.viewmodel.UpdateViewModel
 import com.wind.ggbond.classtime.util.VersionInfo
+import com.wind.ggbond.classtime.util.VersionUtils
 import java.io.File
 
 @Composable
@@ -29,9 +30,10 @@ fun UpdateDialog(
     downloadState: UpdateViewModel.DownloadState = UpdateViewModel.DownloadState.Idle,
     onDownloadApk: (String) -> Unit = onDownload,
     onInstall: (File) -> Unit = {},
-    onResetDownload: () -> Unit = {}
+    onResetDownload: () -> Unit = {},
+    currentVersionCode: Int = 0
 ) {
-    val forceUpdate = versionInfo.needForceUpdate(currentVersion)
+    val forceUpdate = versionInfo.needForceUpdate(currentVersion, currentVersionCode)
     val scrollState = rememberScrollState()
     val context = LocalContext.current
 
@@ -76,7 +78,7 @@ fun UpdateDialog(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "v${versionInfo.latestVersion}",
+                    text = VersionUtils.display(versionInfo.latestVersion),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Medium

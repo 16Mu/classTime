@@ -1,7 +1,7 @@
 {
   "latestVersion": "2.0.0-v0.1.01",
   "latestVersionCode": 40,
-  "downloadUrl": "https://gitee.com/ggbondpy/classTime/releases/download/v0.1.01/classtime-0.1.01.261223-fogy.apk",
+  "downloadUrl": "https://gitee.com/ggbondpy/classTime/releases/tag/0.1.01",
   "updateLog": "时课 v0.1.01 预览版\n\n新版会独立安装，不覆盖旧版。先在旧版导出课表 JSON，再安装新版并导入。确认课表完整后，再决定是否卸载旧版。\n\n• 教务自动同步不再把偶发的登录回跳失败立即当成登录失效，会先自动重试一次。\n• 导入 JSON 课表时可选开学日期。文件没写日期时，新建课表默认从本周一开始；今日课表和「回到第 X 周」按实际学期计算。\n• 玻璃模式下，课程详情先打开到半屏，上拉最多到八成。拖动主题预览的胶囊时可以看到下面的课程卡片，「回到第 X 周」也会透出卡片颜色。\n• 提前提醒改为 5–60 分钟滚轮。滑动只切换数字，「分钟」固定在右边，不再有两侧的加减按钮。\n• Android 16 的课程提醒页恢复实时通知开关和权限状态；发布包移除了提醒测试入口和诊断代码。\n• 「背景与主题」合并外观和玻璃材质设置；课表外观的字体选项现在能直接预览。",
   "forceUpdate": false,
   "minSupportVersion": "1.0.0",

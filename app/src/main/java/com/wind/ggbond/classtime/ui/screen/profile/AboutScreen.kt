@@ -35,7 +35,21 @@ import kotlinx.coroutines.withContext
 internal fun AboutScreen(nav: NavController, update: com.wind.ggbond.classtime.ui.viewmodel.UpdateViewModel = androidx.hilt.navigation.compose.hiltViewModel()) {
     val context = LocalContext.current
     val updateState by update.updateState.collectAsState()
+    val downloadState by update.downloadState.collectAsState()
     val messages = remember { SnackbarHostState() }
+    LaunchedEffect(updateState) {
+        when (val state = updateState) {
+            is com.wind.ggbond.classtime.ui.viewmodel.UpdateViewModel.UpdateState.NoUpdate -> {
+                messages.showSnackbar("已是最新版本")
+                update.resetUpdateState()
+            }
+            is com.wind.ggbond.classtime.ui.viewmodel.UpdateViewModel.UpdateState.Error -> {
+                messages.showSnackbar("检查失败：${state.message}")
+                update.resetUpdateState()
+            }
+            else -> Unit
+        }
+    }
     val scope = rememberCoroutineScope()
     val buildTime by produceState<String?>(null) {
         value = withContext(Dispatchers.IO) {
@@ -138,9 +152,20 @@ internal fun AboutScreen(nav: NavController, update: com.wind.ggbond.classtime.u
     }
     val available = updateState as? com.wind.ggbond.classtime.ui.viewmodel.UpdateViewModel.UpdateState.UpdateAvailable
     if (available != null) com.wind.ggbond.classtime.ui.components.UpdateDialog(
-        versionInfo = available.versionInfo, currentVersion = BuildConfig.VERSION_NAME,
-        onDismiss = update::dismissUpdate,
-        onDownload = { update.dismissUpdate(); open(Intent.ACTION_VIEW, it) })
+        versionInfo = available.versionInfo,
+        currentVersion = BuildConfig.VERSION_NAME,
+        onDismiss = { update.dismissUpdate() },
+        onDownload = { url ->
+            update.startDownload(url, available.versionInfo.sha256, available.versionInfo.effectiveReleasePageUrl())
+        },
+        downloadState = downloadState,
+        onDownloadApk = { url ->
+            update.startDownload(url, available.versionInfo.sha256, available.versionInfo.effectiveReleasePageUrl())
+        },
+        onInstall = { file -> update.installApk(file) },
+        onResetDownload = { update.resetDownloadState() },
+        currentVersionCode = BuildConfig.VERSION_CODE
+    )
 }
 
 @Composable

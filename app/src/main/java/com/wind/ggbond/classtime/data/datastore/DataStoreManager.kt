@@ -90,8 +90,11 @@ object DataStoreManager {
         // 最后更新检查时间
         val LAST_UPDATE_CHECK_TIME_KEY = longPreferencesKey("last_update_check_time")
         
-        // 已读公告的版本（用于判断是否需要弹出新版本公告）
+        // 已读公告的版本（旧版遗留 key，新逻辑改用按公告 id 记录的关闭时间）
         val LAST_READ_ANNOUNCEMENT_VERSION_KEY = stringPreferencesKey("last_read_announcement_version")
+
+        // 公告/提醒按 id 记录的上次关闭时间（id=millis 逐行存储），用于去重与冷却频控
+        val ANNOUNCEMENT_CLOSED_TIMES_KEY = stringPreferencesKey("announcement_closed_times")
 
         /** 是否启用莫奈课程颜色（默认关闭） */
 
