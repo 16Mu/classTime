@@ -16,19 +16,12 @@ import androidx.navigation.NavController
 import com.wind.ggbond.classtime.ui.screen.main.components.*
 import com.wind.ggbond.classtime.ui.screen.settings.SettingsViewModel
 import com.wind.ggbond.classtime.ui.screen.settings.CourseCardStyleViewModel
-import com.wind.ggbond.classtime.ui.viewmodel.UpdateViewModel
-import com.wind.ggbond.classtime.ui.components.UpdateDialog
-import com.wind.ggbond.classtime.ui.components.AnnouncementDialog
 import com.wind.ggbond.classtime.ui.components.CourseDetailBottomSheet
 import com.wind.ggbond.classtime.ui.components.ScheduleQuickEditDialog
 import com.wind.ggbond.classtime.ui.components.rememberAppHapticFeedback
-import com.wind.ggbond.classtime.util.AnnouncementInfo
-import com.wind.ggbond.classtime.util.AppLogger
 import com.wind.ggbond.classtime.ui.theme.timetableCourseColors
 import com.wind.ggbond.classtime.ui.theme.glass.LocalBottomBarClearance
 import kotlinx.coroutines.launch
-import android.content.Intent
-import android.net.Uri
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -37,7 +30,6 @@ fun MainScreen(
     viewModel: MainViewModel = hiltViewModel(),
     settingsViewModel: SettingsViewModel = hiltViewModel(),
     cardStyleViewModel: CourseCardStyleViewModel = hiltViewModel(),
-    updateViewModel: UpdateViewModel = hiltViewModel(),
     forceRefresh: Boolean = false
 ) {
     val currentSchedule by viewModel.currentSchedule.collectAsState()
@@ -77,7 +69,6 @@ fun MainScreen(
     var showWeekPicker by remember { mutableStateOf(false) }
     var showScheduleQuickEdit by remember { mutableStateOf(false) }
     var adjustmentCourseId by remember { mutableLongStateOf(0L).also { it.value = 0; } }
-    var currentAnnouncementIndex by remember { mutableIntStateOf(0) }
 
     val totalWeeks = currentSchedule?.totalWeeks ?: 20
     val allCourses by viewModel.courses.collectAsState()
@@ -110,9 +101,6 @@ fun MainScreen(
         snapshotFlow { pagerState.settledPage }.collect { viewModel.changeWeek(it + 1) }
     }
     LaunchedEffect(forceRefresh) { if (forceRefresh) viewModel.clearCache() }
-    LaunchedEffect(Unit) {
-        updateViewModel.autoCheckIfNeeded(); updateViewModel.fetchAnnouncements()
-    }
 
     CompositionLocalProvider(LocalTimetableNow provides now) {
     Box(modifier = Modifier.fillMaxSize()) {
@@ -216,28 +204,4 @@ fun MainScreen(
             }, onDismiss = { showScheduleQuickEdit = false })
     }
 
-    when (val state = updateViewModel.updateState.collectAsState().value) {
-        is UpdateViewModel.UpdateState.UpdateAvailable -> UpdateDialog(versionInfo = state.versionInfo,
-            currentVersion = updateViewModel.currentVersion.collectAsState().value,
-            onDismiss = { updateViewModel.dismissUpdate() },
-            onDownload = { url -> updateViewModel.dismissUpdate(); safeOpenUrl(context, url) })
-        else -> {}
-    }
-
-    updateViewModel.announcements.collectAsState().value?.let { list ->
-        list.getOrNull(currentAnnouncementIndex)?.let { announcement ->
-            AnnouncementDialog(announcement = announcement,
-                currentVersion = updateViewModel.currentVersion.collectAsState().value,
-                onDismiss = {
-                    currentAnnouncementIndex++
-                    if (currentAnnouncementIndex >= list.size) {
-                        updateViewModel.markAnnouncementAsRead(); updateViewModel.dismissAnnouncements(); currentAnnouncementIndex = 0
-                    }
-                }, onUrlClick = { safeOpenUrl(context, it) })
-        }
-    }
-}
-
-private fun safeOpenUrl(context: android.content.Context, url: String) {
-    try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (e: Exception) { AppLogger.e("Safety", "操作异常", e) }
 }

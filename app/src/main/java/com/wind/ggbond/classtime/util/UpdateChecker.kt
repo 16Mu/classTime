@@ -9,10 +9,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.Response
 import org.json.JSONObject
-import java.util.concurrent.TimeUnit
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -24,37 +22,44 @@ data class VersionInfo(
     val forceUpdate: Boolean,
     val minSupportVersion: String,
     val publishTime: String,
-    val sha256: String? = null
+    val sha256: String? = null,
+    val releasePageUrl: String = ""
 ) {
     fun needUpdate(currentVersion: String, currentVersionCode: Int = 0): Boolean {
         return if (latestVersionCode > 0 && currentVersionCode > 0) {
             latestVersionCode > currentVersionCode
         } else {
-            compareVersion(currentVersion, latestVersion) < 0
+            VersionUtils.compare(currentVersion, latestVersion) < 0
         }
     }
 
     fun needForceUpdate(currentVersion: String, currentVersionCode: Int = 0): Boolean {
         if (!needUpdate(currentVersion, currentVersionCode)) return false
-        return forceUpdate || compareVersion(currentVersion, minSupportVersion) < 0
+        return forceUpdate || (minSupportVersion.isNotBlank() && VersionUtils.compare(currentVersion, minSupportVersion) < 0)
     }
-    
-    private fun compareVersion(v1: String, v2: String): Int {
-        val parts1 = v1.removePrefix("v").split("-").first().split(".").map { it.toIntOrNull() ?: 0 }
-        val parts2 = v2.removePrefix("v").split("-").first().split(".").map { it.toIntOrNull() ?: 0 }
-        for (i in 0 until maxOf(parts1.size, parts2.size)) {
-            val p1 = parts1.getOrElse(i) { 0 }
-            val p2 = parts2.getOrElse(i) { 0 }
-            if (p1 < p2) return -1
-            if (p1 > p2) return 1
+
+    /** 内置下载失败时回退浏览器打开发布页使用的地址：优先显式 releasePageUrl，其次从 APK 直链推导 tag 发布页。 */
+    fun effectiveReleasePageUrl(): String {
+        if (releasePageUrl.isNotBlank()) return releasePageUrl
+        val marker = "/releases/download/"
+        val index = downloadUrl.indexOf(marker)
+        if (index >= 0) {
+            val after = downloadUrl.substring(index + marker.length)
+            val tag = after.substringBefore("/").trim()
+            if (tag.isNotEmpty()) return "https://gitee.com/ggbondpy/classTime/releases/tag/$tag"
         }
-        return 0
+        return "https://gitee.com/ggbondpy/classTime/releases"
     }
 }
 
 internal object UpdateChannelPolicy {
     fun matchesApplication(installedApplicationId: String, metadataApplicationId: String, releaseApplicationId: String): Boolean {
         return installedApplicationId == releaseApplicationId && metadataApplicationId == releaseApplicationId
+    }
+
+    /** 清单本身必须属于正式新应用的发布通道（本机安装 debug 包也允许手动检查测试拉取）。 */
+    fun matchesReleaseChannel(metadataApplicationId: String, releaseApplicationId: String): Boolean {
+        return metadataApplicationId == releaseApplicationId
     }
 
     fun isGiteeReleaseDownload(url: String): Boolean {
@@ -68,104 +73,69 @@ internal object UpdateChannelPolicy {
 class UpdateChecker @Inject constructor(
     @ApiClient private val apiClient: OkHttpClient
 ) {
-    
+
     companion object {
         private const val TAG = "UpdateChecker"
-        
-        private const val VERSION_URL = "https://gitee.com/ggbondpy/classTime/raw/main/version-v0.json"
+        private const val VERSION_FILE = "version-v0.json"
     }
-    
-    suspend fun checkUpdate(context: Context): Result<VersionInfo?> {
+
+    /**
+     * 查询最新版本信息（纯数据查询，不直接操作 UI 弹窗状态）。
+     * 返回非空 VersionInfo 或明确的失败原因；网络/解析/校验失败绝不伪装成“无更新”。
+     */
+    suspend fun checkUpdate(context: Context): Result<VersionInfo> {
         return withContext(Dispatchers.IO) {
             try {
-                if (BuildConfig.DEBUG || BuildConfig.APPLICATION_ID != BuildConfig.RELEASE_APPLICATION_ID) {
-                    AppLogger.d(TAG, "当前构建不读取 v0 更新通道")
-                    return@withContext Result.success(null)
-                }
-
                 val currentVersion = getCurrentVersion(context)
                 val currentVersionCode = getCurrentVersionCode(context)
                 AppLogger.d(TAG, "当前版本: $currentVersion ($currentVersionCode), 开始检查更新...")
 
-                val result = fetchVersionInfo(VERSION_URL)
-
-                if (result != null) {
-                    val needUpdate = result.needUpdate(currentVersion, currentVersionCode)
-                    AppLogger.d(TAG, "检查完成: 最新版本=${result.latestVersion}, 需要更新=$needUpdate")
-                    Result.success(result)
-                } else {
-                    AppLogger.w(TAG, "获取版本信息失败")
-                    Result.success(null)
-                }
+                val userAgent = "Mozilla/5.0 (Linux; Android 10) Classtime-App/${BuildConfig.VERSION_NAME}"
+                val body = GiteeFileLoader.fetchRepoFile(apiClient, VERSION_FILE, userAgent)
+                val result = parseVersionInfo(body)
+                val needUpdate = result.needUpdate(currentVersion, currentVersionCode)
+                AppLogger.d(TAG, "检查完成: 最新版本=${result.latestVersion}, 需要更新=$needUpdate")
+                Result.success(result)
             } catch (e: Exception) {
-                AppLogger.e(TAG, "检查更新异常: ${e.message}")
+                AppLogger.w(TAG, "检查更新失败: ${e.message}")
                 Result.failure(e)
             }
         }
     }
-    
-    private fun fetchVersionInfo(url: String): VersionInfo? {
-        var response: Response? = null
-        return try {
-            val request = Request.Builder()
-                .url(url)
-                .header("User-Agent", "Mozilla/5.0 (Linux; Android 10) Classtime-App/${BuildConfig.VERSION_NAME}")
-                .header("Accept", "application/json")
-                .header("Referer", "https://gitee.com/ggbondpy/classTime")
-                .build()
-            
-            response = apiClient.newCall(request).execute()
-            if (response.isSuccessful) {
-                val body = response.body?.string() ?: return null
-                val json = JSONObject(body)
-                val metadataApplicationId = json.optString("applicationId").trim()
-                val downloadUrl = json.optString("downloadUrl").trim()
-                if (!UpdateChannelPolicy.matchesApplication(
-                        BuildConfig.APPLICATION_ID,
-                        metadataApplicationId,
-                        BuildConfig.RELEASE_APPLICATION_ID,
-                    )
-                ) {
-                    AppLogger.w(TAG, "版本信息 applicationId 不匹配")
-                    return null
-                }
-                if (!UpdateChannelPolicy.isGiteeReleaseDownload(downloadUrl)) {
-                    AppLogger.w(TAG, "版本信息下载地址不属于 Gitee Release")
-                    return null
-                }
-                val sha256 = if (json.isNull("sha256")) null
-                             else json.optString("sha256").trim().ifEmpty { null }
 
-                VersionInfo(
-                    latestVersion = json.getString("latestVersion"),
-                    latestVersionCode = json.getInt("latestVersionCode"),
-                    downloadUrl = downloadUrl,
-                    updateLog = json.getString("updateLog"),
-                    forceUpdate = json.optBoolean("forceUpdate", false),
-                    minSupportVersion = json.optString("minSupportVersion", "0.1.0"),
-                    publishTime = json.optString("publishTime", ""),
-                    sha256 = sha256
-                )
-            } else {
-                AppLogger.w(TAG, "HTTP ${response.code}: $url")
-                null
-            }
-        } catch (e: Exception) {
-            AppLogger.e(TAG, "fetchVersionInfo 异常: ${e.message}")
-            null
-        } finally {
-            response?.close()
+    internal fun parseVersionInfo(body: String): VersionInfo {
+        val json = JSONObject(body)
+        val metadataApplicationId = json.optString("applicationId").trim()
+        val downloadUrl = json.optString("downloadUrl").trim()
+        if (!UpdateChannelPolicy.matchesReleaseChannel(metadataApplicationId, BuildConfig.RELEASE_APPLICATION_ID)) {
+            throw IOException("版本信息 applicationId 不匹配（$metadataApplicationId）")
         }
+        if (!UpdateChannelPolicy.isGiteeReleaseDownload(downloadUrl)) {
+            throw IOException("版本信息下载地址不属于 Gitee Release")
+        }
+        val sha256 = if (json.isNull("sha256")) null else json.optString("sha256").trim().ifEmpty { null }
+
+        return VersionInfo(
+            latestVersion = json.getString("latestVersion"),
+            latestVersionCode = json.getInt("latestVersionCode"),
+            downloadUrl = downloadUrl,
+            updateLog = json.optString("updateLog", ""),
+            forceUpdate = json.optBoolean("forceUpdate", false),
+            minSupportVersion = json.optString("minSupportVersion", "0.1.0"),
+            publishTime = json.optString("publishTime", ""),
+            sha256 = sha256,
+            releasePageUrl = json.optString("releasePageUrl", "").trim()
+        )
     }
-    
+
     fun getCurrentVersion(context: Context): String {
         return try {
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: com.wind.ggbond.classtime.BuildConfig.VERSION_NAME
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: BuildConfig.VERSION_NAME
         } catch (e: PackageManager.NameNotFoundException) {
             BuildConfig.VERSION_NAME
         }
     }
-    
+
     fun getCurrentVersionCode(context: Context): Int {
         return try {
             val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)

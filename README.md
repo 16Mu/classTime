@@ -10,7 +10,7 @@
 
 面向高校学生的 Android 课程表应用，基于 Kotlin 与 Jetpack Compose 构建。
 
-[Gitee 预览版下载](https://gitee.com/ggbondpy/classTime/releases/tag/v0.1.01) · [GitHub Releases](https://github.com/16Mu/classTime/releases/tag/v0.1.01) · [更新日志](CHANGELOG.md) · [界面预览](#界面预览) · [本地构建](#本地构建)
+[Gitee 预览版下载](https://gitee.com/ggbondpy/classTime/releases/tag/0.1.01) · [GitHub Releases](https://github.com/16Mu/classTime/releases/tag/v0.1.01) · [更新日志](CHANGELOG.md) · [界面预览](#界面预览) · [本地构建](#本地构建)
 
 </div>
 
