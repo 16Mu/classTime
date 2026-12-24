@@ -1,9 +1,21 @@
 {
   "announcements": [
     {
+      "id": "0.1.0-direct-download",
+      "title": "新版安装包下载说明",
+      "content": "当前版本（0.1.0）经浏览器下载时，安装包可能被保存为 .apk.zip 格式。\n\n可点击下方「查看详情」直接下载标准 .apk 安装包。新版独立安装，建议先在当前应用导出课表 JSON 备份后再安装导入。\n\n若已下载 .apk.zip 文件，删除末尾的 .zip 后缀即可直接安装。",
+      "type": "important",
+      "priority": 50,
+      "publishTime": "2026-12-25",
+      "expireTime": "",
+      "targetVersionMin": "0.1.0",
+      "targetVersionMax": "0.1.0.999999",
+      "url": "https://gh-proxy.com/https://github.com/16Mu/classTime/releases/download/v0.1.01/classtime-0.1.01.261225-0bli.apk"
+    },
+    {
       "id": "3",
       "title": "时课 v0.1.01 预览版可下载",
-      "content": "新版会独立安装，旧课表还在旧版里。请先在旧版导出课表 JSON，安装新版后导入；确认课表完整后，再决定是否卸载旧版。",
+      "content": "新版会独立安装，旧课表还在旧版里。请先在旧版导出课表 JSON，安装新版后导入；确认课表完整后，再决定是否卸载旧版。\n\n注：若浏览器下载的安装包带有 .zip 后缀，删除该后缀即可直接安装。",
       "type": "important",
       "priority": 20,
       "publishTime": "2026-12-23",
